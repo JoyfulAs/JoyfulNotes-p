@@ -1,0 +1,7 @@
+.gradle/
+build/
+local.properties
+*.apk
+# Signing material must not be added to future commits.
+*.keystore
+*.jks

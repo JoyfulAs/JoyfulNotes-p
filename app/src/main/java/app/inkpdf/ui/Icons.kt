@@ -1,0 +1,65 @@
+package app.inkpdf.ui
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.unit.dp
+
+private fun line(path: String): ImageVector = ImageVector.Builder(
+    defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f,
+).addPath(
+    pathData = addPathNodes(path),
+    stroke = SolidColor(Color.Black),
+    strokeLineWidth = 2f,
+    strokeLineCap = StrokeCap.Round,
+    strokeLineJoin = StrokeJoin.Round,
+).build()
+
+/** The line icons of the web version. */
+object InkIcons {
+    val Read = line("M9 11V5.5a1.5 1.5 0 0 1 3 0V11m0-1.5a1.5 1.5 0 0 1 3 0V12m0-1.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.7L4 14.5a1.5 1.5 0 0 1 2.4-1.7L9 15")
+    val Pen = line("M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z")
+    val Highlight = line("m9 11 4 4m-9 5 1-4 9-9 3 3-9 9zm10-13 2-2 3 3-2 2m-6 12h8")
+    val Erase = line("M8 20h11M5 15l9-9a2 2 0 0 1 3 0l2 2a2 2 0 0 1 0 3l-7 7H8z")
+    val Undo = line("M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3")
+    val Redo = line("m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3")
+    val Pages = line("M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z")
+    val Home = line("M3 11 12 4l9 7M5 10v10h14V10")
+    val Export = line("M12 4v11m0 0-4-4m4 4 4-4M5 19h14")
+    val Add = line("M12 5v14M5 12h14")
+    val Close = line("M6 6l12 12M18 6 6 18")
+    val Left = line("m15 5-7 7 7 7")
+    val Right = line("m9 5 7 7-7 7")
+    val Scroll = line("M12 3v18m0 0-4-4m4 4 4-4M12 3 8 7m4-4 4 4")
+    val Swipe = line("M3 12h18m0 0-4-4m4 4-4 4M3 12l4-4m-4 4 4 4")
+    val FitPage = line("M7 3h10v18H7zM10 8h4M10 12h4")
+    val FitWidth = line("M3 5v14M21 5v14M7 12h10m-10 0 3-3m-3 3 3 3m7-3-3-3m3 3-3 3")
+    val Theme = line("M12 4a8 8 0 1 0 0 16a8 8 0 0 0 0-16zM12 4v16M12 8h6M12 12h8M12 16h6")
+    val Note = line("M5 4h14v11l-5 5H5zM19 15h-5v5M8 9h8M8 13h4")
+    val Select = line("M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M11 4h2M11 20h2M4 11v2M20 11v2")
+    val Search = line("M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14zM20 20l-3.5-3.5")
+    val Eye = line("M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6z")
+    val EyeOff = line("M3 3l18 18M10 5.2A10 10 0 0 1 12 5c6 0 10 7 10 7a18 18 0 0 1-3 3.6M6.5 6.8C3.7 8.6 2 12 2 12s4 7 10 7a10 10 0 0 0 4-.8")
+    val More = line("M12 5v.01M12 12v.01M12 19v.01")
+    val Up = line("m5 15 7-7 7 7")
+    val Down = line("m5 9 7 7 7-7")
+    val ListAll = line("M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01")
+    val Upload = line("M12 16V5m0 0-4 4m4-4 4 4M5 19h14")
+    val Full = line("M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5")
+    val Sliders = line("M4 7h10M18 7h2M4 17h2M10 17h10M16 5a2 2 0 1 0 0 4a2 2 0 0 0 0-4zM8 15a2 2 0 1 0 0 4a2 2 0 0 0 0-4z")
+    val Moon = line("M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z")
+    val Sun = line("M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19")
+    val Dots = line("M5 12h.01M12 12h.01M19 12h.01")
+    val Grid = line("M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z")
+    val Check = line("M5 13l4 4L19 7")
+    val Lock = line("M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3")
+    val Unlock = line("M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 6.8-1")
+    val Back = line("m11 5-7 7 7 7M4 12h16")
+    val Star = line("M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2 7.5 14 3 9.6l6.2-.9z")
+    val Tools = line("M14.7 6.3a4 4 0 0 0-5.4 5.2L4 16.8 7.2 20l5.3-5.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.8-.4-.4-2.8z")
+    val Ruler = line("M3 8h18v8H3zM7 8v3m4-3v4m4-4v3m4-3v4")
+    val File = line("M6 3h8l5 5v13H6zM14 3v5h5")
+}

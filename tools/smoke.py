@@ -1,0 +1,418 @@
+"""Installs the release APK on a running emulator and walks the main path, with screenshots."""
+import os
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+from PIL import Image
+
+APP = "app.inkpdf"
+os.makedirs("shots", exist_ok=True)
+
+
+def adb(*args, check=True):
+    return subprocess.run(["adb", *args], check=check, capture_output=True).stdout
+
+
+def shot(name):
+    with open(f"shots/{name}.png", "wb") as out:
+        out.write(adb("exec-out", "screencap", "-p"))
+
+
+def nodes():
+    adb("shell", "uiautomator", "dump", "/sdcard/ui.xml", check=False)
+    return list(ET.fromstring(adb("exec-out", "cat", "/sdcard/ui.xml")).iter("node"))
+
+
+def find(label, wait=60, soft=False):
+    end = time.time() + wait
+    while time.time() < end:
+        try:
+            for node in nodes():
+                if label in (node.get("text"), node.get("content-desc")):
+                    x0, y0, x1, y1 = map(int, re.findall(r"\d+", node.get("bounds")))
+                    return (x0 + x1) // 2, (y0 + y1) // 2
+        except ET.ParseError:
+            pass
+        time.sleep(1)
+    if soft:
+        return None
+    shot("failed")
+    fail(f"'{label}' never appeared")
+
+
+def tap(label):
+    x, y = find(label)
+    adb("shell", "input", "tap", str(x), str(y))
+    time.sleep(1)
+
+
+def red_ink(name):
+    """Counts pen-coloured pixels where the test stroke is drawn."""
+    shot(name)
+    box = Image.open(f"shots/{name}.png").convert("RGB").crop((220, 870, 830, 1130))
+    w, h = box.size
+    pixels = box.load()
+    found = [(x, y) for x in range(w) for y in range(h)
+             for r, g, b in [pixels[x, y]] if r > 225 and 20 < g < 75 and 55 < b < 115]
+    count = len(found)
+    span = (min(p[0] for p in found) + 220, min(p[1] for p in found) + 870,
+            max(p[0] for p in found) + 220, max(p[1] for p in found) + 870) if found else None
+    print(f"INK {name}: {count} span {span}")
+    return count, span
+
+
+def tape_pixels(name):
+    """Counts solid tape (highlighter yellow) where the test tape is drawn."""
+    shot(name)
+    box = Image.open(f"shots/{name}.png").convert("RGB").crop((220, 1360, 830, 1440))
+    pixels = box.tobytes()
+    count = sum(1 for i in range(0, len(pixels), 3)
+                if pixels[i] > 240 and pixels[i + 1] > 220 and pixels[i + 2] < 170)
+    print(f"TAPE {name}: {count}")
+    return count
+
+
+def expect(ok, why):
+    if not ok:
+        fail(why)
+
+
+def fail(why):
+    # Screenshots are attached to the run; this puts the same facts in the log.
+    print("FOCUS:", adb("shell", "dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'", check=False).decode())
+    try:
+        seen = [n.get("text") or n.get("content-desc") for n in nodes()]
+        print("ON SCREEN:", [t for t in seen if t])
+    except ET.ParseError:
+        print("ON SCREEN: unreadable")
+    log = adb("logcat", "-d", check=False).decode(errors="replace").splitlines()
+    keep = [l for l in log if re.search(r"AndroidRuntime|app\.inkpdf|FATAL|ANR in| DEBUG ", l)]
+    print("APPLOG:")
+    print("\n".join(keep[-80:]))
+    sys.exit("SMOKE TEST FAILED: " + why)
+
+
+def view(name):
+    adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW",
+        "-d", f"file:///sdcard/Download/{name}", "-t", "application/pdf", "-n", f"{APP}/.MainActivity")
+
+
+def alive():
+    log = adb("logcat", "-d").decode(errors="replace")
+    if "FATAL EXCEPTION" in log or "Fatal signal" in log and APP in log:
+        fail("the app crashed")
+
+
+# A freshly booted emulator can show "not responding" boxes from system apps.
+adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
+# Android's own "Viewing full screen" note would cover the app the first time.
+adb("shell", "settings", "put", "secure", "immersive_mode_confirmations", "confirmed")
+def ink_low():
+    """Pen-coloured pixels around a second test line lower on the page."""
+    shot("0-upgrade")
+    box = Image.open("shots/0-upgrade.png").convert("RGB").crop((220, 1180, 830, 1320))
+    pixels = box.tobytes()
+    return sum(1 for i in range(0, len(pixels), 3)
+               if pixels[i] > 225 and 20 < pixels[i + 1] < 75 and 55 < pixels[i + 2] < 115)
+
+
+def wait_ink_low(enough, wait=30):
+    """Polls until the line is on screen: a slow emulator can take a while to render it."""
+    end = time.time() + wait
+    while True:
+        count = ink_low()
+        if count > enough or time.time() > end:
+            return count
+        time.sleep(1)
+
+
+def start():
+    adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
+
+
+def skip_tutorial_if_shown():
+    """Keep the first-run tutorial intact while letting the smoke test reach the library."""
+    if find("Skip", wait=12, soft=True) is not None:
+        shot("first-run-tutorial")
+        tap("Skip")
+
+
+def walk_tutorial():
+    """Goes through every page of the first-run tour, so a broken page fails the build."""
+    titles = ["Meet JoyfulNotes", "Every book in its place", "Read your way", "Write like on paper",
+              "Highlight and self-test", "Change your mind", "More than ink", "Work with the words",
+              "Never lose a page", "Shape the document", "Your work stays yours", "You're ready"]
+    for i, title in enumerate(titles):
+        find(title)
+        time.sleep(1)
+        shot(f"tutorial-{i + 1:02}")
+        print(f"TUTORIAL {i + 1}/{len(titles)}: {title}")
+        tap("Get started" if i == len(titles) - 1 else "Next")
+
+
+# Updating from the last release must keep the drawings.
+if os.path.exists("old.apk"):
+    adb("install", "-r", "old.apk")
+    adb("push", "testdata/smoke.pdf", "/sdcard/Download/smoke.pdf")
+    adb("shell", "appops", "set", APP, "MANAGE_EXTERNAL_STORAGE", "allow")
+    view("smoke.pdf")
+    find("/ 5")
+    time.sleep(3)
+    tap("Pen")
+    adb("shell", "input", "swipe", "250", "1200", "800", "1300", "600")
+    time.sleep(3)
+    # Measure after a restart, like the check below: a fresh stroke may not be in a screenshot yet.
+    adb("shell", "am", "force-stop", APP)
+    start()
+    tap("Resume")
+    find("/ 5")
+    before = wait_ink_low(800)
+    print(f"UPGRADE old version drew {before}")
+    expect(before > 800, "the old version did not show the test line")
+    adb("shell", "am", "force-stop", APP)
+    adb("install", "-r", "JoyfulNotes.apk")
+    start()
+    skip_tutorial_if_shown()
+    tap("Resume")
+    find("/ 5")
+    after = wait_ink_low(before * 0.8)
+    print(f"UPGRADE new version shows {after}")
+    expect(after > before * 0.8, "the drawings did not survive the update")
+    adb("shell", "pm", "clear", APP)
+
+adb("install", "-r", "JoyfulNotes.apk")
+adb("push", "testdata/smoke.pdf", "/sdcard/Download/smoke.pdf")
+adb("push", "locked.pdf", "/sdcard/Download/locked.pdf")
+adb("shell", "appops", "set", APP, "MANAGE_EXTERNAL_STORAGE", "allow")
+adb("logcat", "-c")
+
+adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
+walk_tutorial()
+find("Choose a PDF")
+shot("1-start")
+
+view("smoke.pdf")
+find("/ 5")
+time.sleep(3)
+shot("2-open")
+
+tap("Pen")
+find("Undo stroke")
+time.sleep(1)
+expect(red_ink("3a-before")[0] < 100, "the test area is not clean before drawing")
+adb("shell", "input", "swipe", "250", "900", "800", "1100", "600")
+time.sleep(2)
+drawn, span = red_ink("3b-ink")
+expect(drawn > 800, "the pen line did not appear")
+expect(b"front buffer drew" in adb("logcat", "-d", "-s", "InkPDF"), "the front buffer never drew")
+expect(span[2] > 740 and span[3] > 1060, "the pen line was cut short")
+tap("Undo")
+time.sleep(1)
+expect(red_ink("3c-undone")[0] < 100, "undo did not remove the line")
+tap("Redo")
+time.sleep(1)
+expect(red_ink("3d-redone")[0] > drawn * 0.8, "redo did not bring the line back")
+
+# Tape hides what is under it, and a tap peels it back.
+tap("Highlight")
+tap("Highlight")
+tap("Tape")
+adb("shell", "input", "keyevent", "4")
+time.sleep(1)
+adb("shell", "input", "swipe", "250", "1365", "800", "1435", "600")
+time.sleep(2)
+taped = tape_pixels("3e-tape")
+expect(taped > 8000, "the tape did not appear")
+tap("Read")
+adb("shell", "input", "tap", "525", "1400")
+time.sleep(2)
+expect(tape_pixels("3f-peeled") < taped * 0.2, "tapping the tape did not show what is behind it")
+adb("shell", "input", "tap", "525", "1400")
+time.sleep(2)
+expect(tape_pixels("3g-covered") > taped * 0.8, "tapping again did not cover the answer")
+
+tap("Search")
+adb("shell", "input", "text", "zebra")
+find("1/5")
+time.sleep(2)
+shot("4-search")
+alive()
+
+# Ink and place must survive the app being killed.
+adb("shell", "am", "force-stop", APP)
+adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
+find("CONTINUE READING")
+time.sleep(3)
+shot("5-library")
+tap("Resume")
+find("/ 5")
+time.sleep(3)
+expect(red_ink("6-reopened")[0] > drawn * 0.8, "the ink was not there after a restart")
+
+# Removing a book keeps its ink for when the file is added again.
+tap("Read")
+adb("shell", "input", "keyevent", "4")
+adb("shell", "input", "swipe", "540", "1700", "540", "700", "400")  # the cards above the list push it down
+time.sleep(1)
+tap("Book options")
+tap("Remove from list")
+find("Choose a PDF")
+view("smoke.pdf")
+find("/ 5")
+time.sleep(3)
+expect(red_ink("6a-added-again")[0] > drawn * 0.8, "removing the book lost its ink")
+
+# Page edits: the ink must follow its page.
+def editor():
+    tap("Pages")
+    tap("Edit pages")
+    find("Close page controls")
+    time.sleep(2)
+
+
+def leave_editor():
+    tap("Close page controls")
+    time.sleep(3)
+
+
+before_count, before_span = red_ink("7a-before-edit")
+tap("Menu")
+tap("Bookmark this page")
+editor()
+tap("Arrange")
+# Rotating from a thumbnail must not close Arrange mode.
+tap("Turn page right")
+find("Page 1")
+tap("Turn page left")
+find("Page 1")
+tap("Page 1")
+tap("Done")
+tap("Turn right")
+time.sleep(4)
+tap("Turn left")
+time.sleep(4)
+leave_editor()
+after_count, after_span = red_ink("7b-rotated-back")
+expect(after_count > before_count * 0.8, "rotating and rotating back lost the ink")
+expect(after_span and all(abs(a - b) < 15 for a, b in zip(after_span, before_span)), "the ink moved after rotating back")
+
+editor()
+tap("Arrange")
+tap("Page 1")
+tap("Done")
+tap("Add after this page")
+find("Page 1 / 6")
+time.sleep(2)
+leave_editor()
+find("/ 6")
+expect(red_ink("7c-blank-added")[0] > before_count * 0.8, "adding a page lost the ink")
+
+editor()
+# The new page is second. Select the original first page and confirm it cannot be deleted.
+tap("Arrange")
+tap("Page 1")
+tap("Done")
+delete_action = [n for n in nodes() if n.get("text") == "Delete added page"]
+expect(not delete_action or all(n.get("enabled") == "false" for n in delete_action),
+       "an original PDF page was incorrectly enabled for deletion")
+# Select the second page (the one JoyfulNotes added) and delete it.
+tap("Arrange")
+tap("Page 2")
+tap("Done")
+delete_action = [n for n in nodes() if n.get("text") == "Delete added page"]
+expect(bool(delete_action) and any(n.get("enabled") != "false" for n in delete_action),
+       "a JoyfulNotes-added page was not enabled for deletion")
+tap("Delete added page")
+tap("Confirm")
+find("Page 2 / 5")
+time.sleep(4)
+leave_editor()
+find("/ 5")
+# Deleting the selected blank page advances to the next page; return to page 1 before
+# checking that the original page's ink survived.
+tap("Pages")
+tap("1")
+time.sleep(3)
+expect(red_ink("7d-deleted")[0] > before_count * 0.8, "deleting a page lost the ink")
+
+# Hold page 1 and drop it on page 3: the page with the ink is now third and the view follows it.
+editor()
+tap("Arrange")
+x0, y0 = find("Page 1")
+x1, y1 = find("Page 3")
+adb("shell", "input", "draganddrop", str(x0), str(y0), str(x1), str(y1), "1500")
+time.sleep(5)
+find("Page 1")
+leave_editor()
+find("/ 5")
+expect(red_ink("7e-moved")[0] > before_count * 0.8, "the ink did not follow its page when it was moved")
+
+# The bookmark made on page 1 moved with it to page 3.
+tap("Pages")
+tap("Bookmarks")
+find("Remove the bookmark of this page")
+tap("Contents")
+find("This file has no contents list.")
+adb("shell", "input", "keyevent", "4")
+time.sleep(1)
+
+# Export asks what to keep and where to send it.
+tap("Menu")
+tap("Export PDF")
+find("Save to a folder")
+find("Share")
+tap("Cancel")
+
+# Full screen hides the controls and the dot brings them back.
+tap("Menu")
+tap("Full screen")
+find("Show controls")
+time.sleep(2)
+shot("6b-fullscreen")
+tap("Show controls")
+find("/ 5")
+
+# Swipe view turns pages sideways.
+tap("Switch between swipe and scroll view")
+time.sleep(2)
+for attempt in range(3):
+    adb("shell", "input", "swipe", "900", "1200", "150", "1200", "300")
+    if find("4", wait=10, soft=True):
+        break
+find("4")
+time.sleep(1)
+tap("Page number")
+time.sleep(2)
+print("KEYBOARD:", adb("shell", "dumpsys input_method | grep -m1 mInputShown", check=False).decode().strip())
+print("FOCUSED:", [(n.get("class"), n.get("text"), n.get("content-desc")) for n in nodes() if n.get("focused") == "true"])
+adb("shell", "input", "text", "1")
+adb("shell", "input", "keyevent", "66")
+find("Back to page 4")
+shot("6c-jumped")
+tap("Back to page 4")
+time.sleep(1)
+alive()
+
+adb("shell", "am", "force-stop", APP)
+view("locked.pdf")
+find("This PDF is locked. Enter the password.")
+adb("shell", "input", "text", "secret")
+time.sleep(1)
+tap("Open")
+find("/ 5")
+time.sleep(3)
+shot("7-locked")
+alive()
+
+# The About page and its tutorial.
+tap("Menu")
+tap("About and tutorial")
+find("AlSayedAzzam")
+shot("8-about")
+tap("Close about")
+find("/ 5")
+alive()
+print("SMOKE TEST PASSED")

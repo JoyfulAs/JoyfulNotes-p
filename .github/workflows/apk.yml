@@ -1,0 +1,148 @@
+name: Build APK
+# Build budget: the full APK build (about 19 minutes) runs only when started by hand
+# (Actions > Build APK > Run workflow). Pull requests get a cheap unit-test check.
+# Pushes to main run nothing.
+on:
+  pull_request:
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+    inputs:
+      allow_unsigned:
+        description: 'Run even if signing secrets are missing (no release will be published)'
+        type: boolean
+        default: false
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+# Only the release job can write repository contents (publish a release).
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - run: gradle --no-daemon testReleaseUnitTest
+
+  build:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    outputs:
+      has_signing: ${{ steps.signing.outputs.configured }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+
+      - name: Check release signing configuration
+        id: signing
+        shell: bash
+        env:
+          ANDROID_SIGNING_KEYSTORE_BASE64: ${{ secrets.ANDROID_SIGNING_KEYSTORE_BASE64 }}
+          ANDROID_SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_SIGNING_STORE_PASSWORD }}
+          ANDROID_SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_SIGNING_KEY_ALIAS }}
+          ANDROID_SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEY_PASSWORD }}
+          ALLOW_UNSIGNED: ${{ inputs.allow_unsigned }}
+          ON_MAIN: ${{ github.ref == 'refs/heads/main' }}
+        run: |
+          present=0
+          for name in ANDROID_SIGNING_KEYSTORE_BASE64 ANDROID_SIGNING_STORE_PASSWORD ANDROID_SIGNING_KEY_ALIAS ANDROID_SIGNING_KEY_PASSWORD; do
+            value="${!name}"
+            if [ -n "$value" ]; then present=$((present + 1)); fi
+          done
+          if [ "$present" -eq 0 ]; then
+            if [ "$ON_MAIN" = "true" ] && [ "$ALLOW_UNSIGNED" != "true" ]; then
+              echo "::error::No signing secrets, so this build would publish no release. Stopping before the long build. Add the four ANDROID_SIGNING_* secrets (see SIGNING.md), or re-run with allow_unsigned."
+              exit 1
+            fi
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "Signing secrets are not configured: release publishing will be skipped."
+          elif [ "$present" -eq 4 ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+            echo "All signing secrets are present."
+          else
+            echo "::error::Partial Android signing configuration. Set all four ANDROID_SIGNING_* secrets."
+            exit 1
+          fi
+
+      - name: Build and test
+        env:
+          ANDROID_SIGNING_KEYSTORE_BASE64: ${{ secrets.ANDROID_SIGNING_KEYSTORE_BASE64 }}
+          ANDROID_SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_SIGNING_STORE_PASSWORD }}
+          ANDROID_SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_SIGNING_KEY_ALIAS }}
+          ANDROID_SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEY_PASSWORD }}
+        run: gradle --no-daemon testReleaseUnitTest assembleRelease assembleDebug
+
+      - name: Stage APKs for emulator testing
+        env:
+          SIGNING_CONFIGURED: ${{ steps.signing.outputs.configured }}
+        run: |
+          if [ "$SIGNING_CONFIGURED" = "true" ]; then
+            cp app/build/outputs/apk/release/app-release.apk JoyfulNotes.apk
+          else
+            # An unsigned release APK cannot be installed; use the debug-signed APK for emulator tests.
+            cp app/build/outputs/apk/debug/app-debug.apk JoyfulNotes.apk
+          fi
+          cp app/build/outputs/apk/debug/app-debug.apk JoyfulNotes-debug.apk
+
+      - uses: actions/upload-artifact@v4
+        with: { name: JoyfulNotes-apk, path: '*.apk', retention-days: 1 }
+
+  device-test:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: JoyfulNotes-apk }
+      - name: Prepare emulator test data
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNING_CONFIGURED: ${{ needs.build.outputs.has_signing }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq qpdf
+          pip install -q pillow
+          if [ "$SIGNING_CONFIGURED" = "true" ]; then
+            gh release download v0.873-b25 --pattern InkPDF.apk --output old.apk
+          else
+            echo "No release signing key configured; skipping only the signed-upgrade compatibility test."
+          fi
+          qpdf --encrypt secret secret 256 -- testdata/smoke.pdf locked.pdf
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          script: python3 tools/smoke.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: screenshots, path: shots, retention-days: 1 }
+
+  release:
+    if: ${{ needs.build.outputs.has_signing == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    needs: [build, device-test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: JoyfulNotes-apk }
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          VERSION=$(sed -n 's/^val appVersion = "\(.*\)"/\1/p' app/build.gradle.kts)
+          gh release create "v$VERSION-b$GITHUB_RUN_NUMBER" JoyfulNotes.apk JoyfulNotes-debug.apk --title "JoyfulNotes v$VERSION" --notes "JoyfulNotes.apk is signed with the existing JoyfulNotes update key. The debug APK is for finding faults." --target "$GITHUB_SHA"

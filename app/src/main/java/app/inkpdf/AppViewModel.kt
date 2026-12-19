@@ -1,0 +1,900 @@
+package app.inkpdf
+
+import android.app.Application
+import android.net.Uri
+import android.os.SystemClock
+import app.inkpdf.model.PageOp
+import app.inkpdf.model.PageRef
+import app.inkpdf.model.Pages
+import java.time.LocalDate
+import androidx.core.content.FileProvider
+import app.inkpdf.data.Jump
+import app.inkpdf.data.JumpLog
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import app.inkpdf.data.Book
+import app.inkpdf.data.BookmarkEntity
+import app.inkpdf.data.Library
+import app.inkpdf.data.WebImport
+import app.inkpdf.model.History
+import app.inkpdf.audio.Speaker
+import app.inkpdf.audio.Voice
+import app.inkpdf.model.Area
+import app.inkpdf.model.PageMarks
+import app.inkpdf.render.Painter
+import app.inkpdf.pdf.FormField
+import app.inkpdf.pdf.TextLayer
+import app.inkpdf.pdf.fillForm
+import app.inkpdf.pdf.readFields
+import app.inkpdf.ui.Hit
+import app.inkpdf.ui.Session
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import app.inkpdf.pdf.PasswordRequired
+import app.inkpdf.pdf.PdfDoc
+import app.inkpdf.pdf.Priority
+import app.inkpdf.pdf.exportWithInk
+import app.inkpdf.ui.Settings
+import app.inkpdf.ui.PdfTool
+import app.inkpdf.ui.Tool
+import app.inkpdf.data.PhoneCopy
+import app.inkpdf.model.isOnPhone
+import app.inkpdf.pdf.ImageEdit
+import app.inkpdf.pdf.CompressLevel
+import app.inkpdf.pdf.CompressReport
+import app.inkpdf.pdf.PdfTools
+import app.inkpdf.pdf.pinPaperSizes
+import app.inkpdf.pdf.ToolError
+import android.provider.DocumentsContract
+import android.provider.OpenableColumns
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.collect
+import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.io.File
+
+class OpenBook(val book: Book, val doc: PdfDoc, val session: Session, val locked: Boolean = false)
+
+/** One picture on its way to becoming a page, with how it is to be cut and turned. */
+data class ImagePage(val uri: Uri, val edit: ImageEdit = ImageEdit())
+
+/** A finished PDF tool result waiting to be saved. */
+class ToolResult(
+    val tool: PdfTool, val file: File, val name: String, val before: Long = 0L, val after: Long = 0L,
+    val report: CompressReport? = null,
+) {
+    var asked = false
+}
+
+/** A locked PDF waiting for its password. */
+class PasswordRequest(val book: Book, val wrong: Boolean)
+
+/** A big buffer makes copying large PDFs several times faster than the default 8 KB. */
+private const val COPY_BUFFER = 256 * 1024
+
+/** Seconds between two entries of the study log. */
+private const val TICK = 5
+
+@HiltViewModel
+class AppViewModel @Inject constructor(
+    app: Application,
+    private val library: Library,
+    private val web: WebImport,
+    val settings: Settings,
+) : AndroidViewModel(app) {
+    private val jumpLog = JumpLog(app)
+
+    /** The books on the start screen; null until they have been read. */
+    var recent by mutableStateOf<List<Book>?>(null)
+        private set
+    var open by mutableStateOf<OpenBook?>(null)
+        private set
+    var busy by mutableStateOf(false)
+        private set
+    var message by mutableStateOf<Pair<String, String>?>(null) // English, Arabic
+    var rtl by mutableStateOf(false)
+        private set
+    var page by mutableIntStateOf(0)
+        private set
+
+    val marks = mutableStateMapOf<Int, PageMarks>()
+    val voice = Voice(app)
+    private val speech = lazy { Speaker(getApplication<Application>()) }
+    private val speaker get() = speech.value
+    var about by mutableStateOf(false)
+    var passwordRequest by mutableStateOf<PasswordRequest?>(null)
+    private var searchJob: Job? = null
+    private val history = History()
+    var canUndo by mutableStateOf(false)
+        private set
+    var canRedo by mutableStateOf(false)
+        private set
+
+    /** Seconds read and pages seen, by day. */
+    var studySeconds by mutableStateOf(emptyMap<Long, Int>())
+        private set
+    var studyPages by mutableStateOf(emptyMap<Long, Int>())
+        private set
+    var editingPages by mutableStateOf(false)
+    var bookmarks by mutableStateOf(emptyList<BookmarkEntity>())
+        private set
+    var exportAsking by mutableStateOf(false)
+
+    private var lastInput = 0L
+    private var awake = false
+
+    init {
+        viewModelScope.launch { library.shelf().collect { recent = it } }
+        viewModelScope.launch { library.studyDays().collect { studySeconds = it } }
+        viewModelScope.launch { library.studyPages().collect { studyPages = it } }
+        // Reading time: a book is open, the screen is on and there was input lately.
+        viewModelScope.launch {
+            while (true) {
+                delay(TICK * 1000L)
+                val current = open ?: continue
+                if (awake && SystemClock.elapsedRealtime() - lastInput < 90_000) {
+                    library.study(today(), TICK, current.book.id, page)
+                }
+            }
+        }
+    }
+
+    fun today() = LocalDate.now().toEpochDay()
+
+    fun touched() {
+        lastInput = SystemClock.elapsedRealtime()
+    }
+
+    fun awake(value: Boolean) {
+        awake = value
+        if (value) touched()
+    }
+
+    fun backUp(target: Uri) {
+        flush()
+        busy = true
+        viewModelScope.launch {
+            message = try {
+                withContext(Dispatchers.IO) { library.backUp(target, settings.snapshot()) }
+                settings.lastBackup = today().toInt()
+                "Backup saved." to "تم حفظ النسخة الاحتياطية."
+            } catch (e: Throwable) {
+                "The backup could not be saved." to "تعذر حفظ النسخة الاحتياطية."
+            }
+            busy = false
+        }
+    }
+
+    fun restoreBackup(source: Uri) {
+        busy = true
+        viewModelScope.launch {
+            message = try {
+                val text = withContext(Dispatchers.IO) {
+                    getApplication<Application>().contentResolver.openInputStream(source)!!.use { it.readBytes().toString(Charsets.UTF_8) }
+                }
+                if (web.looksWeb(text)) {
+                    // A backup of the web version: its ink is matched to books by file name.
+                    val report = withContext(Dispatchers.IO) { web.import(text) }
+                    report.theme?.let { settings.theme = it }
+                    report.language?.let { settings.arabic = it == "ar" }
+                    "From the web backup: ink put on ${report.applied} books. ${report.waiting} more get theirs when you add a PDF with the same file name." to
+                        "من نسخة الويب: وُضعت الكتابة على ${report.applied} كتاب. ويحصل ${report.waiting} كتاب آخر عليها عند إضافة ملف PDF بنفس الاسم."
+                } else {
+                    settings.restore(withContext(Dispatchers.IO) { library.restore(source) })
+                    "Restored. Books you have not added yet show up when you add their files." to
+                        "تمت الاستعادة. تظهر الكتب غير المضافة عند إضافة ملفاتها."
+                }
+            } catch (e: Throwable) {
+                "That is not a JoyfulNotes backup." to "هذا ليس ملف نسخة احتياطية من JoyfulNotes."
+            }
+            busy = false
+        }
+    }
+
+    fun bookmarked(page: Int) = bookmarks.any { it.page == page }
+
+    /** Adds or removes the bookmark of a page. */
+    fun toggleBookmark(page: Int, name: String) {
+        val id = open?.book?.id ?: return
+        if (bookmarked(page)) {
+            bookmarks = bookmarks.filter { it.page != page }
+            library.unbookmark(id, page)
+        } else {
+            val entity = BookmarkEntity(id, page, name, System.currentTimeMillis())
+            bookmarks = (bookmarks + entity).sortedBy { it.page }
+            library.bookmark(entity)
+        }
+    }
+
+    fun renameBookmark(page: Int, name: String) {
+        val old = bookmarks.firstOrNull { it.page == page } ?: return
+        val entity = BookmarkEntity(old.bookId, page, name.trim().ifEmpty { old.name }, old.added)
+        bookmarks = bookmarks.map { if (it.page == page) entity else it }
+        library.bookmark(entity)
+    }
+
+    // PDF tools. Kept here so a configuration change does not drop a job halfway.
+    var showTools by mutableStateOf(false)
+    var tool by mutableStateOf<PdfTool?>(null)
+    var toolInputs by mutableStateOf(emptyList<Uri>())
+    var toolResult by mutableStateOf<ToolResult?>(null)
+        private set
+
+    /** The pages of the PDF being made from pictures, in order. Kept until the PDF is saved. */
+    var imagePages by mutableStateOf(emptyList<ImagePage>())
+
+    fun closeTools() {
+        showTools = false
+        tool = null
+        toolInputs = emptyList()
+        imagePages = emptyList()
+    }
+
+    fun addImages(uris: List<Uri>) {
+        imagePages = imagePages + uris.map { ImagePage(it) }
+    }
+
+    fun moveImage(index: Int, by: Int) {
+        val list = imagePages.toMutableList()
+        if (index !in list.indices || index + by !in list.indices) return
+        list.add(index + by, list.removeAt(index))
+        imagePages = list
+    }
+
+    fun removeImage(index: Int) {
+        imagePages = imagePages.filterIndexed { i, _ -> i != index }
+    }
+
+    fun editImage(index: Int, edit: ImageEdit) {
+        imagePages = imagePages.mapIndexed { i, page -> if (i == index) page.copy(edit = edit) else page }
+    }
+
+    fun toolPicked(uris: List<Uri>) {
+        val chosen = tool ?: return
+        if (chosen == PdfTool.IMAGES_TO_PDF) {
+            addImages(uris)
+            return
+        }
+        if (!chosen.inReader) {
+            toolInputs = uris
+            return
+        }
+        if (busy) return
+        closeTools()
+        when (chosen) {
+            PdfTool.ROTATE, PdfTool.REARRANGE -> load(editPagesAfter = true) { library.import(uris.first()) }
+            else -> import(uris.first())
+        }
+    }
+
+    fun nameOf(uri: Uri): String = runCatching {
+        getApplication<Application>().contentResolver
+            .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { if (it.moveToFirst()) it.getString(0) else null }
+    }.getOrNull() ?: uri.lastPathSegment ?: "file"
+
+    /** The size of a file in bytes, or null when the file does not say. */
+    fun sizeOf(uri: Uri): Long? = runCatching {
+        getApplication<Application>().contentResolver
+            .query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)
+            ?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null }
+    }.getOrNull() ?: runCatching { uri.path?.let { File(it) }?.takeIf { it.isFile }?.length() }.getOrNull()
+
+    fun moveInput(index: Int, by: Int) {
+        val list = toolInputs.toMutableList()
+        if (index !in list.indices || index + by !in list.indices) return
+        list.add(index + by, list.removeAt(index))
+        toolInputs = list
+    }
+
+    fun runTool(text: String) {
+        val chosen = tool ?: return
+        val pictures = imagePages
+        val uris = if (chosen == PdfTool.IMAGES_TO_PDF) pictures.map { it.uri } else toolInputs
+        if (uris.isEmpty() || busy) return
+        busy = true
+        viewModelScope.launch {
+            val context = getApplication<Application>()
+            val folder = File(context.cacheDir, "tools")
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    folder.deleteRecursively()
+                    check(folder.mkdirs())
+                    val files = uris.mapIndexed { i, uri ->
+                        File(folder, "in-$i").also { file ->
+                            context.contentResolver.openInputStream(uri)!!.use { input -> file.outputStream().use { input.copyTo(it, COPY_BUFFER) } }
+                        }
+                    }
+                    val out = File(folder, "out")
+                    val first = files.first()
+                    val sizeBefore = first.length()
+                    var report: CompressReport? = null
+                    when (chosen) {
+                        PdfTool.MERGE -> PdfTools.merge(files, out)
+                        PdfTool.COMPRESS -> report = PdfTools.compress(
+                            first, out, CompressLevel.entries.firstOrNull { it.name == text } ?: CompressLevel.RECOMMENDED,
+                        )
+                        PdfTool.IMAGES_TO_PDF -> PdfTools.imagesToPdf(files, out, pictures.map { it.edit })
+                        PdfTool.PDF_TO_IMAGES -> PdfTools.pdfToImages(first, out)
+                        PdfTool.EXTRACT_IMAGES -> PdfTools.extractImages(first, out)
+                        PdfTool.PROTECT -> PdfTools.protect(first, text, out)
+                        PdfTool.UNLOCK -> PdfTools.unlock(first, text, out)
+                        PdfTool.REMOVE_PAGES -> PdfTools.removePages(first, text, out)
+                        PdfTool.EXTRACT_PAGES -> PdfTools.extractPages(first, text, out)
+                        else -> error("Not a file tool")
+                    }
+                    files.forEach { it.delete() }
+                    val base = nameOf(uris.first()).substringBeforeLast('.')
+                    ToolResult(chosen, out, "$base-${chosen.suffix}", sizeBefore, out.length(), report)
+                }
+                toolInputs = emptyList()
+                toolResult = result
+            } catch (e: ToolError) {
+                message = e.english to e.arabic
+            } catch (e: Throwable) { // includes running out of memory on very large files
+                message = "That did not work. The file may be damaged or too large." to
+                    "لم ينجح ذلك. قد يكون الملف تالفاً أو كبيراً جداً."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun saveToolResult(target: Uri?) {
+        val result = toolResult ?: return
+        toolResult = null
+        val context = getApplication<Application>()
+        if (target == null) {
+            result.file.delete()
+            return
+        }
+        busy = true
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openOutputStream(target, "wt")!!.use { out ->
+                        result.file.inputStream().use { it.copyTo(out, COPY_BUFFER) }
+                    }
+                }.onFailure { runCatching { DocumentsContract.deleteDocument(context.contentResolver, target) } }
+                    .isSuccess.also { result.file.delete() }
+            }
+            if (ok && result.tool == PdfTool.IMAGES_TO_PDF) imagePages = emptyList()
+            message = if (ok) "Saved." to "تم الحفظ." else "The file could not be saved." to "تعذر حفظ الملف."
+            busy = false
+        }
+    }
+
+    /** Changes the pages of the open book. The file you added is never touched. */
+    fun editPages(op: PageOp) = arrange { op }
+
+    fun addPdfPages(at: Int, uri: Uri) = arrange { id ->
+        val (name, count) = library.addPdf(id, uri)
+        PageOp.Add(at, List(count) { PageRef(name, it) })
+    }
+
+    private fun arrange(make: (String) -> PageOp) {
+        val current = open ?: return
+        if (current.locked || busy) return
+        val id = current.book.id
+        val aspects = current.doc.aspects
+        busy = true
+        searchJob?.cancel()
+        stopSpeaking()
+        viewModelScope.launch {
+            try {
+                val made = withContext(Dispatchers.IO) { make(id) }
+                // The book can be closed while this waits. Closing clears the marks in memory, so
+                // carrying on would save that empty set over the book's ink.
+                if (open?.session !== current.session) return@launch
+                if (made is PageOp.Delete && aspects.size <= 1) return@launch
+                val before = current.book.plan.ifEmpty { Pages.encode(Pages.original(aspects.size)) }
+                val (currentPlan, op) = withContext(Dispatchers.IO) {
+                    pinPaperSizes(Pages.decode(before), made) { library.base(id, current.book.plan) }
+                }
+                if (open?.session !== current.session) return@launch
+                // Protect source PDF pages at the model boundary as well as in the UI.
+                if (op is PageOp.Delete && !Pages.canDelete(currentPlan, op.page)) {
+                    message = "Only pages added in JoyfulNotes can be deleted." to "يمكن حذف الصفحات المضافة داخل JoyfulNotes فقط."
+                    return@launch
+                }
+                val plan = Pages.apply(currentPlan, op)
+                val moved = Pages.remap(marks.toMap(), op) { aspects[it] }
+                val at = (Pages.follow(page, op) ?: page).coerceIn(0, plan.lastIndex)
+                val encoded = Pages.encode(plan)
+                // A bookmark goes with its page; one on a deleted page goes too.
+                val shifted = bookmarks.mapNotNull { b -> Pages.follow(b.page, op)?.let { BookmarkEntity(b.bookId, it, b.name, b.added) } }
+                val (doc, fields) = withContext(Dispatchers.IO) {
+                    library.arrange(id, encoded, plan.size, at, moved, shifted)
+                    val found = fieldsOf(id, encoded)
+                    if (found.isNotEmpty()) runCatching { writeFilled(id, encoded, library.formValues(id)) }
+                    PdfDoc.open(getApplication<Application>(), library.current(id, encoded)) to found
+                }
+                // Left the book while the pages were being saved: the change is stored, do not reopen it.
+                if (open?.session !== current.session) {
+                    doc.close()
+                    return@launch
+                }
+                marks.clear()
+                marks.putAll(moved)
+                bookmarks = shifted.sortedBy { it.page }
+                // Steps before a page change refer to the old pages.
+                history.clear()
+                refreshHistory()
+                page = at
+                val session = Session(TextLayer(doc))
+                session.fields = fields
+                open = OpenBook(current.book.copy(plan = encoded, pages = plan.size), doc, session)
+                current.doc.close()
+            } catch (e: Throwable) {
+                message = "Could not change the pages of this file." to "تعذر تغيير صفحات هذا الملف."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun createNote(title: String, template: String, backgroundArgb: Int, widthPt: Float, heightPt: Float) =
+        load { library.createNote(title, template, backgroundArgb, widthPt, heightPt) }
+
+    fun import(uri: Uri) = load { library.import(uri) }
+
+    fun reopen(book: Book) = load {
+        library.opened(book.id)
+        book
+    }
+
+    fun unlock(password: String) {
+        val request = passwordRequest ?: return
+        passwordRequest = null
+        load(password) { request.book }
+    }
+
+    private fun load(password: String? = null, editPagesAfter: Boolean = false, find: suspend () -> Book) {
+        if (busy) return
+        busy = true
+        viewModelScope.launch {
+            var found: Book? = null
+            try {
+                val book = withContext(Dispatchers.IO) { web.apply(find()) }
+                found = book
+                val doc: PdfDoc
+                val saved: Map<Int, PageMarks>
+                val marked: List<BookmarkEntity>
+                val fields: List<FormField>
+                withContext(Dispatchers.IO) {
+                    // Locked files are read as they are: no form filling or export.
+                    fields = if (password == null) fieldsOf(book.id, book.plan) else emptyList()
+                    if (fields.isNotEmpty() && !library.filled(book.id).exists()) {
+                        runCatching { writeFilled(book.id, book.plan, library.formValues(book.id)) }
+                    }
+                    doc = PdfDoc.open(getApplication<Application>(), library.current(book.id, book.plan), password)
+                    saved = library.loadMarks(book.id)
+                    marked = library.bookmarks(book.id)
+                }
+                close()
+                marks.putAll(saved)
+                bookmarks = marked
+                rtl = book.rtl
+                page = book.page.coerceIn(0, (doc.pageCount - 1).coerceAtLeast(0))
+                val session = Session(TextLayer(doc))
+                session.fields = fields
+                val counted = book.copy(pages = doc.pageCount)
+                library.opened(book.id, doc.pageCount)
+                // Each book comes back the way it was being viewed.
+                book.swipe?.let { settings.swipe = it }
+                book.fitPage?.let { settings.fitPage = it }
+                open = OpenBook(counted, doc, session, locked = password != null)
+                editingPages = editPagesAfter && password == null
+            } catch (e: PasswordRequired) {
+                passwordRequest = found?.let { PasswordRequest(it, e.wrong) }
+            } catch (e: Exception) {
+                message = "Could not open that file. Is it a valid PDF?" to "تعذّرت قراءة هذا الملف."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun close() {
+        editingPages = false
+        val current = open ?: return
+        flush()
+        keepJob?.cancel()
+        val generation = ++keepGeneration
+        val shouldCopy = keepDirty && !current.book.isNote && !current.locked &&
+            !isOnPhone(current.book.source)
+        if (shouldCopy) {
+            val copy = marks.toMap()
+            viewModelScope.launch { copyToPhone(current, copy, generation) }
+        }
+        // Dirty state belongs to this book only; never carry it into the next one.
+        keepDirty = false
+        searchJob?.cancel()
+        stopSpeaking()
+        voice.release()
+        open = null
+        marks.clear()
+        history.clear()
+        refreshHistory()
+        viewModelScope.launch { current.doc.close() }
+    }
+
+    fun remove(book: Book) = library.remove(book.id)
+    fun erase(book: Book) = library.erase(book.id)
+    // Clearing recent imports must never hide app-created notes without a restore screen.
+    fun clearAll() = recent.orEmpty().filterNot { it.isNote }.forEach { library.remove(it.id) }
+    fun update(book: Book) = library.describe(book)
+
+    fun coverFile(book: Book) = library.cover(book.id)
+
+    /** A small picture of the first page for the library. */
+    suspend fun cover(book: Book): Bitmap? = withContext(Dispatchers.IO) {
+        val file = library.cover(book.id)
+        if (file.exists()) return@withContext BitmapFactory.decodeFile(file.path)
+        runCatching {
+            val doc = PdfDoc.open(getApplication<Application>(), library.current(book.id, book.plan))
+            val image = doc.render(0, 320, Priority.THUMBNAIL)
+            doc.close()
+            image?.also { bitmap -> file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 90, it) } }
+        }.getOrNull()
+    }
+
+    fun onPage(index: Int) {
+        page = index
+    }
+
+    fun setDirection(value: Boolean) {
+        rtl = value
+        flush()
+    }
+
+    fun marksOf(pageIndex: Int) = marks[pageIndex] ?: PageMarks()
+
+    /** Records one finished change to a page. */
+    fun commit(pageIndex: Int, before: PageMarks, after: PageMarks) {
+        marks[pageIndex] = after
+        history.push(pageIndex, before, after)
+        refreshHistory()
+        save(pageIndex, after)
+        keepOnPhone()
+    }
+
+    fun edit(pageIndex: Int, change: (PageMarks) -> PageMarks) {
+        val before = marksOf(pageIndex)
+        commit(pageIndex, before, change(before))
+    }
+
+    fun undo(): Int? = history.undo()?.let { restore(it.page, it.before) }
+    fun redo(): Int? = history.redo()?.let { restore(it.page, it.after) }
+
+    private fun restore(pageIndex: Int, value: PageMarks): Int {
+        open?.session?.clearPicks()
+        marks[pageIndex] = value
+        refreshHistory()
+        save(pageIndex, value)
+        keepOnPhone()
+        return pageIndex
+    }
+
+    private fun refreshHistory() {
+        canUndo = history.canUndo
+        canRedo = history.canRedo
+    }
+
+    private var keepJob: Job? = null
+    private var keepDirty = false
+    private var keepGeneration = 0L
+    private val keepCopyMutex = Mutex()
+    private val toldAboutCopy = mutableSetOf<String>()
+
+    /**
+     * A PDF that was not on the phone when it was opened (cloud storage, mail, chat) gets a copy with its
+     * ink in Documents/JoyfulNotes a few seconds after you stop writing, and again when you close it.
+     */
+    private fun keepOnPhone() {
+        val current = open ?: return
+        if (current.book.isNote || current.locked || isOnPhone(current.book.source)) return
+        keepDirty = true
+        val generation = ++keepGeneration
+        keepJob?.cancel()
+        val copy = marks.toMap()
+        keepJob = viewModelScope.launch {
+            delay(4000)
+            copyToPhone(current, copy, generation)
+        }
+    }
+
+    /**
+     * Serializes writes and ignores stale completions. A slow older export must never overwrite
+     * a newer snapshot or mark the document clean while a newer save is still pending.
+     */
+    private suspend fun copyToPhone(
+        current: OpenBook,
+        copy: Map<Int, PageMarks>,
+        generation: Long,
+    ) = keepCopyMutex.withLock {
+        if (generation != keepGeneration) return@withLock
+        val app = getApplication<Application>()
+        val saved = withContext(Dispatchers.IO) {
+            runCatching {
+                val temp = File.createTempFile("keep", ".pdf", app.cacheDir)
+                try {
+                    if (!makeExport(current, copy, false, temp)) return@runCatching null
+                    if (generation != keepGeneration) return@runCatching null
+                    val base = current.book.name.replace(Regex("(?i)\\.pdf$"), "").replace('/', '-').replace('\\', '-')
+                        .take(100).ifBlank { "document" }
+                    PhoneCopy.write(app, current.book.id, "$base-ink.pdf", temp)
+                } finally {
+                    temp.delete()
+                }
+            }.getOrNull()
+        }
+        if (saved != null && generation == keepGeneration) {
+            keepDirty = false
+            if (toldAboutCopy.add(current.book.id)) {
+                message = "Saved a copy on your phone in ${PhoneCopy.location(app)}." to
+                    "تم حفظ نسخة على هاتفك في ${PhoneCopy.location(app)}."
+            }
+        }
+    }
+
+    /** Each finished change is written straight away, one page at a time. */
+    private fun save(pageIndex: Int, value: PageMarks) {
+        val id = open?.book?.id ?: return
+        library.savePage(id, pageIndex, value)
+    }
+
+    /** Remembers where you are; used when leaving the book or the app. */
+    fun flush() {
+        val current = open ?: return
+        library.savePosition(current.book.id, page, rtl, settings.swipe, settings.fitPage)
+    }
+
+    /** Writes the exported PDF into [target]; false if there was nothing to write. */
+    private fun makeExport(current: OpenBook, copy: Map<Int, PageMarks>, onlyMarked: Boolean, target: File): Boolean {
+        val written = exportWithInk(library.current(current.book.id, current.book.plan), copy, target, onlyMarked)
+        return written > 0
+    }
+
+    fun export(target: Uri, onlyMarked: Boolean = false) {
+        val current = open ?: return
+        if (current.locked) {
+            message = "Locked PDFs cannot be exported." to "لا يمكن تصدير ملفات محمية بكلمة مرور."
+            return
+        }
+        val copy = marks.toMap()
+        busy = true
+        viewModelScope.launch {
+            message = try {
+                val ok = withContext(Dispatchers.IO) {
+                    val app = getApplication<Application>()
+                    val temp = File.createTempFile("export", ".pdf", app.cacheDir)
+                    try {
+                        val any = makeExport(current, copy, onlyMarked, temp)
+                        if (any) {
+                            app.contentResolver.openOutputStream(target, "wt")!!.use { out ->
+                                temp.inputStream().use { it.copyTo(out) }
+                            }
+                        }
+                        any
+                    } finally {
+                        temp.delete()
+                    }
+                }
+                if (ok) "Exported." to "تم التصدير."
+                else "No page has ink or notes yet." to "لا توجد صفحة عليها رسم أو ملاحظات بعد."
+            } catch (e: Throwable) { // includes running out of memory on very large files
+                "Export failed. Encrypted or damaged PDFs cannot be exported." to
+                    "فشل التصدير. لا يمكن تصدير ملفات PDF المشفرة أو التالفة."
+            }
+            busy = false
+        }
+    }
+
+    /** Makes the exported PDF where other apps can be allowed to read it, for the share sheet. */
+    fun shareExport(onlyMarked: Boolean, use: (Uri, String) -> Unit) {
+        val current = open ?: return
+        if (current.locked) {
+            message = "Locked PDFs cannot be exported." to "لا يمكن تصدير ملفات محمية بكلمة مرور."
+            return
+        }
+        val copy = marks.toMap()
+        val context = getApplication<Application>()
+        busy = true
+        viewModelScope.launch {
+            try {
+                val made = withContext(Dispatchers.IO) {
+                    val folder = File(context.cacheDir, "shared").apply { mkdirs() }
+                    folder.listFiles()?.forEach { it.delete() }
+                    val name = current.book.name.removeSuffix(".pdf").replace(Regex("[^\\p{L}\\p{N} ._-]"), "") + "-ink.pdf"
+                    val file = File(folder, name)
+                    if (makeExport(current, copy, onlyMarked, file)) {
+                        FileProvider.getUriForFile(context, context.packageName + ".shared", file) to name
+                    } else null
+                }
+                if (made != null) use(made.first, made.second)
+                else message = "No page has ink or notes yet." to "لا توجد صفحة عليها رسم أو ملاحظات بعد."
+            } catch (e: Throwable) {
+                message = "Export failed. Encrypted or damaged PDFs cannot be exported." to
+                    "فشل التصدير. لا يمكن تصدير ملفات PDF المشفرة أو التالفة."
+            }
+            busy = false
+        }
+    }
+
+    /** Fills one form field and reopens the filled copy. The original file is kept as it was. */
+    fun setField(field: FormField, value: String) {
+        val current = open ?: return
+        val id = current.book.id
+        busy = true
+        viewModelScope.launch {
+            try {
+                val doc = withContext(Dispatchers.IO) {
+                    val values = library.formValues(id) + (field.name to value)
+                    writeFilled(id, current.book.plan, values)
+                    library.saveFormValues(id, values)
+                    PdfDoc.open(getApplication<Application>(), library.filled(id))
+                }
+                current.session.text.doc = doc
+                current.session.fields = withContext(Dispatchers.IO) { fieldsOf(id, current.book.plan) }
+                open = OpenBook(current.book, doc, current.session)
+                current.doc.close()
+            } catch (e: Exception) {
+                message = "Could not fill in that field." to "تعذّر ملء هذا الحقل."
+            }
+            busy = false
+        }
+    }
+
+    /** Fields come from the untouched original, with the saved values on top. */
+    private fun fieldsOf(id: String, plan: String): List<FormField> {
+        val values = library.formValues(id)
+        return readFields(library.base(id, plan)).map { it.copy(value = values[it.name] ?: it.value) }
+    }
+
+    private fun writeFilled(id: String, plan: String, values: Map<String, String>) {
+        val temp = File(library.filled(id).path + ".tmp")
+        fillForm(library.base(id, plan), values, temp)
+        check(temp.renameTo(library.filled(id)))
+    }
+
+    fun search(query: String) {
+        val current = open ?: return
+        val session = current.session
+        searchJob?.cancel()
+        session.query = query
+        session.hits = emptyList()
+        session.hit = 0
+        session.searched = 0
+        if (query.isBlank()) return
+        searchJob = viewModelScope.launch {
+            delay(350)
+            for (i in 0 until current.doc.pageCount) {
+                val text = session.text.page(i)
+                val found = withContext(Dispatchers.Default) { text.find(query) }
+                if (found.isNotEmpty()) session.hits = session.hits + found.map { Hit(i, it) }
+                session.searched = i + 1
+            }
+        }
+    }
+
+    fun endSearch() {
+        searchJob?.cancel()
+        open?.session?.apply {
+            finding = false
+            query = ""
+            hits = emptyList()
+            listHits = false
+        }
+    }
+
+    /** Reads page after page, telling the screen which page to show. */
+    fun speakFrom(start: Int, show: (Int) -> Unit) {
+        val current = open ?: return
+        current.session.speaking = true
+        viewModelScope.launch {
+            var index = start
+            while (index < current.doc.pageCount && current.session.speaking) {
+                val words = current.session.text.page(index)
+                if (!words.isEmpty) {
+                    if (!current.session.speaking || open?.session !== current.session) return@launch
+                    show(index)
+                    speaker.speak(words.text()) { if (current.session.speaking) speakFrom(index + 1, show) }
+                    return@launch
+                }
+                index++
+            }
+            current.session.speaking = false
+            if (index >= current.doc.pageCount && start == 0) {
+                message = "No selectable text to read." to "لا يوجد نص للقراءة."
+            }
+        }
+    }
+
+    fun speak(text: String) {
+        val session = open?.session ?: return
+        session.speaking = true
+        speaker.speak(text) { session.speaking = false }
+    }
+
+    fun stopSpeaking() {
+        val session = open?.session ?: return
+        if (session.speaking) speaker.stop()
+        session.speaking = false
+    }
+
+    /** A picture of part of a page, with its marks, for copying or pinning. */
+    fun capture(pageIndex: Int, area: Area, use: (Bitmap) -> Unit) {
+        val current = open ?: return
+        val pageWidth = (1000f / area.width.coerceAtLeast(0.05f)).coerceIn(1200f, 3000f)
+        val w = (area.width * pageWidth).toInt()
+        val h = (area.height * pageWidth).toInt()
+        if (w < 4 || h < 4) return
+        val drawn = marksOf(pageIndex)
+        viewModelScope.launch {
+            val bitmap = current.doc.renderPart(pageIndex, pageWidth, area.left * pageWidth, area.top * pageWidth, w, h)
+            if (bitmap == null) {
+                message = "Could not make the image" to "تعذر إنشاء الصورة"
+                return@launch
+            }
+            val canvas = android.graphics.Canvas(bitmap)
+            canvas.translate(-area.left * pageWidth, -area.top * pageWidth)
+            Painter.marks(canvas, drawn, pageWidth)
+            use(bitmap)
+        }
+    }
+
+    /** Writes a picture where other apps can be allowed to read it. */
+    fun shareable(bitmap: Bitmap, use: (Uri) -> Unit) {
+        val context = getApplication<Application>()
+        viewModelScope.launch {
+            val uri = withContext(Dispatchers.IO) {
+                runCatching {
+                    val folder = File(context.cacheDir, "shared").apply { mkdirs() }
+                    folder.listFiles()?.forEach { it.delete() }
+                    val file = File(folder, "JoyfulNotes-${System.currentTimeMillis()}.png")
+                    file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    FileProvider.getUriForFile(context, context.packageName + ".shared", file)
+                }.getOrNull()
+            }
+            if (uri != null) use(uri) else message = "Could not make the image" to "تعذر إنشاء الصورة"
+        }
+    }
+
+    fun jumped(from: Int, to: Int, context: String) {
+        val name = open?.book?.name ?: return
+        viewModelScope.launch(Dispatchers.IO) { jumpLog.add(Jump(System.currentTimeMillis(), name, from, to, context)) }
+    }
+
+    fun jumps() = jumpLog.all()
+    fun clearJumps() = jumpLog.clear()
+
+    fun saveImage(bitmap: Bitmap, target: Uri) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    getApplication<Application>().contentResolver.openOutputStream(target, "wt")!!.use {
+                        bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+                    }
+                }.isSuccess
+            }
+            message = if (ok) "Image saved" to "تم حفظ الصورة" else "Could not make the image" to "تعذر إنشاء الصورة"
+        }
+    }
+
+    override fun onCleared() {
+        voice.release()
+        if (speech.isInitialized()) speaker.release()
+    }
+}

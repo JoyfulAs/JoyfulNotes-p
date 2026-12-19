@@ -1,0 +1,497 @@
+package app.inkpdf.ui
+
+import android.text.format.DateFormat
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.inkpdf.AppViewModel
+import app.inkpdf.OpenBook
+import app.inkpdf.model.Kind
+import app.inkpdf.model.Nib
+import app.inkpdf.model.Ruler
+import app.inkpdf.model.fitSizes
+import app.inkpdf.pdf.Priority
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/** What the pen bar shows for the tool in hand, and how to change it. */
+class Bar(
+    val sizes: List<Float>,
+    val size: Float,
+    val range: ClosedFloatingPointRange<Float>,
+    val all: List<Int>,
+    val colors: List<Int>,
+    val color: Int,
+    val pickSize: (Float) -> Unit,
+    val resize: (Int, Float) -> Unit,
+    val pickColor: (Int) -> Unit,
+    val showColors: (List<Int>) -> Unit,
+    /** Replaces a colour on the bar with any new colour, which joins your own colours. */
+    val swap: (Int, Int) -> Unit = { _, _ -> },
+)
+
+fun barFor(settings: Settings): Bar {
+    fun sizes(saved: String, range: ClosedFloatingPointRange<Float>, store: (String) -> Unit, size: Float, pick: (Float) -> Unit,
+        all: List<Int>, chosen: String, color: Int, pickColor: (Int) -> Unit, storeColors: (String) -> Unit,
+        custom: String = "", storeCustom: (String) -> Unit = {}): Bar {
+        val three = saved.split(",").mapNotNull { it.toFloatOrNull() }.takeIf { it.size == 3 } ?: listOf(4f, 6f, 10f)
+        val shown = colorList(chosen).filter { it in all }.ifEmpty { all.take(6) }
+        return Bar(
+            three, size, range, all, if (all.isEmpty()) emptyList() else shown, color, pick,
+            resize = { i, value ->
+                val next = fitSizes(three, i, value, range.start, range.endInclusive)
+                store(next.joinToString(",") { it.roundToInt().toString() })
+                // The line you are drawing with follows the size you are changing.
+                if (size == three[i]) pick(next[i])
+            },
+            pickColor = pickColor,
+            showColors = { storeColors(it.joinToString(",")) },
+            swap = { old, new ->
+                if (new !in all) storeCustom((colorList(custom) + new).takeLast(24).joinToString(","))
+                val base = if (old in shown) shown else shown.dropLast(1) + old
+                storeColors(base.map { if (it == old) new else it }.distinct().joinToString(","))
+                pickColor(new)
+            },
+        )
+    }
+    val pens = (PEN_COLORS + colorList(settings.customPen)).distinct()
+    val highlighters = (HIGHLIGHT_COLORS + colorList(settings.customHighlight)).distinct()
+    return when {
+        settings.tool == Tool.ERASE -> sizes(
+            settings.eraserSizes, 6f..48f, { settings.eraserSizes = it }, settings.eraserSize, { settings.eraserSize = it },
+            emptyList(), "", 0, {}, {},
+        )
+        settings.tool == Tool.PEN -> sizes(
+            settings.penSizes, 1f..24f, { settings.penSizes = it }, settings.penWidth, { settings.penWidth = it },
+            pens, settings.barPenColors, settings.penColor, { settings.penColor = it }, { settings.barPenColors = it },
+            settings.customPen, { settings.customPen = it },
+        )
+        settings.highlightNib == "TAPE" -> sizes(
+            settings.tapeSizes, 10f..70f, { settings.tapeSizes = it }, settings.tapeWidth, { settings.tapeWidth = it },
+            highlighters, settings.barHighlightColors, settings.highlightColor, { settings.highlightColor = it },
+            { settings.barHighlightColors = it },
+            settings.customHighlight, { settings.customHighlight = it },
+        ).let {
+            // Tape covers a dragged rectangle, so it has no sizes.
+            Bar(emptyList(), it.size, it.range, it.all, it.colors, it.color, it.pickSize, it.resize, it.pickColor, it.showColors, it.swap)
+        }
+        else -> sizes(
+            settings.highlightSizes, 6f..48f, { settings.highlightSizes = it }, settings.highlightWidth,
+            { settings.highlightWidth = it }, highlighters, settings.barHighlightColors, settings.highlightColor,
+            { settings.highlightColor = it }, { settings.barHighlightColors = it },
+            settings.customHighlight, { settings.customHighlight = it },
+        )
+    }
+}
+
+/** The floating pen bar shown while a drawing tool is chosen. */
+@Composable
+fun PenBar(
+    model: AppViewModel,
+    open: OpenBook,
+    showPage: (Int) -> Unit,
+    openSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+) {
+    val settings = model.settings
+    val tool = settings.tool
+    // A phone on its side: smaller buttons, so the bar covers less of the page.
+    val cell = if (compact) 34.dp else 40.dp
+    if (tool != Tool.PEN && tool != Tool.HIGHLIGHT && tool != Tool.ERASE) return
+    val colors = MaterialTheme.colorScheme
+    val bar = barFor(settings)
+    var changing by remember { mutableStateOf<Int?>(null) }
+    changing?.let { old -> AddColor(old, { changing = null }) { new -> bar.swap(old, new); changing = null } }
+
+    Surface(
+        modifier.padding(horizontal = 8.dp), RoundedCornerShape(28.dp), colors.background, shadowElevation = 8.dp,
+    ) {
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = if (compact) 2.dp else 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            @Composable
+            @OptIn(ExperimentalFoundationApi::class)
+            fun button(label: String, selected: Boolean = false, enabled: Boolean = true, hold: (() -> Unit)? = null, click: () -> Unit, content: @Composable () -> Unit) {
+                Box(
+                    Modifier.size(cell).clip(RoundedCornerShape(12.dp))
+                        .background(if (selected) colors.primary.copy(alpha = 0.22f) else Color.Transparent)
+                        .combinedClickable(enabled, onClick = click, onLongClick = hold).semantics { contentDescription = label },
+                    contentAlignment = Alignment.Center,
+                ) { content() }
+            }
+
+            @Composable
+            fun icon(image: androidx.compose.ui.graphics.vector.ImageVector, label: String, selected: Boolean = false, enabled: Boolean = true, click: () -> Unit) =
+                button(label, selected, enabled, click = click) {
+                    Icon(
+                        image, null, Modifier.size(if (compact) 19.dp else 22.dp),
+                        (if (selected) colors.primary else colors.onSurfaceVariant).copy(alpha = if (enabled) 1f else 0.3f),
+                    )
+                }
+
+            @Composable
+            fun divider() = Box(Modifier.padding(horizontal = 6.dp).width(1.dp).height(24.dp).background(colors.outline))
+
+            if (settings.barUndo) {
+                icon(InkIcons.Undo, tr("Undo stroke", "تراجع عن الخط"), enabled = model.canUndo) { model.undo()?.let(showPage) }
+                icon(InkIcons.Redo, tr("Redo stroke", "إعادة الخط"), enabled = model.canRedo) { model.redo()?.let(showPage) }
+                divider()
+            }
+            // The bar shows the styles of the tool in hand, drawn as the line they make. Switching between
+            // pen, highlighter and eraser is done on the toolbar, so the bar does not repeat those buttons.
+            val sampleSize = Modifier.size(width = 30.dp, height = if (compact) 18.dp else 22.dp)
+            when (tool) {
+                Tool.PEN -> listOf(
+                    "BALL" to tr("Ballpoint", "جاف"), "FOUNTAIN" to tr("Fountain", "حبر"),
+                    "CALLIGRAPHY" to tr("Calligraphy", "خط عربي"), "BRUSH" to tr("Brush", "فرشاة"),
+                    "PENCIL" to tr("Pencil", "رصاص"),
+                ).forEach { (nib, label) ->
+                    button(label, settings.penNib == nib, click = { settings.penNib = nib }) {
+                        Sample(Kind.PEN, Nib.valueOf(nib), 0x161823, if (nib == "BALL" || nib == "PENCIL") 0.1f else 0.15f, 1f, sampleSize)
+                    }
+                }
+                Tool.HIGHLIGHT -> listOf(
+                    "BALL" to tr("Highlighter", "تظليل"), "CHISEL" to tr("Chisel tip", "رأس مشطوف"), "TAPE" to tr("Tape", "شريط"),
+                ).forEach { (nib, label) ->
+                    button(label, settings.highlightNib == nib, click = { settings.highlightNib = nib }) {
+                        if (nib == "TAPE") Sample(Kind.TAPE, Nib.BAND, settings.highlightColor, 0.16f, 1f, sampleSize)
+                        else Sample(Kind.HIGHLIGHT, Nib.valueOf(nib), settings.highlightColor, 0.2f, 0.6f, sampleSize)
+                    }
+                }
+                else -> {
+                    // The eraser has no styles. These two are the way back to writing.
+                    icon(InkIcons.Pen, tr("Use pen", "استخدام القلم")) { settings.tool = Tool.PEN }
+                    icon(InkIcons.Highlight, tr("Use highlighter", "استخدام التمييز")) { settings.tool = Tool.HIGHLIGHT }
+                }
+            }
+            if (settings.barEraser) {
+                icon(InkIcons.Erase, tr("Use eraser", "استخدام الممحاة"), tool == Tool.ERASE) {
+                    // A second tap goes back to the pen, so the eraser is a quick switch both ways.
+                    settings.tool = if (tool == Tool.ERASE) Tool.PEN else Tool.ERASE
+                }
+            }
+            divider()
+
+            // Lines as thick, relative to each other, as the sizes they stand for.
+            bar.sizes.forEachIndexed { i, size ->
+                val label = tr("Width ", "السُمك ") + (i + 1)
+                button(label, bar.size == size, click = { bar.pickSize(size) }) {
+                    Box(
+                        Modifier.width(24.dp).height((2 + 9 * size / bar.sizes.last()).dp).clip(CircleShape)
+                            .background(if (bar.size == size) colors.primary else colors.onSurface)
+                    )
+                }
+            }
+
+            if (bar.colors.isNotEmpty()) {
+                divider()
+                // The colour in use is always on the bar.
+                val shown = if (bar.color in bar.colors) bar.colors else bar.colors.dropLast(1) + bar.color
+                shown.forEach { choice ->
+                    val on = choice == bar.color
+                    val label = tr("Bar color ", "لون الشريط ") + Integer.toHexString(choice)
+                    button(label, hold = { changing = choice }, click = { bar.pickColor(choice) }) {
+                        Box(
+                            Modifier.size(if (compact) 29.dp else 34.dp).border(2.dp, if (on) colors.primary else Color.Transparent, CircleShape)
+                                .padding(4.dp).background(rgb(choice), CircleShape).border(1.dp, colors.outline, CircleShape)
+                        )
+                    }
+                }
+            }
+            divider()
+            if (settings.barRuler) {
+                icon(InkIcons.Ruler, tr("Ruler", "المسطرة"), open.session.rulerOn) { open.session.rulerOn = !open.session.rulerOn }
+            }
+            icon(InkIcons.Sliders, tr("Pen settings", "إعدادات القلم"), click = openSettings)
+        }
+    }
+}
+
+/** A straight edge: drag the middle handle to move it, the end handle to turn it. */
+@Composable
+fun RulerOverlay(open: OpenBook) {
+    val session = open.session
+    if (!session.rulerOn) return
+    val density = LocalDensity.current.density
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val w = constraints.maxWidth.toFloat()
+        val h = constraints.maxHeight.toFloat()
+        val ruler = session.ruler ?: Ruler(w / 2, h / 2, 0f, 30 * density).also { session.ruler = it }
+        val reach = w * 0.3f
+        fun along(by: Float) = Offset(ruler.x + by * cos(ruler.angle), ruler.y + by * sin(ruler.angle))
+
+        Canvas(Modifier.fillMaxSize()) {
+            val normal = Offset(-sin(ruler.angle), cos(ruler.angle)) * ruler.half
+            val a = along(-w * 2)
+            val b = along(w * 2)
+            drawLine(Color(0x33808A9D), a, b, ruler.half * 2)
+            drawLine(Color(0xCC5B6478), a + normal, b + normal, density)
+            drawLine(Color(0xCC5B6478), a - normal, b - normal, density)
+            for (i in -60..60) {
+                val at = along(i * 8 * density)
+                val length = normal * (if (i % 5 == 0) 0.5f else 0.25f)
+                drawLine(Color(0xCC5B6478), at - normal, at - normal + length, density)
+            }
+        }
+
+        @Composable
+        fun handle(at: Offset, label: String, text: String, drag: (Offset, Offset) -> Unit) {
+            val latest by rememberUpdatedState(drag)
+            val spot by rememberUpdatedState(at)
+            val radius = 20 * density
+            Box(
+                Modifier.align(AbsoluteAlignment.TopLeft)
+                    .absoluteOffset { IntOffset((spot.x - radius).roundToInt(), (spot.y - radius).roundToInt()) }
+                    .size(40.dp).clip(CircleShape).background(Color(0xEE3B82F6))
+                    .semantics { contentDescription = label }
+                    .pointerInput(Unit) {
+                        var finger = Offset.Zero
+                        detectDragGestures(onDragStart = { finger = spot }) { change, amount ->
+                            change.consume()
+                            finger += amount
+                            latest(finger, amount)
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) { Text(text, color = Color.White, fontSize = 11.sp) }
+        }
+        handle(Offset(ruler.x, ruler.y), tr("Move ruler", "تحريك المسطرة"), "") { _, by ->
+            session.ruler?.let { session.ruler = it.copy(x = (it.x + by.x).coerceIn(0f, w), y = (it.y + by.y).coerceIn(0f, h)) }
+        }
+        val degrees = ((Math.toDegrees(ruler.angle.toDouble()).roundToInt() % 180) + 180) % 180
+        handle(along(reach), tr("Turn ruler", "تدوير المسطرة"), "$degrees") { finger, _ ->
+            session.ruler?.let { session.ruler = it.aimedAt(finger.x, finger.y) }
+        }
+    }
+}
+
+/** A handle on the right edge for running through a long book. */
+@Composable
+fun BoxScope.ScrubBar(state: ViewerState, pages: Int) {
+    if (pages <= 4) return
+    val density = LocalDensity.current.density
+    var dragging by remember { mutableStateOf(false) }
+    var from = remember { 0 }
+    BoxWithConstraints(
+        Modifier.align(AbsoluteAlignment.CenterRight).fillMaxSize().padding(top = 72.dp, bottom = 88.dp),
+    ) {
+        val travel = constraints.maxHeight - 48 * density
+        var finger by remember { mutableStateOf(0f) }
+        val at = if (dragging) finger else state.current / (pages - 1f) * travel
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row(
+                Modifier.align(AbsoluteAlignment.TopRight).offset { IntOffset(0, at.roundToInt()) },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (dragging) {
+                    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.background, shadowElevation = 4.dp) {
+                        Text("${state.current + 1}", Modifier.padding(horizontal = 12.dp, vertical = 6.dp), fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                val label = tr("Scroll through pages", "التنقل السريع بين الصفحات")
+                Box(
+                    Modifier.padding(start = 8.dp).width(22.dp).height(48.dp)
+                        .semantics { contentDescription = label }
+                        .pointerInput(pages, travel) {
+                            detectVerticalDragGestures(
+                                onDragStart = {
+                                    from = state.current
+                                    finger = state.current / (pages - 1f) * travel
+                                    dragging = true
+                                },
+                                onDragEnd = {
+                                    dragging = false
+                                    state.record(state.current, "scrub", from)
+                                },
+                                onDragCancel = { dragging = false },
+                            ) { change, amount ->
+                                change.consume()
+                                finger = (finger + amount).coerceIn(0f, travel)
+                                val page = (finger / travel * (pages - 1)).roundToInt()
+                                if (page != state.current) state.goTo(page)
+                            }
+                        },
+                    contentAlignment = AbsoluteAlignment.CenterRight,
+                ) {
+                    Box(
+                        Modifier.width(8.dp).height(48.dp).clip(RoundedCornerShape(4.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = if (dragging) 1f else 0.55f))
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Small pictures of the pages around this one. */
+@Composable
+fun PeekStrip(open: OpenBook, current: Int, rtl: Boolean, pick: (Int) -> Unit) {
+    val first = (current - 5).coerceAtLeast(0)
+    val last = (current + 5).coerceAtMost(open.doc.pageCount - 1)
+    Surface(
+        Modifier.padding(horizontal = 8.dp), RoundedCornerShape(16.dp),
+        MaterialTheme.colorScheme.background, shadowElevation = 6.dp,
+    ) {
+        LazyRow(
+            Modifier.padding(8.dp),
+            state = rememberLazyListState((current - first - 2).coerceAtLeast(0)),
+            reverseLayout = rtl,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items((first..last).toList()) { i ->
+                val image by produceState<ImageBitmap?>(null, open, i) {
+                    value = open.doc.render(i, 200, Priority.THUMBNAIL)?.asImageBitmap()
+                }
+                Column(Modifier.width(72.dp).clickable { pick(i) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        Modifier.fillMaxWidth().aspectRatio(1f / open.doc.aspects[i])
+                            .border(2.dp, if (i == current) MaterialTheme.colorScheme.primary else Color.Transparent)
+                            .padding(2.dp).background(Color.White)
+                    ) { image?.let { Image(it, null, Modifier.fillMaxWidth()) } }
+                    Text("${i + 1}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+/** What to do with a picture of part of a page. */
+@Composable
+fun ShareDialog(model: AppViewModel, open: OpenBook) {
+    val session = open.session
+    val image = session.shared ?: return
+    val context = LocalContext.current
+    AlertDialog(
+        onDismissRequest = { session.shared = null },
+        title = { Text(tr("Copied area", "المنطقة المحددة")) },
+        text = { Image(image.asImageBitmap(), null, Modifier.fillMaxWidth().heightIn(max = 280.dp)) },
+        confirmButton = {
+            Row {
+                TextButton(onClick = {
+                    model.shareable(image) { uri ->
+                        val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+                            .setType("image/png").putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                            .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        send.clipData = android.content.ClipData.newRawUri("JoyfulNotes", uri)
+                        runCatching { context.startActivity(android.content.Intent.createChooser(send, null)) }
+                    }
+                    session.shared = null
+                }) { Text(tr("Share", "مشاركة")) }
+                val copied = "Copied." to "تم النسخ."
+                TextButton(onClick = {
+                    model.shareable(image) { uri ->
+                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                            as android.content.ClipboardManager
+                        clipboard.setPrimaryClip(android.content.ClipData.newUri(context.contentResolver, "JoyfulNotes", uri))
+                        model.message = copied
+                    }
+                    session.shared = null
+                }) { Text(tr("Copy", "نسخ")) }
+                TextButton(onClick = {
+                    session.imageToSave = image
+                    session.shared = null
+                }) { Text(tr("Save", "حفظ")) }
+            }
+        },
+    )
+}
+
+/** The hidden record of long jumps. */
+@Composable
+fun JumpLogDialog(model: AppViewModel, close: () -> Unit) {
+    var jumps by remember { mutableStateOf(model.jumps()) }
+    val clipboard = LocalClipboardManager.current
+    val lines = jumps.map {
+        DateFormat.format("yyyy-MM-dd HH:mm:ss", it.time).toString() + "  " + it.book + "  " +
+            (it.from + 1) + " > " + (it.to + 1) + "  " + it.context
+    }
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text(tr("Jump log", "سجل التنقل")) },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                if (lines.isEmpty()) item { Text(tr("No long jumps yet.", "لا يوجد تنقل بعد.")) }
+                items(lines) { Text(it, Modifier.padding(vertical = 4.dp), fontSize = 12.sp) }
+            }
+        },
+        confirmButton = { TextButton(onClick = close) { Text(tr("Done", "تم")) } },
+        dismissButton = {
+            Row {
+                TextButton(onClick = { clipboard.setText(AnnotatedString(lines.joinToString("\n"))) }) { Text(tr("Copy", "نسخ")) }
+                TextButton(onClick = {
+                    model.clearJumps()
+                    jumps = emptyList()
+                }) { Text(tr("Clear", "مسح")) }
+            }
+        },
+    )
+}

@@ -1,0 +1,350 @@
+package app.inkpdf.ui
+
+import android.graphics.Matrix
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import app.inkpdf.AppViewModel
+import app.inkpdf.ImagePage
+import app.inkpdf.pdf.ImageEdit
+import app.inkpdf.pdf.decodeUpright
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.abs
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/** A picture decoded for the screen and turned as chosen; null while it loads. */
+@Composable
+private fun rememberPicture(uri: Uri, turns: Int, maxSide: Int): State<ImageBitmap?> {
+    val context = LocalContext.current
+    return produceState<ImageBitmap?>(null, uri, turns, maxSide) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val bitmap = decodeUpright({ context.contentResolver.openInputStream(uri) }, maxSide)
+                    ?: return@runCatching null
+                val quarter = ((turns % 4) + 4) % 4
+                val shown = if (quarter == 0) bitmap else Bitmap_turned(bitmap, quarter)
+                shown.asImageBitmap()
+            }.getOrNull()
+        }
+    }
+}
+
+private fun Bitmap_turned(bitmap: android.graphics.Bitmap, quarter: Int): android.graphics.Bitmap {
+    val turned = android.graphics.Bitmap.createBitmap(
+        bitmap, 0, 0, bitmap.width, bitmap.height, Matrix().apply { setRotate(90f * quarter) }, true,
+    )
+    if (turned !== bitmap) bitmap.recycle()
+    return turned
+}
+
+/**
+ * Shows the pictures chosen for a PDF as pages. They can be moved, cut smaller, turned and removed
+ * before the PDF is made, so nothing is decided until "Create PDF".
+ */
+@Composable
+fun ImagesToPdfScreen(model: AppViewModel, addMore: () -> Unit) {
+    val pages = model.imagePages
+    var leaving by remember { mutableStateOf(false) }
+    var cutting by remember { mutableStateOf<Int?>(null) }
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    BackHandler { leaving = true }
+
+    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+        Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { leaving = true }) { Icon(InkIcons.Back, tr("Back", "رجوع")) }
+            Column(Modifier.weight(1f)) {
+                Text(tr("Images to PDF", "صور إلى PDF"), fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "${pages.size} " + tr("pages", "صفحة"), fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Text(
+            tr(
+                "Each picture becomes one page. Move, cut or turn them before you create the PDF.",
+                "كل صورة تصبح صفحة. حرّكها أو قصّها أو دوّرها قبل إنشاء الملف.",
+            ),
+            Modifier.padding(horizontal = 20.dp, vertical = 4.dp), fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        LazyVerticalGrid(
+            GridCells.Adaptive(152.dp), Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            itemsIndexed(pages, key = { index, page -> "$index-${page.uri}" }) { index, page ->
+                PageCard(
+                    model, page, index, pages.size, rtl,
+                    cut = { cutting = index },
+                )
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlinedButton(onClick = addMore, enabled = !model.busy, modifier = Modifier.weight(1f)) {
+                Icon(InkIcons.Add, null, Modifier.size(18.dp))
+                Text(tr("Add images", "إضافة صور"), Modifier.padding(start = 6.dp))
+            }
+            Button(onClick = { model.runTool("") }, enabled = !model.busy && pages.isNotEmpty(), modifier = Modifier.weight(1f)) {
+                Text(tr("Create PDF", "إنشاء PDF"))
+            }
+        }
+    }
+
+    cutting?.let { index ->
+        val page = pages.getOrNull(index)
+        if (page == null) cutting = null
+        else CropDialog(page.uri, page.edit, { model.editImage(index, it); cutting = null }) { cutting = null }
+    }
+
+    if (leaving) {
+        AlertDialog(
+            onDismissRequest = { leaving = false },
+            title = { Text(tr("Discard these pages?", "تجاهل هذه الصفحات؟")) },
+            text = { Text(tr("The PDF has not been created yet.", "لم يتم إنشاء الملف بعد.")) },
+            confirmButton = {
+                TextButton(onClick = {
+                    leaving = false
+                    model.imagePages = emptyList()
+                }) { Text(tr("Discard", "تجاهل")) }
+            },
+            dismissButton = { TextButton(onClick = { leaving = false }) { Text(tr("Keep editing", "متابعة التحرير")) } },
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PageCard(model: AppViewModel, page: ImagePage, index: Int, count: Int, rtl: Boolean, cut: () -> Unit) {
+    val picture by rememberPicture(page.uri, page.edit.turns, 600)
+    val colors = MaterialTheme.colorScheme
+    Column(
+        Modifier.clip(RoundedCornerShape(16.dp)).background(colors.surfaceVariant).padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(10.dp)).background(Color.White)) {
+            val shown = picture
+            val e = page.edit
+            if (shown != null) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val sx = (e.left * shown.width).roundToInt().coerceIn(0, shown.width - 1)
+                    val sy = (e.top * shown.height).roundToInt().coerceIn(0, shown.height - 1)
+                    val sw = ((e.right - e.left) * shown.width).roundToInt().coerceIn(1, shown.width - sx)
+                    val sh = ((e.bottom - e.top) * shown.height).roundToInt().coerceIn(1, shown.height - sy)
+                    val scale = min(size.width / sw, size.height / sh)
+                    val dw = (sw * scale).roundToInt().coerceAtLeast(1)
+                    val dh = (sh * scale).roundToInt().coerceAtLeast(1)
+                    drawImage(
+                        shown, IntOffset(sx, sy), IntSize(sw, sh),
+                        IntOffset(((size.width - dw) / 2).roundToInt(), ((size.height - dh) / 2).roundToInt()),
+                        IntSize(dw, dh),
+                    )
+                }
+            }
+            Box(
+                Modifier.padding(6.dp).size(24.dp).clip(CircleShape).background(colors.primary),
+                contentAlignment = Alignment.Center,
+            ) { Text("${index + 1}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+        }
+        // In a right-to-left layout the grid runs right to left, so "earlier" is to the right.
+        val earlier = if (rtl) InkIcons.Right else InkIcons.Left
+        val later = if (rtl) InkIcons.Left else InkIcons.Right
+        // Five buttons of a finger-friendly 40 dp do not fit one row in a phone-sized card, so they wrap
+        // onto a second row there and sit in one row on a wider card.
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            @Composable
+            fun action(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean = true, click: () -> Unit) {
+                IconButton(onClick = click, enabled = enabled && !model.busy, modifier = Modifier.size(40.dp)) {
+                    Icon(icon, label, Modifier.size(20.dp))
+                }
+            }
+            action(earlier, tr("Move earlier", "تقديم"), index > 0) { model.moveImage(index, -1) }
+            action(later, tr("Move later", "تأخير"), index < count - 1) { model.moveImage(index, 1) }
+            action(InkIcons.Select, tr("Cut", "قص"), click = cut)
+            action(InkIcons.Redo, tr("Turn", "تدوير")) {
+                model.editImage(index, page.edit.turnedClockwise())
+            }
+            action(InkIcons.Close, tr("Remove", "إزالة")) { model.removeImage(index) }
+        }
+    }
+}
+
+/** Drag the edges or corners of the box to cut the picture; drag inside it to move it. */
+@Composable
+private fun CropDialog(uri: Uri, edit: ImageEdit, apply: (ImageEdit) -> Unit, dismiss: () -> Unit) {
+    val picture by rememberPicture(uri, edit.turns, 1400)
+    var l by remember { mutableFloatStateOf(edit.left) }
+    var t by remember { mutableFloatStateOf(edit.top) }
+    var r by remember { mutableFloatStateOf(edit.right) }
+    var b by remember { mutableFloatStateOf(edit.bottom) }
+    var area by remember { mutableStateOf(IntSize.Zero) }
+    val density = LocalDensity.current
+    val colors = MaterialTheme.colorScheme
+
+    Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize(), color = Color.Black) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = dismiss) { Text(tr("Cancel", "إلغاء"), color = Color.White) }
+                    Text(
+                        tr("Cut the page", "قص الصفحة"), Modifier.weight(1f), color = Color.White,
+                        fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
+                    TextButton(onClick = { apply(ImageEdit(l, t, r, b, edit.turns)) }) { Text(tr("Done", "تم")) }
+                }
+                Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp).onSizeChanged { area = it }) {
+                    val image = picture
+                    if (image != null && area.width > 0 && area.height > 0) {
+                        val scale = min(area.width / image.width.toFloat(), area.height / image.height.toFloat())
+                        val dw = image.width * scale
+                        val dh = image.height * scale
+                        val ox = (area.width - dw) / 2f
+                        val oy = (area.height - dh) / 2f
+                        val tolerance = with(density) { 36.dp.toPx() }
+                        val minimum = 0.08f
+                        Canvas(
+                            Modifier.fillMaxSize().pointerInput(image, area) {
+                                // 1 left, 2 top, 4 right, 8 bottom, 16 the whole box.
+                                var edges = 0
+                                detectDragGestures(
+                                    onDragStart = { p ->
+                                        val left = ox + l * dw
+                                        val right = ox + r * dw
+                                        val top = oy + t * dh
+                                        val bottom = oy + b * dh
+                                        val insideX = p.x in (left - tolerance)..(right + tolerance)
+                                        val insideY = p.y in (top - tolerance)..(bottom + tolerance)
+                                        var found = 0
+                                        if (insideY && abs(p.x - left) < tolerance) found = found or 1
+                                        if (insideX && abs(p.y - top) < tolerance) found = found or 2
+                                        if (insideY && abs(p.x - right) < tolerance) found = found or 4
+                                        if (insideX && abs(p.y - bottom) < tolerance) found = found or 8
+                                        // A small box can have both sides in reach: take the nearer one.
+                                        if (found and 1 != 0 && found and 4 != 0) {
+                                            found = found and (if (abs(p.x - left) <= abs(p.x - right)) 4.inv() else 1.inv())
+                                        }
+                                        if (found and 2 != 0 && found and 8 != 0) {
+                                            found = found and (if (abs(p.y - top) <= abs(p.y - bottom)) 8.inv() else 2.inv())
+                                        }
+                                        if (found == 0 && p.x in left..right && p.y in top..bottom) found = 16
+                                        edges = found
+                                    },
+                                    onDragEnd = { edges = 0 },
+                                    onDragCancel = { edges = 0 },
+                                ) { change, drag ->
+                                    change.consume()
+                                    val dx = drag.x / dw
+                                    val dy = drag.y / dh
+                                    if (edges == 16) {
+                                        val w = r - l
+                                        val h = b - t
+                                        val nl = (l + dx).coerceIn(0f, 1f - w)
+                                        val nt = (t + dy).coerceIn(0f, 1f - h)
+                                        l = nl
+                                        r = nl + w
+                                        t = nt
+                                        b = nt + h
+                                    } else {
+                                        if (edges and 1 != 0) l = (l + dx).coerceIn(0f, r - minimum)
+                                        if (edges and 4 != 0) r = (r + dx).coerceIn(l + minimum, 1f)
+                                        if (edges and 2 != 0) t = (t + dy).coerceIn(0f, b - minimum)
+                                        if (edges and 8 != 0) b = (b + dy).coerceIn(t + minimum, 1f)
+                                    }
+                                }
+                            },
+                        ) {
+                            drawImage(
+                                image, IntOffset.Zero, IntSize(image.width, image.height),
+                                IntOffset(ox.roundToInt(), oy.roundToInt()), IntSize(dw.roundToInt(), dh.roundToInt()),
+                            )
+                            val shade = Color.Black.copy(alpha = 0.6f)
+                            val bl = ox + l * dw
+                            val br = ox + r * dw
+                            val bt = oy + t * dh
+                            val bb = oy + b * dh
+                            drawRect(shade, Offset(ox, oy), Size(dw, bt - oy))
+                            drawRect(shade, Offset(ox, bb), Size(dw, oy + dh - bb))
+                            drawRect(shade, Offset(ox, bt), Size(bl - ox, bb - bt))
+                            drawRect(shade, Offset(br, bt), Size(ox + dw - br, bb - bt))
+                            drawRect(Color.White, Offset(bl, bt), Size(br - bl, bb - bt), style = Stroke(2.dp.toPx()))
+                            val corner = 7.dp.toPx()
+                            listOf(Offset(bl, bt), Offset(br, bt), Offset(bl, bb), Offset(br, bb)).forEach {
+                                drawCircle(Color.White, corner, it)
+                                drawCircle(colors.primary, corner - 2.dp.toPx(), it)
+                            }
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.Center) {
+                    OutlinedButton(onClick = { l = 0f; t = 0f; r = 1f; b = 1f }) { Text(tr("Reset", "إعادة الضبط"), color = Color.White) }
+                }
+            }
+        }
+    }
+}

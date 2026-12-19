@@ -1,0 +1,530 @@
+package app.inkpdf.ui
+
+import android.os.Build
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import app.inkpdf.AppViewModel
+import app.inkpdf.OpenBook
+import app.inkpdf.model.Area
+import app.inkpdf.model.Flick
+import app.inkpdf.model.Kind
+import app.inkpdf.model.Nib
+import app.inkpdf.model.Note
+import app.inkpdf.model.NoteType
+import app.inkpdf.model.PageMarks
+import app.inkpdf.model.Pt
+import app.inkpdf.model.Selection
+import app.inkpdf.model.Stroke
+import app.inkpdf.model.erasePart
+import app.inkpdf.model.eraseWhole
+import app.inkpdf.model.isHit
+import app.inkpdf.model.lassoSelect
+import app.inkpdf.model.recognize
+import app.inkpdf.model.selectionArea
+import app.inkpdf.model.smooth
+import app.inkpdf.model.straighten
+import app.inkpdf.model.transform
+import app.inkpdf.render.Painter
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.hypot
+
+/** What one finger is doing. A second finger cancels it and moves the page instead. */
+abstract class Drag {
+    open fun move(change: PointerInputChange) {}
+    open fun end(tap: Boolean, change: PointerInputChange) {}
+    open fun cancel() {}
+
+    /** How long the finger must rest before [hold], or null if resting means nothing. */
+    open val holdAfter: Long? = null
+
+    /** True if [hold] only counts when the finger never moved. */
+    open val holdOnlyAtStart = false
+    open fun hold() {}
+}
+
+/** Turns a touch into the right [Drag] for the chosen tool. */
+class Editor(
+    private val model: AppViewModel,
+    private val open: OpenBook,
+    private val state: ViewerState,
+    private val scope: CoroutineScope,
+    private val density: Float,
+) {
+    private val session = open.session
+    private val settings = model.settings
+    private var lastTap = 0L
+
+    /** How far the stylus leans, in radians; 0 is upright. */
+    var tilt = 0f
+
+    fun begin(down: PointerInputChange): Drag {
+        val tool = settings.tool
+        val page = state.pageAt(down.position)
+        if (tool == Tool.READ || page == null) return Pan(down, page)
+        if (tool == Tool.PEN || tool == Tool.HIGHLIGHT || tool == Tool.ERASE) session.inkView = 0
+        return when (tool) {
+            Tool.PEN, Tool.HIGHLIGHT -> Ink(page, down)
+            Tool.ERASE -> Erase(page, down.position)
+            Tool.NOTE -> Notes(page, down.position)
+            Tool.SELECT -> select(page, down.position)
+            Tool.PIN, Tool.SNIP -> Cut(page, down.position, tool)
+            Tool.READ -> Pan(down, page)
+        }
+    }
+
+    private fun toPage(page: Int, p: Offset): Pt {
+        val b = state.boxes[page]
+        val width = b.width * state.scale
+        return Pt(
+            ((p.x - state.x - b.left * state.scale) / width).coerceIn(0f, 1f),
+            ((p.y - state.y - b.top * state.scale) / width).coerceIn(0f, b.height / b.width),
+        )
+    }
+
+    /** A length in screen dp, as a fraction of the page width. */
+    private fun dp(page: Int, value: Float) = value * density / (state.boxes[page].width * state.scale)
+
+    /** Shows or hides what is under the tape at [p]. */
+    private fun peel(page: Int, p: Pt): Boolean {
+        val tape = model.marksOf(page).strokes.lastOrNull { it.kind == Kind.TAPE && it.isHit(p, 0f) } ?: return false
+        session.revealed = if (tape in session.revealed) session.revealed - tape else session.revealed + tape
+        return true
+    }
+
+    private inner class Pan(private val down: PointerInputChange, private val page: Int?) : Drag() {
+        private val tracker = Flick().apply { add(down.uptimeMillis, down.position.x, down.position.y) }
+        private var selecting = false
+
+        override val holdAfter = 450L
+        override val holdOnlyAtStart = true
+
+        override fun hold() {
+            val i = page ?: return
+            selecting = true
+            scope.launch {
+                val text = session.text.page(i)
+                val word = text.wordAt(toPage(i, down.position))
+                if (word != null) {
+                    session.textSelection = TextSelection(i, word, word)
+                    return@launch
+                }
+                selecting = false
+                if (text.isEmpty) model.message = "No selectable text on this page (it may be a scan)." to
+                    "لا يوجد نص قابل للتحديد في هذه الصفحة (ربما هي صورة ممسوحة)."
+            }
+        }
+
+        override fun move(change: PointerInputChange) {
+            if (selecting) {
+                val sel = session.textSelection ?: return
+                val word = session.text.ready[sel.page]?.wordAt(toPage(sel.page, change.position), 0.02f) ?: return
+                session.textSelection = sel.copy(to = word)
+            } else {
+                tracker.add(change.uptimeMillis, change.position.x, change.position.y)
+                state.pan(change.positionChange(), mayTurn = true)
+            }
+        }
+
+        override fun end(tap: Boolean, change: PointerInputChange) {
+            if (selecting) return
+            if (!tap) {
+                val (vx, vy) = tracker.velocity(change.uptimeMillis)
+                state.release(vx, vy)
+                return
+            }
+            if (session.textSelection != null) {
+                session.textSelection = null
+                return
+            }
+            if (page != null && touched(page, toPage(page, down.position))) return
+            if (change.uptimeMillis - lastTap < 300) {
+                state.toggleZoom(down.position)
+                lastTap = 0L
+            } else {
+                lastTap = change.uptimeMillis
+            }
+        }
+
+        /** A tap on tape, a note or a form field. */
+        private fun touched(i: Int, p: Pt): Boolean {
+            if (peel(i, p)) return true
+            val marks = model.marksOf(i)
+            val note = marks.notes.lastOrNull { Painter.area(it).contains(p) }
+            if (note != null) {
+                val audio = note.audio
+                if (note.type == NoteType.VOICE && audio != null) model.voice.play(audio)
+                else session.draft = Draft(i, note, false)
+                return true
+            }
+            val field = session.fields.firstOrNull { it.page == i && it.area.contains(p) } ?: return false
+            session.field = field
+            return true
+        }
+    }
+
+    private inner class Ink(private val page: Int, down: PointerInputChange) : Drag() {
+        private val tape = settings.tool == Tool.HIGHLIGHT && settings.highlightNib == "TAPE"
+        private val highlight = settings.tool == Tool.HIGHLIGHT && !tape
+        private val nib = when {
+            tape -> Nib.BAND
+            highlight -> Nib.valueOf(settings.highlightNib)
+            else -> Nib.valueOf(settings.penNib)
+        }
+        // The ruler edge this line follows, if it started next to one.
+        private val ruler = session.ruler?.takeIf { session.rulerOn }
+        private val side = ruler?.edge(down.position.x, down.position.y, 28 * density)
+        private val points = ArrayList<Pt>()
+        private var time = down.uptimeMillis
+        private var factor = 1f
+        private var snapped: List<Pt>? = null
+        private var snappedAt = down.position
+        private var latest = down.position
+        // Only solid pen lines are previewed early: see-through ink would double where pieces meet.
+        private val front = session.front?.takeIf {
+            settings.tool == Tool.PEN && settings.lowLatency && settings.penOpacity >= 100f && nib != Nib.PENCIL
+        }
+
+        init {
+            points += toPage(page, ruled(down.position))
+            preview { it.begin() }
+            show()
+            if (highlight && (settings.snapToText || settings.highlightStyle != "NORMAL")) {
+                scope.launch { session.text.page(page) }
+            }
+        }
+
+        private fun ruled(p: Offset): Offset {
+            val r = ruler ?: return p
+            val s = side ?: return p
+            val (x, y) = r.onEdge(p.x, p.y, s)
+            return Offset(x, y)
+        }
+
+        override val holdAfter = if (settings.holdToSnap && !highlight && !tape && side == null) 550L else null
+
+        override fun hold() {
+            val shape = recognize(points) ?: return
+            snapped = shape
+            snappedAt = latest
+            preview { it.finish() }
+            show()
+        }
+
+        private fun stroke(shape: List<Pt>) = Stroke(
+            when {
+                highlight -> Kind.HIGHLIGHT
+                tape -> Kind.TAPE
+                else -> Kind.PEN
+            },
+            if (highlight || tape) settings.highlightColor else settings.penColor,
+            when {
+                highlight -> settings.highlightWidth
+                tape -> settings.tapeWidth
+                else -> settings.penWidth
+            } / 600f,
+            when {
+                highlight -> settings.highlightOpacity / 100f
+                tape -> 1f
+                else -> settings.penOpacity / 100f
+            },
+            shape,
+            nib,
+        )
+
+        private fun show() {
+            val shape = snapped ?: if (tape && points.size > 1) listOf(points.first(), points.last()) else line()
+            session.live = page to stroke(shape)
+        }
+
+        private fun line() = smooth(ArrayList(points), if (side != null) 0 else settings.smoothing.toInt())
+
+        private fun preview(use: (FrontInk) -> Unit) {
+            if (Build.VERSION.SDK_INT >= 29) front?.let(use)
+        }
+
+        /** Faster strokes are thinner; a stylus also follows how hard it is pressed. */
+        private fun add(position: Offset, at: Long, pressure: Float, type: PointerType) {
+            val p = toPage(page, ruled(position))
+            val last = points.last()
+            val distance = hypot(p.x - last.x, p.y - last.y)
+            if (distance * state.boxes[page].width * state.scale < 0.7f) return
+            val speed = distance / (at - time).coerceAtLeast(1)
+            var target = when (nib) {
+                Nib.FOUNTAIN -> (1.35f - speed * 400).coerceIn(0.55f, 1.35f)
+                Nib.BRUSH -> (1.6f - speed * 700).coerceIn(0.35f, 1.6f)
+                else -> 1f
+            }
+            if (type == PointerType.Stylus && (nib == Nib.FOUNTAIN || nib == Nib.BRUSH)) {
+                target *= (pressure * 1.6f).coerceIn(0.4f, 1.5f)
+            }
+            // A pencil leaning on its side draws wider.
+            if (type == PointerType.Stylus && nib == Nib.PENCIL) target *= 1f + tilt.coerceIn(0f, 1.5f)
+            factor = factor * 0.7f + target * 0.3f
+            time = at
+            points += Pt(p.x, p.y, factor)
+            preview {
+                val b = state.boxes[page]
+                it.draw(
+                    Segment(
+                        stroke(listOf(last, points.last())), b.width * state.scale, b.height * state.scale,
+                        b.left * state.scale + state.x, b.top * state.scale + state.y,
+                    )
+                )
+            }
+        }
+
+        @OptIn(ExperimentalComposeUiApi::class)
+        override fun move(change: PointerInputChange) {
+            latest = change.position
+            // Carrying on after a snap means the line was not finished: go back to drawing it.
+            if (snapped != null) {
+                if ((change.position - snappedAt).getDistance() < 24 * density) return
+                snapped = null
+            }
+            change.historical.forEach { add(it.position, it.uptimeMillis, change.pressure, change.type) }
+            add(change.position, change.uptimeMillis, change.pressure, change.type)
+            show()
+        }
+
+        /** The lift can be further on than the last movement, on a slow device or a fast flick. */
+        private fun finish(at: Offset) {
+            if (snapped != null) {
+                if ((at - snappedAt).getDistance() < 24 * density) return
+                snapped = null
+            }
+            val p = toPage(page, ruled(at))
+            val last = points.last()
+            if (hypot(p.x - last.x, p.y - last.y) * state.boxes[page].width * state.scale < 0.7f) return
+            points += Pt(p.x, p.y, factor)
+            show()
+        }
+
+        override fun end(tap: Boolean, change: PointerInputChange) {
+            preview { it.finish() }
+            if (!tap) finish(change.position)
+            // A tap on tape peeks behind it, whatever is in your hand.
+            if (tap && peel(page, points.first())) {
+                session.live = null
+                return
+            }
+            if (highlight && (settings.snapToText || settings.highlightStyle != "NORMAL")) {
+                val drawn = ArrayList(points)
+                val style = settings.highlightStyle
+                val color = settings.highlightColor
+                val alpha = settings.highlightOpacity / 100f
+                val plain = stroke(drawn)
+                scope.launch {
+                    val bands = session.text.page(page).bands(drawn)
+                    val made = bands.map { band(it, style, color, alpha) }.ifEmpty { listOf(plain) }
+                    model.edit(page) { it.copy(strokes = it.strokes + made) }
+                    session.live = null
+                }
+                return
+            }
+            var shape = session.live?.second ?: return
+            if (snapped == null && !highlight && !tape && side == null && settings.straighten && points.size > 1) {
+                shape = shape.withPoints(straighten(points))
+            }
+            // A tap or a thin drag would leave a sliver of tape, so tape needs a real rectangle.
+            val first = shape.points.first()
+            val last = shape.points.last()
+            val sliver = tape && (abs(last.x - first.x) < 0.01f || abs(last.y - first.y) < 0.01f)
+            if (!sliver) model.edit(page) { it.copy(strokes = it.strokes + shape) }
+            session.live = null
+        }
+
+        private fun band(a: Area, style: String, color: Int, alpha: Float): Stroke {
+            if (style == "NORMAL") {
+                val y = (a.top + a.bottom) / 2
+                return Stroke(Kind.HIGHLIGHT, color, a.height, alpha, listOf(Pt(a.left, y), Pt(a.right, y)), Nib.BAND)
+            }
+            val y = if (style == "UNDERLINE") a.bottom - a.height * 0.1f else a.top + a.height * 0.55f
+            return Stroke(Kind.PEN, color, 0.003f, 1f, listOf(Pt(a.left, y), Pt(a.right, y)), Nib.BAND)
+        }
+
+        override fun cancel() {
+            preview { it.finish() }
+            session.live = null
+        }
+    }
+
+    private inner class Erase(private val page: Int, at: Offset) : Drag() {
+        private val before = model.marksOf(page)
+        private var strokes = before.strokes
+
+        init {
+            session.eraserCursor = at
+            session.eraserRadius = settings.eraserSize * density
+            erase(at)
+        }
+
+        private fun erase(at: Offset) {
+            session.eraserCursor = at
+            val radius = dp(page, settings.eraserSize)
+            val p = toPage(page, at)
+            strokes = if (settings.erasePartOnly) erasePart(strokes, p, radius) else eraseWhole(strokes, p, radius)
+            if (strokes !== before.strokes) model.marks[page] = before.copy(strokes = strokes)
+        }
+
+        @OptIn(ExperimentalComposeUiApi::class)
+        override fun move(change: PointerInputChange) {
+            change.historical.forEach { erase(it.position) }
+            erase(change.position)
+        }
+
+        override fun end(tap: Boolean, change: PointerInputChange) {
+            session.eraserCursor = null
+            if (strokes !== before.strokes) model.commit(page, before, before.copy(strokes = strokes))
+        }
+
+        override fun cancel() {
+            session.eraserCursor = null
+            if (strokes !== before.strokes) model.marks[page] = before
+        }
+    }
+
+    private inner class Notes(private val page: Int, private val at: Offset) : Drag() {
+        private val before = model.marksOf(page)
+        private val start = toPage(page, at)
+        private val held = before.notes.lastOrNull { Painter.area(it).contains(start) }
+        private var after: PageMarks? = null
+        private var moved = false
+
+        override fun move(change: PointerInputChange) {
+            val note = held ?: return
+            if (!moved && (change.position - at).getDistance() < 12 * density) return
+            moved = true
+            val p = toPage(page, change.position)
+            val shifted = note.copy(x = note.x + p.x - start.x, y = note.y + p.y - start.y)
+            after = before.copy(notes = before.notes.map { if (it.id == note.id) shifted else it })
+            model.marks[page] = after!!
+        }
+
+        override fun end(tap: Boolean, change: PointerInputChange) {
+            val changed = after
+            when {
+                changed != null -> model.commit(page, before, changed)
+                !tap -> Unit
+                held == null && peel(page, start) -> Unit
+                held != null -> session.draft = Draft(page, held, false)
+                else -> session.draft = Draft(
+                    page,
+                    Note(System.currentTimeMillis(), NoteType.TEXT, start.x.coerceAtMost(0.6f), start.y, 0.4f),
+                    true,
+                )
+            }
+        }
+
+        override fun cancel() {
+            if (after != null) model.marks[page] = before
+        }
+    }
+
+    private fun select(page: Int, at: Offset): Drag {
+        val p = toPage(page, at)
+        val marks = model.marksOf(page)
+        val selection = session.selection?.takeIf { it.page == page }
+        val area = selection?.let { selectionArea(marks, it, Painter::area) }
+        if (selection != null && area != null) {
+            val reach = dp(page, 24f)
+            if (hypot(p.x - area.right, p.y - area.bottom) < reach) return Change(page, selection, area, p, true)
+            if (area.grow(dp(page, 8f)).contains(p)) return Change(page, selection, area, p, false)
+        }
+        return Lasso(page, p)
+    }
+
+    /** Moves or resizes what is selected. */
+    private inner class Change(
+        private val page: Int,
+        private val selection: Selection,
+        private val area: Area,
+        private val start: Pt,
+        private val resize: Boolean,
+    ) : Drag() {
+        private val before = model.marksOf(page)
+        private var after: PageMarks? = null
+
+        override fun move(change: PointerInputChange) {
+            val p = toPage(page, change.position)
+            after = if (resize) {
+                val from = hypot(start.x - area.left, start.y - area.top).coerceAtLeast(0.001f)
+                val k = (hypot(p.x - area.left, p.y - area.top) / from).coerceIn(0.2f, 5f)
+                transform(before, selection, area.left, area.top, k, 0f, 0f)
+            } else {
+                transform(before, selection, 0f, 0f, 1f, p.x - start.x, p.y - start.y)
+            }
+            model.marks[page] = after!!
+        }
+
+        override fun end(tap: Boolean, change: PointerInputChange) {
+            after?.let { model.commit(page, before, it) }
+        }
+
+        override fun cancel() {
+            if (after != null) model.marks[page] = before
+        }
+    }
+
+    private inner class Lasso(private val page: Int, private val start: Pt) : Drag() {
+        private val points = arrayListOf(start)
+
+        override fun move(change: PointerInputChange) {
+            points += toPage(page, change.position)
+            session.lasso = page to ArrayList(points)
+        }
+
+        override fun end(tap: Boolean, change: PointerInputChange) {
+            session.lasso = null
+            val marks = model.marksOf(page)
+            val found = if (tap) {
+                val note = marks.notes.lastOrNull { Painter.area(it).contains(start) }
+                val stroke = marks.strokes.indexOfLast { it.isHit(start, dp(page, 10f)) }
+                Selection(
+                    page,
+                    if (note == null && stroke >= 0) setOf(stroke) else emptySet(),
+                    setOfNotNull(note?.id),
+                )
+            } else {
+                lassoSelect(page, marks, points, Painter::area)
+            }
+            session.selection = found.takeUnless { it.isEmpty }
+        }
+
+        override fun cancel() {
+            session.lasso = null
+        }
+    }
+
+    /** Drags a box around part of a page, to pin it or save it as a picture. */
+    private inner class Cut(private val page: Int, at: Offset, private val tool: Tool) : Drag() {
+        private val start = toPage(page, at)
+
+        override fun move(change: PointerInputChange) {
+            session.box = page to Area.around(start, toPage(page, change.position))
+        }
+
+        override fun end(tap: Boolean, change: PointerInputChange) {
+            val area = session.box?.second
+            session.box = null
+            if (tap || area == null) return
+            settings.tool = Tool.READ
+            model.capture(page, area) { bitmap ->
+                if (tool == Tool.PIN) {
+                    session.pins.add(Pin(System.currentTimeMillis(), bitmap, 220 * density, Offset(24 * density, 24 * density)))
+                } else {
+                    session.shared = bitmap
+                }
+            }
+        }
+
+        override fun cancel() {
+            session.box = null
+        }
+    }
+}

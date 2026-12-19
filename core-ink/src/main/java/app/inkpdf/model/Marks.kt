@@ -1,0 +1,50 @@
+package app.inkpdf.model
+
+enum class NoteType { TEXT, STICKY, SIGNATURE, VOICE }
+
+/**
+ * Something placed on a page. [x], [y], [w] and [size] are fractions of the page width.
+ * A signature keeps its lines in [lines], each inside a 1 x [ratio] box.
+ */
+data class Note(
+    val id: Long,
+    val type: NoteType,
+    val x: Float,
+    val y: Float,
+    val w: Float,
+    val text: String = "",
+    val color: Int = 0x161823,
+    val size: Float = 0.028f,
+    val lines: List<List<Pt>> = emptyList(),
+    val ratio: Float = 0.4f,
+    val audio: String? = null,
+)
+
+data class PageMarks(val strokes: List<Stroke> = emptyList(), val notes: List<Note> = emptyList()) {
+    val isEmpty get() = strokes.isEmpty() && notes.isEmpty()
+}
+
+/** Undo and redo of whole-page snapshots. Contents are immutable, so snapshots are cheap. */
+class History(private val limit: Int = 100) {
+    class Step(val page: Int, val before: PageMarks, val after: PageMarks)
+
+    private val done = ArrayDeque<Step>()
+    private val undone = ArrayDeque<Step>()
+
+    val canUndo get() = done.isNotEmpty()
+    val canRedo get() = undone.isNotEmpty()
+
+    fun push(page: Int, before: PageMarks, after: PageMarks) {
+        done.addLast(Step(page, before, after))
+        if (done.size > limit) done.removeFirst()
+        undone.clear()
+    }
+
+    fun clear() {
+        done.clear()
+        undone.clear()
+    }
+
+    fun undo(): Step? = done.removeLastOrNull()?.also { undone.addLast(it) }
+    fun redo(): Step? = undone.removeLastOrNull()?.also { done.addLast(it) }
+}

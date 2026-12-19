@@ -1,0 +1,46 @@
+# Builds a DEBUG apk on GitLab, for when GitHub Actions minutes are used up.
+# Nothing runs by itself: open Build > Pipelines > New pipeline and tap "New pipeline".
+# The apk is under the finished job's artifacts (Browse > app-debug.apk). It is not signed for release.
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "web"
+
+stages: [build]
+
+build_debug_apk:
+  stage: build
+  image: eclipse-temurin:17-jdk
+  timeout: 40 minutes
+  variables:
+    ANDROID_HOME: "$CI_PROJECT_DIR/.android-sdk"
+    ANDROID_SDK_ROOT: "$CI_PROJECT_DIR/.android-sdk"
+    GRADLE_USER_HOME: "$CI_PROJECT_DIR/.gradle-home"
+    GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx3g"
+  cache:
+    key: gradle-and-sdk
+    paths:
+      - .gradle-home/caches
+      - .gradle-home/wrapper
+      - .android-sdk
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq unzip wget > /dev/null
+    - |
+      if [ ! -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+        mkdir -p "$ANDROID_HOME/cmdline-tools"
+        wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -O /tmp/cmdline.zip
+        unzip -q /tmp/cmdline.zip -d "$ANDROID_HOME/cmdline-tools"
+        mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
+      fi
+    - |
+      yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "platform-tools" > /dev/null
+  script:
+    - chmod +x gradlew
+    - ./gradlew --no-daemon assembleDebug
+    - ls -la app/build/outputs/apk/debug/
+  artifacts:
+    name: JoyfulNotes-debug-apk
+    paths:
+      - app/build/outputs/apk/debug/*.apk
+    expire_in: 7 days

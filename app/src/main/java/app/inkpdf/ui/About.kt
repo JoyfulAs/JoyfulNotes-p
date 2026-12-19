@@ -1,0 +1,140 @@
+package app.inkpdf.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.Role
+import app.inkpdf.AppViewModel
+import app.inkpdf.BuildConfig
+import app.inkpdf.R
+
+/** Who made the app, its options and how to use it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun About(model: AppViewModel, dark: Boolean, close: () -> Unit) {
+    val settings = model.settings
+    BackHandler(onBack = close)
+
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Centered(READABLE_WIDTH, Modifier.safeDrawingPadding()) {
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = close) { Icon(InkIcons.Back, tr("Close about", "إغلاق")) }
+                Text(tr("About", "عن التطبيق"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            }
+            LazyColumn(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                item {
+                    Image(painterResource(if (dark) R.drawable.logo_stacked_night else R.drawable.logo_stacked_day), "JoyfulNotes", Modifier.height(110.dp))
+                    Text(tr("Version ", "الإصدار ") + BuildConfig.VERSION_NAME, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                item {
+                    Heading(tr("Who is behind it", "من وراء التطبيق"))
+                    Text("AlSayedAzzam", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text(tr("Creator. The human behind the project.", "صاحب المشروع ومن يقف وراءه."))
+                    Text("Claude", Modifier.padding(top = 8.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text(tr("Partner. An AI made by Anthropic that builds it with him.", "الشريك. ذكاء اصطناعي من Anthropic يبني التطبيق معه."))
+                }
+                item {
+                    Heading(tr("Appearance", "المظهر"))
+                    Text(
+                        tr("Choose the app language and how its colours follow your device.", "اختر لغة التطبيق وطريقة توافق ألوانه مع جهازك."),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
+                    )
+                    Option(tr("Arabic", "العربية"), settings.arabic) { settings.arabic = it }
+                    Text(tr("Theme", "سمة التطبيق"), Modifier.padding(top = 4.dp), fontWeight = FontWeight.Medium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            "system" to tr("System", "حسب الجهاز"),
+                            "light" to tr("Light", "فاتح"),
+                            "dark" to tr("Dark", "داكن"),
+                        ).forEach { (value, label) ->
+                            FilterChip(settings.theme == value, { settings.theme = value }, { Text(label) })
+                        }
+                    }
+                }
+                item {
+                    Heading(tr("Reading and navigation", "القراءة والتنقل"))
+                    Option(tr("Palm guard", "حماية راحة اليد"), settings.palmGuard) { settings.palmGuard = it }
+                    Option(tr("Finger tap undo and redo", "التراجع بنقر الأصابع"), settings.fingerUndo) { settings.fingerUndo = it }
+                    Option(tr("Zoom out in full screen", "تصغير الصفحة في ملء الشاشة"), settings.zoomOut) { settings.zoomOut = it }
+                    Option(tr("Lock zoom when zoomed", "قفل التكبير"), settings.zoomLock) { settings.zoomLock = it }
+                }
+                item {
+                    Heading(tr("Writing and touch", "الكتابة واللمس"))
+                    Option(tr("Hold to snap shapes", "تثبيت الأشكال بالضغط المطول"), settings.holdToSnap) { settings.holdToSnap = it }
+                    Option(tr("Low-latency ink", "رسم منخفض التأخير"), settings.lowLatency) { settings.lowLatency = it }
+                    Amount(tr("Smoothing", "التنعيم"), settings.smoothing, 0f..100f) { settings.smoothing = it }
+                }
+                item {
+                    Heading(tr("Page background", "خلفية الصفحة"))
+                    Text(tr("Choose a guide to help keep your writing aligned.", "اختر دليلاً لمساعدة كتابتك على الانتظام."), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            "OFF" to tr("Off", "بدون"), "LINES" to tr("Lines", "سطور"),
+                            "GRID" to tr("Grid", "مربعات"), "DOTS" to tr("Dots", "نقاط"),
+                        ).forEach { (value, label) -> FilterChip(settings.grid == value, { settings.grid = value }, { Text(label) }) }
+                    }
+                }
+                item {
+                    Heading(tr("Tutorial", "شرح الاستخدام"))
+                    Text(tr("Take the visual tour again, one step at a time.", "أعد الجولة المرئية خطوة بخطوة."), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    androidx.compose.material3.Button(
+                        onClick = { settings.replayTutorial = true; close() },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                    ) { Text(tr("Replay visual tutorial", "إعادة الشرح المرئي")) }
+                }
+                item { Text("") }
+            }
+        }
+        }
+    }
+}
+
+@Composable
+private fun Heading(text: String) {
+    Text(text, Modifier.padding(top = 8.dp, bottom = 4.dp), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+}
+
+@Composable
+private fun Option(label: String, on: Boolean, change: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth()
+            .toggleable(value = on, role = Role.Switch, onValueChange = change)
+            .padding(vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, Modifier.weight(1f))
+        Switch(checked = on, onCheckedChange = null)
+    }
+}

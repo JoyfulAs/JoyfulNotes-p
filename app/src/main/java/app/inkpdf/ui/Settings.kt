@@ -1,0 +1,146 @@
+package app.inkpdf.ui
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import java.util.Locale
+import javax.inject.Inject
+import javax.inject.Singleton
+
+enum class Tool { READ, PEN, HIGHLIGHT, ERASE, NOTE, SELECT, PIN, SNIP }
+
+val PEN_COLORS = listOf(0xfe2c55, 0x25f4ee, 0xffffff, 0x000000, 0xffd60a, 0x34c759, 0x7c5cff, 0xff9f0a)
+val HIGHLIGHT_COLORS = listOf(0xffe94a, 0x7dff7a, 0xff8fd0, 0x5de8ff, 0xffb347, 0xc9a7ff)
+
+/** User choices, remembered between launches. */
+@Singleton
+class Settings @Inject constructor(private val store: DataStore<Preferences>) {
+    // Read once at start, so the first screen is already right.
+    private val initial = runBlocking { store.data.first().asMap().mapKeys { it.key.name } }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val saved = mutableListOf<Saved<*>>()
+
+    private inner class Saved<T : Any>(val key: String, private val default: T) {
+        private val state = mutableStateOf(load(default))
+
+        init {
+            saved += this
+        }
+
+        val value: Any get() = state.value
+
+        /** Takes a value from a backup, if it is the right kind. */
+        fun restore(other: Any) {
+            if (other.javaClass != default.javaClass) return
+            @Suppress("UNCHECKED_CAST")
+            store(other as T)
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        private fun load(default: T): T = (initial[key] as? T) ?: default
+
+        operator fun getValue(owner: Any?, property: kotlin.reflect.KProperty<*>): T = state.value
+        operator fun setValue(owner: Any?, property: kotlin.reflect.KProperty<*>, value: T) = store(value)
+
+        private fun store(value: T) {
+            state.value = value
+            scope.launch {
+                store.edit {
+                    when (value) {
+                        is Boolean -> it[booleanPreferencesKey(key)] = value
+                        is Int -> it[intPreferencesKey(key)] = value
+                        is Float -> it[floatPreferencesKey(key)] = value
+                        is String -> it[stringPreferencesKey(key)] = value
+                    }
+                }
+            }
+        }
+    }
+
+    var arabic by Saved("arabic", Locale.getDefault().language == "ar")
+    var theme by Saved("theme", "system") // system, light, dark
+    var swipe by Saved("swipe", false)
+    var fitPage by Saved("fitPage", false)
+
+    var penColor by Saved("penColor", PEN_COLORS[0])
+    var penWidth by Saved("penWidth", 4f)
+    var penOpacity by Saved("penOpacity", 100f)
+    var highlightColor by Saved("hlColor", HIGHLIGHT_COLORS[0])
+    var highlightWidth by Saved("hlWidth", 18f)
+    var highlightOpacity by Saved("hlOpacity", 40f)
+    var erasePartOnly by Saved("erasePart", false)
+    var eraserSize by Saved("eraserSize", 16f)
+
+    var penNib by Saved("penNib", "BALL") // a Nib name, or TAPE
+    var tapeWidth by Saved("tapeWidth", 30f)
+    var highlightNib by Saved("hlNib", "BALL") // BALL or CHISEL
+    var highlightStyle by Saved("hlStyle", "NORMAL") // NORMAL, UNDERLINE, STRIKE
+    var snapToText by Saved("snapText", false)
+    var straighten by Saved("straighten", false)
+    var holdToSnap by Saved("holdSnap", true)
+    var palmGuard by Saved("palmGuard", true)
+    var lowLatency by Saved("lowLatency", true)
+    var textSize by Saved("textSize", 18f)
+    var signature by Saved("signature", "")
+    var penPresets by Saved("penPresets", "BALL,16657493,3,100;BALL,0,2,100;BALL,2487534,4,100")
+    var highlightPresets by Saved("hlPresets", "BALL,16771402,18,40;BALL,8257402,18,40;BALL,16748496,18,40")
+
+    var customPen by Saved("customPen", "")
+    var customHighlight by Saved("customHighlight", "")
+    var gridView by Saved("gridView", true)
+    var sort by Saved("sort", "recent") // recent, name, progress
+    var fullScreen by Saved("fullScreen", false)
+
+    // First-run visual onboarding and explicit replay request.
+    var tutorialCompleted by Saved("tutorialCompleted", false)
+    var replayTutorial by Saved("replayTutorial", false)
+
+    var spread by Saved("spread", false)
+    var zoomOut by Saved("zoomOut", true)
+    var smoothing by Saved("smoothing", 30f)
+    var grid by Saved("grid", "OFF") // OFF, LINES, GRID, DOTS
+    var fingerUndo by Saved("fingerUndo", true)
+    var zoomLock by Saved("zoomLock", false)
+
+    // The floating pen bar.
+    var penSizes by Saved("barPenSizes", "2,4,8")
+    var highlightSizes by Saved("barHlSizes", "12,18,30")
+    var tapeSizes by Saved("barTapeSizes", "20,30,45")
+    var eraserSizes by Saved("barEraserSizes", "8,16,32")
+    var barPenColors by Saved("barPenColors", "") // empty: the first six
+    var barHighlightColors by Saved("barHlColors", "")
+    var barUndo by Saved("barUndo", true)
+    var barEraser by Saved("barEraser", true)
+    var barRuler by Saved("barRuler", false)
+
+    // Days counted from 1970.
+    var lastBackup by Saved("lastBackup", 0)
+    var remindAfter by Saved("remindAfter", 0)
+
+    var tool by mutableStateOf(Tool.READ)
+
+    fun snapshot(): Map<String, Any> = saved.associate { it.key to it.value }
+
+    fun restore(values: Map<String, Any>) = saved.forEach { s -> values[s.key]?.let(s::restore) }
+
+    init {
+        // Tape moved from the pen to the highlighter.
+        if (penNib == "TAPE") {
+            penNib = "BALL"
+            highlightNib = "TAPE"
+        }
+    }
+}
