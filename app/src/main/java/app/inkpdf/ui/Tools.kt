@@ -5,7 +5,12 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -42,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -143,10 +149,15 @@ fun ToolsScreen(model: AppViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(PdfTool.entries) { tool ->
+                    val touch = remember { MutableInteractionSource() }
+                    val pressed by touch.collectIsPressedAsState()
+                    // Presses in quickly and springs back: 4% smaller, 120 ms, ease-out.
+                    val scale by animateFloatAsState(if (pressed) 0.96f else 1f, tween(120), label = "tile")
                     Column(
-                        Modifier.heightIn(min = 124.dp).clip(RoundedCornerShape(18.dp))
+                        Modifier.graphicsLayer { scaleX = scale; scaleY = scale }
+                            .heightIn(min = 124.dp).clip(RoundedCornerShape(18.dp))
                             .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .clickable(enabled = !model.busy) {
+                            .clickable(interactionSource = touch, indication = LocalIndication.current, enabled = !model.busy) {
                                 model.tool = tool
                                 picking = true
                             }

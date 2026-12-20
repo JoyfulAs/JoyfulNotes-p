@@ -185,7 +185,7 @@ private fun PageCard(model: AppViewModel, page: ImagePage, index: Int, count: In
     val picture by rememberPicture(page.uri, page.edit.turns, 600)
     val colors = MaterialTheme.colorScheme
     Column(
-        Modifier.clip(RoundedCornerShape(16.dp)).background(colors.surfaceVariant).padding(8.dp),
+        Modifier.clip(RoundedCornerShape(16.dp)).background(colors.surfaceVariant).padding(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Box(Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(10.dp)).background(Color.White)) {
@@ -215,13 +215,13 @@ private fun PageCard(model: AppViewModel, page: ImagePage, index: Int, count: In
         // In a right-to-left layout the grid runs right to left, so "earlier" is to the right.
         val earlier = if (rtl) InkIcons.Right else InkIcons.Left
         val later = if (rtl) InkIcons.Left else InkIcons.Right
-        // Five buttons of a finger-friendly 40 dp do not fit one row in a phone-sized card, so they wrap
-        // onto a second row there and sit in one row on a wider card.
+        // Five buttons at Android's 48 dp minimum touch size: three fit a phone-sized card, so the rest
+        // wrap onto a second row there and sit in one row on a wider card.
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             @Composable
             fun action(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean = true, click: () -> Unit) {
-                IconButton(onClick = click, enabled = enabled && !model.busy, modifier = Modifier.size(40.dp)) {
-                    Icon(icon, label, Modifier.size(20.dp))
+                IconButton(onClick = click, enabled = enabled && !model.busy, modifier = Modifier.size(48.dp)) {
+                    Icon(icon, label, Modifier.size(22.dp))
                 }
             }
             action(earlier, tr("Move earlier", "تقديم"), index > 0) { model.moveImage(index, -1) }
