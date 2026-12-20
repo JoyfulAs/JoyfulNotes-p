@@ -113,6 +113,8 @@ class AppViewModel @Inject constructor(
     private val speech = lazy { Speaker(getApplication<Application>()) }
     private val speaker get() = speech.value
     var about by mutableStateOf(false)
+    /** The "Check for updates" dialog; null when it is closed. */
+    var update by mutableStateOf<app.inkpdf.data.UpdateState?>(null)
     var passwordRequest by mutableStateOf<PasswordRequest?>(null)
     private var searchJob: Job? = null
     private val history = History()
@@ -159,6 +161,14 @@ class AppViewModel @Inject constructor(
     fun awake(value: Boolean) {
         awake = value
         if (value) touched()
+    }
+
+    /** Asks GitHub for the newest release, only when the person taps the menu item. */
+    fun checkForUpdate() {
+        update = app.inkpdf.data.UpdateState.Checking
+        viewModelScope.launch {
+            update = withContext(Dispatchers.IO) { app.inkpdf.data.Updates.check(BuildConfig.VERSION_NAME) }
+        }
     }
 
     fun backUp(target: Uri) {

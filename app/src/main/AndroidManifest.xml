@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <!-- Lists the PDFs on the device. There is no internet permission. -->
+    <!-- Used only by "Check for updates", when the person taps it. Nothing else in the app goes online. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Lists the PDFs on the device. -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <!-- Lets the Images to PDF tool show your photos in a grid. -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />

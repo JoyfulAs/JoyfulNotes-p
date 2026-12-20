@@ -171,8 +171,8 @@ fun PhotoPicker(back: () -> Unit, elsewhere: () -> Unit, choose: (List<Uri>) -> 
             ) {
                 Text(
                     tr(
-                        "To show your photos here, JoyfulNotes needs permission to read them. It has no internet access, so nothing leaves your device.",
-                        "لعرض صورك هنا يحتاج JoyfulNotes إلى إذن قراءتها. التطبيق لا يتصل بالإنترنت، فلا يخرج شيء من جهازك.",
+                        "To show your photos here, JoyfulNotes needs permission to read them. It never uploads them; the only thing it ever asks the internet for is the newest app version, when you tap Check for updates.",
+                        "لعرض صورك هنا يحتاج JoyfulNotes إلى إذن قراءتها. التطبيق لا يرفعها أبداً؛ وكل ما يطلبه من الإنترنت هو أحدث إصدار عند الضغط على البحث عن تحديث.",
                     ),
                     textAlign = TextAlign.Center,
                 )

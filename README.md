@@ -21,4 +21,4 @@ Text and sticky notes, signature, voice notes, pinned pieces, copy as image, for
 See FEATURES.md. Manual tests are in TESTING.md, design in ARCHITECTURE.md.
 
 ## Privacy
-No internet permission. Files and ink stay on the device.
+Files and ink stay on the device. The internet permission is used only when you tap "Check for updates", which asks GitHub for the newest release and sends nothing about you.

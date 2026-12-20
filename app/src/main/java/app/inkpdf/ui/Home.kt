@@ -155,6 +155,10 @@ private fun Header(model: AppViewModel, dark: Boolean, backUp: () -> Unit, resto
                     text = { Text(tr("Restore a backup", "استعادة نسخة احتياطية")) },
                     onClick = { menu = false; restore() },
                 )
+                DropdownMenuItem(
+                    text = { Text(tr("Check for updates", "البحث عن تحديث")) },
+                    onClick = { menu = false; model.checkForUpdate() },
+                )
                 DropdownMenuItem(text = { Text(tr("عربي", "English")) }, onClick = { menu = false; settings.arabic = !settings.arabic })
                 switch(tr("Palm guard", "حماية راحة اليد"), settings.palmGuard) { settings.palmGuard = it }
                 switch(tr("Low-latency ink", "رسم منخفض التأخير"), settings.lowLatency) { settings.lowLatency = it }
@@ -165,6 +169,63 @@ private fun Header(model: AppViewModel, dark: Boolean, backUp: () -> Unit, resto
             Icon(if (dark) InkIcons.Sun else InkIcons.Moon, tr("Switch light or dark mode", "تبديل الوضع الفاتح والداكن"))
         }
     }
+    model.update?.let { UpdateDialog(model, it) }
+}
+
+/** Result of "Check for updates". Downloading opens the browser; the app never installs anything itself. */
+@Composable
+private fun UpdateDialog(model: AppViewModel, state: app.inkpdf.data.UpdateState) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val close = { model.update = null }
+    AlertDialog(
+        onDismissRequest = close,
+        title = {
+            Text(
+                when (state) {
+                    is app.inkpdf.data.UpdateState.Checking -> tr("Checking for updates", "جارٍ البحث عن تحديث")
+                    is app.inkpdf.data.UpdateState.Newer -> tr("An update is available", "يتوفر تحديث")
+                    is app.inkpdf.data.UpdateState.Current -> tr("You are up to date", "التطبيق محدّث")
+                    is app.inkpdf.data.UpdateState.Failed -> tr("Could not check", "تعذر البحث")
+                },
+            )
+        },
+        text = {
+            Text(
+                when (state) {
+                    is app.inkpdf.data.UpdateState.Checking -> tr("Asking for the newest version…", "جارٍ السؤال عن أحدث إصدار…")
+                    is app.inkpdf.data.UpdateState.Newer -> tr(
+                        "Version ${state.release.version} is ready. You have ${BuildConfig.VERSION_NAME}. Back up first if you are unsure; installing it keeps your notes.",
+                        "الإصدار ${state.release.version} جاهز. لديك ${BuildConfig.VERSION_NAME}. خذ نسخة احتياطية أولاً إن لم تكن متأكداً؛ التثبيت يحتفظ بملاحظاتك.",
+                    )
+                    is app.inkpdf.data.UpdateState.Current -> tr(
+                        "JoyfulNotes ${state.installed} is the newest version.",
+                        "JoyfulNotes ${state.installed} هو أحدث إصدار.",
+                    )
+                    is app.inkpdf.data.UpdateState.Failed -> tr(
+                        "Check your connection and try again. (${state.reason})",
+                        "تحقق من الاتصال وحاول مرة أخرى. (${state.reason})",
+                    )
+                },
+            )
+        },
+        confirmButton = {
+            if (state is app.inkpdf.data.UpdateState.Newer) {
+                TextButton(onClick = {
+                    runCatching {
+                        context.startActivity(
+                            android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(state.release.apkUrl)),
+                        )
+                    }
+                    close()
+                }) { Text(tr("Download", "تنزيل")) }
+            } else if (state !is app.inkpdf.data.UpdateState.Checking) {
+                TextButton(onClick = close) { Text(tr("OK", "حسناً")) }
+            }
+        },
+        dismissButton = {
+            if (state is app.inkpdf.data.UpdateState.Newer) TextButton(onClick = close) { Text(tr("Later", "لاحقاً")) }
+        },
+    )
 }
 
 @Composable

@@ -326,7 +326,7 @@ delete_action = [n for n in nodes() if n.get("text") == "Delete added page"]
 expect(bool(delete_action) and any(n.get("enabled") != "false" for n in delete_action),
        "a JoyfulNotes-added page was not enabled for deletion")
 tap("Delete added page")
-tap("Confirm")
+tap("Delete page")
 find("Page 2 / 5")
 time.sleep(4)
 leave_editor()

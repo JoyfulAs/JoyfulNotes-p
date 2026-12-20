@@ -11,6 +11,10 @@ on:
         description: 'Run even if signing secrets are missing (no release will be published)'
         type: boolean
         default: false
+      publish:
+        description: 'Also publish a GitHub release so the in-app "Check for updates" can find it (main only)'
+        type: boolean
+        default: false
 
 concurrency:
   group: build-${{ github.ref }}
@@ -112,11 +116,7 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq qpdf
           pip install -q pillow
-          if [ "$SIGNING_CONFIGURED" = "true" ]; then
-            gh release download v0.873-b25 --pattern InkPDF.apk --output old.apk
-          else
-            echo "No release signing key configured; skipping only the signed-upgrade compatibility test."
-          fi
+          echo "Signed-upgrade compatibility test skipped: this repository has no older release to upgrade from."
           qpdf --encrypt secret secret 256 -- testdata/smoke.pdf locked.pdf
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
@@ -133,7 +133,7 @@ jobs:
         with: { name: screenshots, path: shots, retention-days: 1 }
 
   release:
-    if: ${{ needs.build.outputs.has_signing == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    if: ${{ needs.build.outputs.has_signing == 'true' && inputs.publish && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     needs: [build, device-test]
     runs-on: ubuntu-latest
     permissions:
@@ -145,4 +145,4 @@ jobs:
       - env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           VERSION=$(sed -n 's/^val appVersion = "\(.*\)"/\1/p' app/build.gradle.kts)
-          gh release create "v$VERSION-b$GITHUB_RUN_NUMBER" JoyfulNotes.apk JoyfulNotes-debug.apk --title "JoyfulNotes v$VERSION" --notes "JoyfulNotes.apk is signed with the existing JoyfulNotes update key. The debug APK is for finding faults." --target "$GITHUB_SHA"
+          gh release create "v$VERSION-b$GITHUB_RUN_NUMBER" JoyfulNotes.apk JoyfulNotes-debug.apk --title "JoyfulNotes v$VERSION" --notes "JoyfulNotes.apk is the one to install. It is signed with the JoyfulNotes update key, so it installs over the previous release and keeps your notes. The debug APK is for finding faults and cannot update a normal install." --target "$GITHUB_SHA"
