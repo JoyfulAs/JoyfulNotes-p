@@ -273,6 +273,19 @@ def editor():
     time.sleep(2)
 
 
+def open_page(number):
+    """Opens a page from the Pages sheet. The page thumbnails sit below the controls, so scroll to them."""
+    tap("Pages")
+    label = f"Page {number}"
+    for _ in range(5):
+        if find(label, wait=3, soft=True):
+            tap(label)
+            return
+        adb("shell", "input", "swipe", "540", "1900", "540", "800", "350")
+        time.sleep(1.5)
+    fail(f"the '{label}' thumbnail never appeared in the Pages sheet")
+
+
 def leave_editor():
     tap("Close page controls")
     time.sleep(3)
@@ -333,8 +346,7 @@ leave_editor()
 find("/ 5")
 # Deleting the selected blank page advances to the next page; return to page 1 before
 # checking that the original page's ink survived.
-tap("Pages")
-tap("1")
+open_page(1)
 time.sleep(3)
 expect(red_ink("7d-deleted")[0] > before_count * 0.8, "deleting a page lost the ink")
 
