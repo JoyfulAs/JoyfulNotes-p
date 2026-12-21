@@ -1,5 +1,6 @@
 package app.inkpdf.ui
 
+import app.inkpdf.model.clock
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -53,6 +54,9 @@ fun TopBar(model: AppViewModel, open: OpenBook, state: ViewerState, dark: Boolea
             color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
+        model.focusLeft?.let {
+            Text(clock(it), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, maxLines = 1)
+        }
         IconButton(onClick = { session.finding = true }) { Icon(InkIcons.Search, tr("Search", "بحث")) }
         IconButton(onClick = {
             session.inkView = (session.inkView + 1) % 3
@@ -79,14 +83,11 @@ fun TopBar(model: AppViewModel, open: OpenBook, state: ViewerState, dark: Boolea
                     entry(label, on) { change(!on) }
 
                 entry(tr("Export PDF", "تصدير الملف"), action = export)
-                entry(tr("About and tutorial", "عن التطبيق والشرح")) { model.about = true }
-                val bookmarkName = tr("Page ", "صفحة ") + (state.current + 1)
+                                val bookmarkName = tr("Page ", "صفحة ") + (state.current + 1)
                 entry(
                     if (model.bookmarked(state.current)) tr("Remove bookmark", "إزالة العلامة") else tr("Bookmark this page", "وضع علامة على هذه الصفحة"),
                 ) { model.toggleBookmark(state.current, bookmarkName) }
                 entry(tr("Full screen", "ملء الشاشة")) { session.focus = true }
-                switch(tr("Zoom out in full screen", "تصغير الصفحة في ملء الشاشة"), settings.zoomOut) { settings.zoomOut = it }
-                switch(tr("Lock zoom", "قفل التكبير"), settings.zoomLock) { settings.zoomLock = it }
                 switch(tr("Ruler", "المسطرة"), session.rulerOn) { session.rulerOn = it }
                 val grid = when (settings.grid) {
                     "LINES" -> tr("lines", "سطور")
@@ -106,11 +107,7 @@ fun TopBar(model: AppViewModel, open: OpenBook, state: ViewerState, dark: Boolea
                 switch(tr("Reading line", "سطر القراءة"), session.readingLine) { session.readingLine = it }
                 entry(tr("Pin part of the page", "تثبيت جزء من الصفحة")) { settings.tool = Tool.PIN }
                 entry(tr("Copy area as image", "نسخ منطقة كصورة")) { settings.tool = Tool.SNIP }
-                switch(tr("Palm guard", "حماية راحة اليد"), settings.palmGuard) { settings.palmGuard = it }
-                switch(tr("Finger tap undo and redo", "التراجع بنقر الأصابع"), settings.fingerUndo) { settings.fingerUndo = it }
-                switch(tr("Low-latency ink", "رسم منخفض التأخير"), settings.lowLatency) { settings.lowLatency = it }
-                entry(tr("عربي", "English")) { settings.arabic = !settings.arabic }
-                entry(tr("Light / dark", "فاتح / داكن")) { settings.theme = if (dark) "light" else "dark" }
+                entry(tr("Settings and about", "الإعدادات وعن التطبيق")) { model.about = true }
             }
         }
     }

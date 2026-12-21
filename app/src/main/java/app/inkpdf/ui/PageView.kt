@@ -1,5 +1,6 @@
 package app.inkpdf.ui
 
+import androidx.compose.ui.graphics.BlendMode
 import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.view.InputDevice
@@ -355,6 +356,9 @@ fun PageView(model: AppViewModel, open: OpenBook, state: ViewerState, modifier: 
                 )
             }
 
+            // The paper is tinted before any ink goes on it, so your colours stay true.
+            pageTint(settings.pageTone)?.let { drawRect(it, topLeft, page, blendMode = BlendMode.Multiply) }
+
             fun rect(a: Area, color: Color) = drawRect(
                 color,
                 topLeft + Offset(a.left * page.width, a.top * page.width),
@@ -478,6 +482,12 @@ private fun LiveInk(open: OpenBook, state: ViewerState) {
 
 /** Two pages side by side need a wide window. */
 fun wideEnough(size: IntSize, density: Float) = size.width > size.height || size.width >= 600 * density
+
+private fun pageTint(tone: String) = when (tone) {
+    "SEPIA" -> Color(0xFFF4E4C4)
+    "GREY" -> Color(0xFFCBCBCB)
+    else -> null
+}
 
 private class PenTimes {
     var hovered = -10_000L

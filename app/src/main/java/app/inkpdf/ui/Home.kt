@@ -1,5 +1,10 @@
 package app.inkpdf.ui
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import app.inkpdf.model.clock
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -92,14 +97,10 @@ fun Home(model: AppViewModel, dark: Boolean, choose: () -> Unit, elsewhere: () -
     val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) {
         if (it != null) model.backUp(it)
     }
-    val loader = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
-        if (it != null) model.restoreBackup(it)
-    }
     val backUp = { saver.launch("joyfulnotes-backup.json") }
-    val restore = { loader.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
     var newNoteOpen by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        Header(model, dark, backUp, restore)
+        Header(model, dark)
         HorizontalDivider()
         // Nothing is shown until the books are read, so the welcome page never flashes past.
         val books = model.recent ?: return@Column
@@ -120,53 +121,17 @@ fun Home(model: AppViewModel, dark: Boolean, choose: () -> Unit, elsewhere: () -
     }
 }
 
-/** Logo on one side; full screen, settings and light or dark on the other. */
+/** Logo on one side; PDF tools and settings on the other. */
 @Composable
-private fun Header(model: AppViewModel, dark: Boolean, backUp: () -> Unit, restore: () -> Unit) {
-    val settings = model.settings
-    var menu by remember { mutableStateOf(false) }
+private fun Header(model: AppViewModel, dark: Boolean) {
     Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Image(painterResource(if (dark) R.drawable.logo_night else R.drawable.logo_day), "JoyfulNotes", Modifier.height(26.dp))
         Spacer(Modifier.weight(1f))
         IconButton(onClick = { model.showTools = true }) {
             Icon(InkIcons.Tools, tr("PDF tools", "أدوات PDF"))
         }
-        IconButton(onClick = { settings.fullScreen = !settings.fullScreen }) {
-            Icon(InkIcons.Full, tr("Full screen", "ملء الشاشة"))
-        }
-        Box {
-            IconButton(onClick = { menu = true }) { Icon(InkIcons.Sliders, tr("Settings", "الإعدادات")) }
-            DropdownMenu(menu, { menu = false }) {
-                @Composable
-                fun switch(label: String, on: Boolean, change: (Boolean) -> Unit) = DropdownMenuItem(
-                    text = { Text(label) },
-                    trailingIcon = { if (on) Icon(InkIcons.Check, null) },
-                    onClick = { change(!on) },
-                )
-                DropdownMenuItem(
-                    text = { Text(tr("About and tutorial", "عن التطبيق والشرح")) },
-                    onClick = { menu = false; model.about = true },
-                )
-                DropdownMenuItem(
-                    text = { Text(tr("Back up everything", "نسخ احتياطي لكل شيء")) },
-                    onClick = { menu = false; backUp() },
-                )
-                DropdownMenuItem(
-                    text = { Text(tr("Restore a backup", "استعادة نسخة احتياطية")) },
-                    onClick = { menu = false; restore() },
-                )
-                DropdownMenuItem(
-                    text = { Text(tr("Check for updates", "البحث عن تحديث")) },
-                    onClick = { menu = false; model.checkForUpdate() },
-                )
-                DropdownMenuItem(text = { Text(tr("عربي", "English")) }, onClick = { menu = false; settings.arabic = !settings.arabic })
-                switch(tr("Palm guard", "حماية راحة اليد"), settings.palmGuard) { settings.palmGuard = it }
-                switch(tr("Low-latency ink", "رسم منخفض التأخير"), settings.lowLatency) { settings.lowLatency = it }
-                switch(tr("Hold to snap shapes", "تثبيت الأشكال بالضغط المطول"), settings.holdToSnap) { settings.holdToSnap = it }
-            }
-        }
-        IconButton(onClick = { settings.theme = if (dark) "light" else "dark" }) {
-            Icon(if (dark) InkIcons.Sun else InkIcons.Moon, tr("Switch light or dark mode", "تبديل الوضع الفاتح والداكن"))
+        IconButton(onClick = { model.about = true }) {
+            Icon(InkIcons.Sliders, tr("Settings", "الإعدادات"))
         }
     }
     model.update?.let { UpdateDialog(model, it) }
@@ -229,11 +194,11 @@ private fun UpdateDialog(model: AppViewModel, state: app.inkpdf.data.UpdateState
 }
 
 @Composable
-private fun MoreButton(model: AppViewModel, elsewhere: () -> Unit) {
+private fun MoreButton(model: AppViewModel, elsewhere: () -> Unit, clear: (() -> Unit)? = null) {
     var menu by remember { mutableStateOf(false) }
     Box {
         Box(
-            Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface)
+            Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface)
                 .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape).clickable { menu = true },
             contentAlignment = Alignment.Center,
         ) { Icon(InkIcons.Dots, tr("More", "المزيد")) }
@@ -246,6 +211,12 @@ private fun MoreButton(model: AppViewModel, elsewhere: () -> Unit) {
                 text = { Text(tr("Open from cloud or another app", "فتح من السحابة أو تطبيق آخر")) },
                 onClick = { menu = false; elsewhere() },
             )
+            if (clear != null) {
+                DropdownMenuItem(
+                    text = { Text(tr("Clear imported PDFs", "إزالة ملفات PDF المستوردة"), color = MaterialTheme.colorScheme.error) },
+                    onClick = { menu = false; clear() },
+                )
+            }
         }
     }
 }
@@ -364,7 +335,7 @@ private fun Shelf(model: AppViewModel, books: List<Book>, choose: () -> Unit, el
                     SearchPill(query, tr("Search your books", "ابحث في كتبك"), Modifier.weight(1f)) { query = it }
                     OutlinedButton(onClick = newNote, shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) { Text(tr("New note", "ملاحظة"), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     Spacer(Modifier.width(4.dp))
-                    MoreButton(model, elsewhere)
+                    MoreButton(model, elsewhere) { confirmClearImports = true }
                 }
             }
             if (query.isBlank()) {
@@ -380,25 +351,9 @@ private fun Shelf(model: AppViewModel, books: List<Book>, choose: () -> Unit, el
                         tr("Library", "المكتبة") + " (${shown.size})",
                         color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold,
                     )
-                    val sortName = when (settings.sort) {
-                        "name" -> tr("Name", "الاسم")
-                        "size" -> tr("Size", "الحجم")
-                        "progress" -> tr("Progress", "التقدم")
-                        else -> tr("Recent", "الأحدث")
-                    }
-                    Chip(tr("Sort: ", "الترتيب: ") + sortName, false) {
-                        settings.sort = when (settings.sort) {
-                            "recent" -> "name"
-                            "name" -> "size"
-                            "size" -> "progress"
-                            else -> "recent"
-                        }
-                    }
+                    SortChip(settings)
                     IconChip(InkIcons.ListAll, tr("List view", "عرض قائمة"), !settings.gridView) { settings.gridView = false }
                     IconChip(InkIcons.Grid, tr("Grid view", "عرض شبكة"), settings.gridView) { settings.gridView = true }
-                    Chip(tr("Clear imported PDFs", "إزالة ملفات PDF المستوردة"), false) {
-                        confirmClearImports = true
-                    }
                 }
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
@@ -470,7 +425,7 @@ private fun Shelf(model: AppViewModel, books: List<Book>, choose: () -> Unit, el
                 TextButton(onClick = {
                     confirmClearImports = false
                     model.clearAll()
-                }) { Text(tr("Clear imported PDFs", "إزالة ملفات PDF المستوردة")) }
+                }) { Text(tr("Clear imported PDFs", "إزالة ملفات PDF المستوردة"), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
                 TextButton(onClick = { confirmClearImports = false }) { Text(tr("Cancel", "إلغاء")) }
@@ -637,23 +592,47 @@ fun SearchPill(value: String, hint: String, modifier: Modifier, change: (String)
 }
 
 @Composable
+private fun SortChip(settings: Settings) {
+    var menu by remember { mutableStateOf(false) }
+    val names = listOf(
+        "recent" to tr("Recent", "الأحدث"), "name" to tr("Name", "الاسم"),
+        "size" to tr("Size", "الحجم"), "progress" to tr("Progress", "التقدم"),
+    )
+    val current = names.firstOrNull { it.first == settings.sort } ?: names.first()
+    Box {
+        Chip(tr("Sort: ", "الترتيب: ") + current.second, false) { menu = true }
+        DropdownMenu(menu, { menu = false }) {
+            names.forEach { (value, label) ->
+                DropdownMenuItem(
+                    text = { Text(label) },
+                    trailingIcon = { if (value == current.first) Icon(InkIcons.Check, null) },
+                    onClick = { menu = false; settings.sort = value },
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun Chip(label: String, on: Boolean, click: () -> Unit) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(12.dp)
+    val source = remember { MutableInteractionSource() }
     Box(
-        Modifier.heightIn(min = 44.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceVariant)
+        Modifier.pressScale(source).heightIn(min = 48.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceVariant)
             .border(if (on) 2.dp else 0.dp, if (on) MaterialTheme.colorScheme.primary else Color.Transparent, shape)
-            .clickable(onClick = click).padding(horizontal = 14.dp),
+            .clickable(source, LocalIndication.current, onClick = click).semantics { selected = on }
+            .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
     ) { Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
 }
 
 @Composable
 private fun IconChip(icon: ImageVector, label: String, on: Boolean, click: () -> Unit) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(12.dp)
     Box(
-        Modifier.size(44.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceVariant)
+        Modifier.size(48.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceVariant)
             .border(if (on) 2.dp else 0.dp, if (on) MaterialTheme.colorScheme.primary else Color.Transparent, shape)
-            .clickable(onClick = click),
+            .clickable(onClick = click).semantics { selected = on },
         contentAlignment = Alignment.Center,
     ) { Icon(icon, label) }
 }
@@ -669,17 +648,18 @@ private fun Cover(model: AppViewModel, book: Book, modifier: Modifier) {
 
 @Composable
 private fun ContinueCard(model: AppViewModel, book: Book) {
+    val source = remember { MutableInteractionSource() }
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
-            .clickable { model.reopen(book) }.padding(14.dp),
+        Modifier.fillMaxWidth().pressScale(source).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(source, LocalIndication.current) { model.reopen(book) }.padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Cover(model, book, Modifier.width(96.dp).height(136.dp).clip(RoundedCornerShape(12.dp)).background(Color.White))
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) {
             Text(
-                tr("CONTINUE READING", "متابعة القراءة"), color = MaterialTheme.colorScheme.primary,
-                fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                tr("Continue reading", "متابعة القراءة"),
+                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
             )
             Text(book.name, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             if (book.pages > 0) {
@@ -707,12 +687,21 @@ private fun StudyCard(model: AppViewModel) {
     val minutes = (model.studySeconds[today] ?: 0) / 60
     val pages = model.studyPages[today] ?: 0
     val days = streak(model.studySeconds, today)
+    var log by rememberSaveable { mutableStateOf(false) }
+    if (log) StudySheet(model) { log = false }
+    val open = tr("Open study log", "فتح سجل المذاكرة")
+    val source = remember { MutableInteractionSource() }
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(16.dp),
+        Modifier.fillMaxWidth().pressScale(source).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(source, LocalIndication.current, onClickLabel = open) { log = true }.padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(tr("STUDY TODAY", "الدراسة اليوم"), color = MaterialTheme.colorScheme.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            val left = model.focusLeft
+            Text(
+                if (left == null) tr("Study today", "المذاكرة اليوم") else tr("Focus ", "التركيز ") + clock(left),
+                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
+            )
             Text(
                 tr("$minutes min  ·  $pages pages", "$minutes دقيقة  ·  $pages صفحة"),
                 fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
@@ -732,7 +721,7 @@ private fun BackupReminder(model: AppViewModel, backUp: () -> Unit) {
     val today = model.today().toInt()
     if (today < settings.remindAfter || (settings.lastBackup != 0 && today - settings.lastBackup < 7)) return
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(16.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(16.dp),
         Arrangement.spacedBy(8.dp),
     ) {
         Text(
@@ -883,7 +872,7 @@ private fun BookCard(model: AppViewModel, book: Book, folders: List<String>, gri
                 TextButton(onClick = {
                     erasing = false
                     model.erase(book)
-                }) { Text(tr("Delete", "حذف")) }
+                }) { Text(tr("Delete", "حذف"), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { erasing = false }) { Text(tr("Cancel", "إلغاء")) } },
         )

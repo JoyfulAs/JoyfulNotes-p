@@ -129,6 +129,38 @@ class AppViewModel @Inject constructor(
     var studyPages by mutableStateOf(emptyMap<Long, Int>())
         private set
     var editingPages by mutableStateOf(false)
+
+    /** Seconds left on the focus timer; null when it is not running. */
+    var focusLeft by mutableStateOf<Int?>(null)
+        private set
+    /** True once a timer has run out, until the next one starts. */
+    var focusDone by mutableStateOf(false)
+        private set
+    private var focusJob: Job? = null
+
+    fun startFocus(minutes: Int) {
+        focusJob?.cancel()
+        // Counted against the clock, so time spent in the background still passes.
+        val end = SystemClock.elapsedRealtime() + minutes * 60_000L
+        focusLeft = minutes * 60
+        focusDone = false
+        focusJob = viewModelScope.launch {
+            while (true) {
+                val left = ((end - SystemClock.elapsedRealtime() + 999) / 1000).toInt()
+                if (left <= 0) break
+                focusLeft = left
+                delay(500)
+            }
+            focusLeft = null
+            focusDone = true
+            message = "Focus time is up. Take a short break." to "انتهى وقت التركيز. خذ استراحة قصيرة."
+        }
+    }
+
+    fun stopFocus() {
+        focusJob?.cancel()
+        focusLeft = null
+    }
     var bookmarks by mutableStateOf(emptyList<BookmarkEntity>())
         private set
     var exportAsking by mutableStateOf(false)

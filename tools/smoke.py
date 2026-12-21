@@ -244,7 +244,7 @@ alive()
 # Ink and place must survive the app being killed.
 adb("shell", "am", "force-stop", APP)
 adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
-find("CONTINUE READING")
+find("Continue reading")
 time.sleep(3)
 shot("5-library")
 tap("Resume")
@@ -421,7 +421,7 @@ alive()
 
 # The About page and its tutorial.
 tap("Menu")
-tap("About and tutorial")
+tap("Settings and about")
 find("AlSayedAzzam")
 shot("8-about")
 tap("Close about")

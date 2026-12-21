@@ -17,3 +17,13 @@ fun streak(seconds: Map<Long, Int>, today: Long): Int {
     }
     return run
 }
+
+/** Whole minutes read on each of the last [count] days, oldest first and ending today. */
+fun recentMinutes(seconds: Map<Long, Int>, today: Long, count: Int = 14): List<Int> =
+    (count - 1 downTo 0).map { (seconds[today - it] ?: 0) / 60 }
+
+/** A countdown such as 24:05. Never below zero. */
+fun clock(seconds: Int): String {
+    val left = seconds.coerceAtLeast(0)
+    return "${left / 60}:${(left % 60).toString().padStart(2, '0')}"
+}

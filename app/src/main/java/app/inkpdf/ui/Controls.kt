@@ -1,5 +1,6 @@
 package app.inkpdf.ui
 
+import androidx.compose.ui.semantics.selected
 import android.text.format.DateFormat
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -97,7 +98,7 @@ class Bar(
     val swap: (Int, Int) -> Unit = { _, _ -> },
 )
 
-fun barFor(settings: Settings): Bar {
+fun barFor(settings: Settings, tool: Tool = settings.tool): Bar {
     fun sizes(saved: String, range: ClosedFloatingPointRange<Float>, store: (String) -> Unit, size: Float, pick: (Float) -> Unit,
         all: List<Int>, chosen: String, color: Int, pickColor: (Int) -> Unit, storeColors: (String) -> Unit,
         custom: String = "", storeCustom: (String) -> Unit = {}): Bar {
@@ -124,11 +125,11 @@ fun barFor(settings: Settings): Bar {
     val pens = (PEN_COLORS + colorList(settings.customPen)).distinct()
     val highlighters = (HIGHLIGHT_COLORS + colorList(settings.customHighlight)).distinct()
     return when {
-        settings.tool == Tool.ERASE -> sizes(
+        tool == Tool.ERASE -> sizes(
             settings.eraserSizes, 6f..48f, { settings.eraserSizes = it }, settings.eraserSize, { settings.eraserSize = it },
             emptyList(), "", 0, {}, {},
         )
-        settings.tool == Tool.PEN -> sizes(
+        tool == Tool.PEN -> sizes(
             settings.penSizes, 1f..24f, { settings.penSizes = it }, settings.penWidth, { settings.penWidth = it },
             pens, settings.barPenColors, settings.penColor, { settings.penColor = it }, { settings.barPenColors = it },
             settings.customPen, { settings.customPen = it },
@@ -162,12 +163,14 @@ fun PenBar(
     compact: Boolean = false,
 ) {
     val settings = model.settings
-    val tool = settings.tool
+    var last by remember { mutableStateOf(Tool.PEN) }
+    val drawing = settings.tool == Tool.PEN || settings.tool == Tool.HIGHLIGHT || settings.tool == Tool.ERASE
+    if (drawing) last = settings.tool
+    val tool = if (drawing) settings.tool else last
     // A phone on its side: smaller buttons, so the bar covers less of the page.
-    val cell = if (compact) 34.dp else 40.dp
-    if (tool != Tool.PEN && tool != Tool.HIGHLIGHT && tool != Tool.ERASE) return
+    val cell = if (compact) 40.dp else 44.dp
     val colors = MaterialTheme.colorScheme
-    val bar = barFor(settings)
+    val bar = barFor(settings, tool)
     var changing by remember { mutableStateOf<Int?>(null) }
     changing?.let { old -> AddColor(old, { changing = null }) { new -> bar.swap(old, new); changing = null } }
 
@@ -184,7 +187,10 @@ fun PenBar(
                 Box(
                     Modifier.size(cell).clip(RoundedCornerShape(12.dp))
                         .background(if (selected) colors.primary.copy(alpha = 0.22f) else Color.Transparent)
-                        .combinedClickable(enabled, onClick = click, onLongClick = hold).semantics { contentDescription = label },
+                        .combinedClickable(enabled, onClick = click, onLongClick = hold).semantics {
+                            contentDescription = label
+                            this.selected = selected
+                        },
                     contentAlignment = Alignment.Center,
                 ) { content() }
             }
@@ -359,7 +365,7 @@ fun BoxScope.ScrubBar(state: ViewerState, pages: Int) {
                 }
                 val label = tr("Scroll through pages", "التنقل السريع بين الصفحات")
                 Box(
-                    Modifier.padding(start = 8.dp).width(22.dp).height(48.dp)
+                    Modifier.width(40.dp).height(48.dp)
                         .semantics { contentDescription = label }
                         .pointerInput(pages, travel) {
                             detectVerticalDragGestures(

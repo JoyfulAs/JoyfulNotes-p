@@ -198,10 +198,12 @@ private val LESSONS = listOf(
     ),
     Lesson(
         "MAKE IT YOURS" to "على ذوقك", "You're ready" to "أنت جاهز",
-        "A few last things to set up how you like. You can replay this tour from About and tutorial." to
-            "أشياء أخيرة تضبطها كما تحب. يمكنك إعادة هذه الجولة من عن التطبيق والشرح.",
+        "A few last things to set up how you like. You can replay this tour from Settings and about." to
+            "أشياء أخيرة تضبطها كما تحب. يمكنك إعادة هذه الجولة من الإعدادات وعن التطبيق.",
         emptyList(),
         listOf(
+            f(I.File, "Paper colour", "لون الورق", "White, sepia or grey, chosen in Settings", "أبيض أو بني فاتح أو رمادي، من الإعدادات"),
+            f(I.Check, "Study log", "سجل المذاكرة", "Tap Study today to see two weeks and start a focus timer", "اضغط المذاكرة اليوم لترى أسبوعين وتبدأ مؤقت التركيز"),
             f(I.Moon, "Light or dark", "فاتح أو داكن", "Follow your phone or pick one", "حسب هاتفك أو باختيارك"),
             f(I.Read, "English or Arabic", "عربي أو إنجليزي", "The whole app, right to left included", "التطبيق كله، بما فيه الاتجاه"),
             f(I.Sliders, "Your pen bar", "شريط أقلامك", "Choose its sizes, colours and buttons", "اختر المقاسات والألوان والأزرار"),

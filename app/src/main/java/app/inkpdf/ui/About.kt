@@ -1,5 +1,8 @@
 package app.inkpdf.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.OutlinedButton
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.selection.toggleable
@@ -44,13 +47,19 @@ import app.inkpdf.R
 fun About(model: AppViewModel, dark: Boolean, close: () -> Unit) {
     val settings = model.settings
     BackHandler(onBack = close)
+    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) {
+        if (it != null) model.backUp(it)
+    }
+    val loader = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
+        if (it != null) model.restoreBackup(it)
+    }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Centered(READABLE_WIDTH, Modifier.safeDrawingPadding()) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = close) { Icon(InkIcons.Back, tr("Close about", "إغلاق")) }
-                Text(tr("About", "عن التطبيق"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Text(tr("Settings and about", "الإعدادات وعن التطبيق"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             }
             LazyColumn(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item {
@@ -83,7 +92,19 @@ fun About(model: AppViewModel, dark: Boolean, close: () -> Unit) {
                     }
                 }
                 item {
+                    Heading(tr("Paper colour", "لون الورق"))
+                    Text(
+                        tr("Softens the white of the page. Your ink and exports keep their colours.", "يخفف بياض الصفحة. ألوان حبرك والملفات المصدّرة لا تتغير."),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("WHITE" to tr("White", "أبيض"), "SEPIA" to tr("Sepia", "بني فاتح"), "GREY" to tr("Grey", "رمادي"))
+                            .forEach { (value, label) -> FilterChip(settings.pageTone == value, { settings.pageTone = value }, { Text(label) }) }
+                    }
+                }
+                item {
                     Heading(tr("Reading and navigation", "القراءة والتنقل"))
+                    Option(tr("Full screen", "ملء الشاشة"), settings.fullScreen) { settings.fullScreen = it }
                     Option(tr("Palm guard", "حماية راحة اليد"), settings.palmGuard) { settings.palmGuard = it }
                     Option(tr("Finger tap undo and redo", "التراجع بنقر الأصابع"), settings.fingerUndo) { settings.fingerUndo = it }
                     Option(tr("Zoom out in full screen", "تصغير الصفحة في ملء الشاشة"), settings.zoomOut) { settings.zoomOut = it }
@@ -103,6 +124,20 @@ fun About(model: AppViewModel, dark: Boolean, close: () -> Unit) {
                             "OFF" to tr("Off", "بدون"), "LINES" to tr("Lines", "سطور"),
                             "GRID" to tr("Grid", "مربعات"), "DOTS" to tr("Dots", "نقاط"),
                         ).forEach { (value, label) -> FilterChip(settings.grid == value, { settings.grid = value }, { Text(label) }) }
+                    }
+                }
+                // Restoring replaces saved data, so it is offered only when no book is open.
+                if (model.open == null) item {
+                    Heading(tr("Backup and updates", "النسخ الاحتياطي والتحديث"))
+                    OutlinedButton(onClick = { saver.launch("joyfulnotes-backup.json") }, Modifier.fillMaxWidth()) {
+                        Text(tr("Back up everything", "نسخ احتياطي لكل شيء"))
+                    }
+                    OutlinedButton(
+                        onClick = { loader.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+                        Modifier.fillMaxWidth(),
+                    ) { Text(tr("Restore a backup", "استعادة نسخة احتياطية")) }
+                    OutlinedButton(onClick = { model.checkForUpdate() }, Modifier.fillMaxWidth()) {
+                        Text(tr("Check for updates", "البحث عن تحديث"))
                     }
                 }
                 item {

@@ -1,5 +1,9 @@
 package app.inkpdf.ui
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import app.inkpdf.pdf.TocEntry
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.platform.LocalContext
@@ -152,7 +156,7 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
                 // The one thing left on screen: a dot that brings the controls back.
                 val restore = tr("Show controls", "إظهار الأدوات")
                 Box(
-                    Modifier.align(Alignment.TopEnd).padding(4.dp).size(36.dp).clip(CircleShape)
+                    Modifier.align(Alignment.TopEnd).padding(4.dp).size(48.dp).clip(CircleShape)
                         .clickable { session.focus = false }.semantics { contentDescription = restore },
                     contentAlignment = Alignment.Center,
                 ) { Box(Modifier.size(12.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.6f))) }
@@ -161,11 +165,18 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
                 }
             } else {
                 ScrubBar(state, open.doc.pageCount)
-                PenBar(
-                    model, open, { if (it != state.current) state.goTo(it) }, { sheet = Sheet.TOOL },
+                val drawing = settings.tool == Tool.PEN || settings.tool == Tool.HIGHLIGHT || settings.tool == Tool.ERASE
+                androidx.compose.animation.AnimatedVisibility(
+                    drawing,
                     Modifier.align(Alignment.TopCenter).padding(top = if (compactLandscape) 4.dp else 8.dp),
-                    compact = compactLandscape,
-                )
+                    enter = fadeIn(tween(160, easing = EaseOut)) + slideInVertically(tween(160, easing = EaseOut)) { -it / 4 },
+                    exit = fadeOut(tween(100)),
+                ) {
+                    PenBar(
+                        model, open, { if (it != state.current) state.goTo(it) }, { sheet = Sheet.TOOL },
+                        compact = compactLandscape,
+                    )
+                }
                 Column(
                     Modifier.align(Alignment.BottomCenter).padding(bottom = if (compactLandscape) 4.dp else 12.dp),
                     Arrangement.spacedBy(if (compactLandscape) 4.dp else 8.dp), Alignment.CenterHorizontally,
@@ -233,7 +244,7 @@ private fun LockButton(model: AppViewModel) {
     val on = model.settings.zoomLock
     val label = if (on) tr("Unlock zoom", "فتح قفل التكبير") else tr("Lock zoom", "قفل التكبير")
     Surface(
-        Modifier.size(40.dp).clip(CircleShape).clickable { model.settings.zoomLock = !on }
+        Modifier.size(48.dp).clip(CircleShape).clickable { model.settings.zoomLock = !on }
             .semantics { contentDescription = label },
         CircleShape, MaterialTheme.colorScheme.background, shadowElevation = 4.dp,
     ) {

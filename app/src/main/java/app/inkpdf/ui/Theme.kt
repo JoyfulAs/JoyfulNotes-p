@@ -1,30 +1,41 @@
 package app.inkpdf.ui
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Shapes
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
-private val Accent = Color(0xFFFE2C55)
+// Same brand red in two strengths, so words on it and in it stay readable (at least 4.5 to 1).
+private val AccentLight = Color(0xFFD6173F)
+private val AccentDark = Color(0xFFFF5473)
 
 val DarkColors = darkColorScheme(
-    primary = Accent, onPrimary = Color.White,
+    primary = AccentDark, onPrimary = Color(0xFF26000A),
     background = Color.Black, onBackground = Color.White,
     surface = Color(0xFF121212), onSurface = Color.White,
-    surfaceVariant = Color(0xFF1F1F1F), onSurfaceVariant = Color(0xFF8A8B91),
+    surfaceVariant = Color(0xFF1F1F1F), onSurfaceVariant = Color(0xFFA6A7AD),
     surfaceContainerLow = Color(0xFF121212), surfaceContainer = Color(0xFF1F1F1F),
     secondaryContainer = Color(0xFF2F2F2F), onSecondaryContainer = Color.White,
     outline = Color(0xFF2F2F2F), outlineVariant = Color(0xFF2F2F2F),
 )
 
 val LightColors = lightColorScheme(
-    primary = Accent, onPrimary = Color.White,
+    primary = AccentLight, onPrimary = Color.White,
     background = Color.White, onBackground = Color(0xFF161823),
     surface = Color(0xFFF8F8F8), onSurface = Color(0xFF161823),
-    surfaceVariant = Color(0xFFF1F1F2), onSurfaceVariant = Color(0xFF75767D),
+    surfaceVariant = Color(0xFFF1F1F2), onSurfaceVariant = Color(0xFF5F6068),
     surfaceContainerLow = Color(0xFFF8F8F8), surfaceContainer = Color.White,
     secondaryContainer = Color(0xFFF1F1F2), onSecondaryContainer = Color(0xFF161823),
     outline = Color(0xFFE3E3E4), outlineVariant = Color(0xFFE3E3E4),
+)
+
+/** Corners: 8 for small marks, 12 for controls, 16 for cards, 28 for sheets and floating bars. */
+val AppShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(16.dp), extraLarge = RoundedCornerShape(28.dp),
 )
 
 /** True when the interface is in Arabic. */
