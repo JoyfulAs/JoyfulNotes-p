@@ -1,6 +1,6 @@
 # Ink PDF features
 
-Version 0.905. Each update adds 0.001. (The list below was written at v0.873.)
+Version 0.906. Each update adds 0.001. (The list below was written at v0.873.)
 
 Rule: every slice adds its lessons to the in-app tutorial (app/src/main/java/app/inkpdf/ui/Tutorial.kt).
 

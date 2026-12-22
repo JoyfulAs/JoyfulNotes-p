@@ -200,7 +200,7 @@ time.sleep(3)
 shot("2-open")
 
 tap("Pen")
-find("Undo stroke")
+find("Pen settings")
 time.sleep(1)
 expect(red_ink("3a-before")[0] < 100, "the test area is not clean before drawing")
 adb("shell", "input", "swipe", "250", "900", "800", "1100", "600")
@@ -426,5 +426,38 @@ find("AlSayedAzzam")
 shot("8-about")
 tap("Close about")
 find("/ 5")
+alive()
+# The options that give the page more room.
+def scroll_to(label):
+    for _ in range(6):
+        if find(label, wait=3, soft=True):
+            return
+        adb("shell", "input", "swipe", "540", "1700", "540", "900", "400")
+        time.sleep(1.5)
+    fail(f"'{label}' is not in the settings")
+
+
+tap("Pen")
+time.sleep(1)
+shot("9a-full-bars")
+tap("Menu")
+tap("Settings and about")
+for label in ("Hide the top bar (Back and Menu float in the corners)", "Short floating bars"):
+    scroll_to(label)
+    if label == "Short floating bars":
+        shot("9b-settings")
+    tap(label)
+tap("Close about")
+find("Pen style")
+time.sleep(2)
+shot("9c-more-room")
+tap("Pen style")
+find("Fountain")
+shot("9d-styles")
+tap("Fountain")
+tap("Menu")
+find("Swipe between pages")
+shot("9e-menu")
+adb("shell", "input", "keyevent", "4")
 alive()
 print("SMOKE TEST PASSED")

@@ -123,9 +123,14 @@ class Settings @Inject constructor(private val store: DataStore<Preferences>) {
     var eraserSizes by Saved("barEraserSizes", "8,16,32")
     var barPenColors by Saved("barPenColors", "") // empty: the first six
     var barHighlightColors by Saved("barHlColors", "")
-    var barUndo by Saved("barUndo", true)
-    var barEraser by Saved("barEraser", true)
+    var barUndo by Saved("barUndo", false)
+    var barEraser by Saved("barEraser", false)
     var barRuler by Saved("barRuler", false)
+
+    // More room for the page. The first two change where tools are, so they start off.
+    var hideTopBar by Saved("hideTopBar", false)
+    var shortBars by Saved("shortBars", false)
+    var fadeBars by Saved("fadeBars", true)
 
     // Days counted from 1970.
     var lastBackup by Saved("lastBackup", 0)

@@ -9,7 +9,7 @@ plugins {
 }
 
 // Every update adds 0.01.
-val appVersion = "0.905"
+val appVersion = "0.906"
 
 // Release signing is supplied by protected environment variables, never by a committed file.
 val signingKeystoreBase64 = providers.environmentVariable("ANDROID_SIGNING_KEYSTORE_BASE64").orNull

@@ -92,6 +92,12 @@ fun About(model: AppViewModel, dark: Boolean, close: () -> Unit) {
                     }
                 }
                 item {
+                    Heading(tr("Room for the page", "مساحة الصفحة"))
+                    Option(tr("Hide the top bar (Back and Menu float in the corners)", "إخفاء الشريط العلوي (يظهر زرا الرجوع والقائمة في الزاويتين)"), settings.hideTopBar) { settings.hideTopBar = it }
+                    Option(tr("Short floating bars", "أشرطة عائمة قصيرة"), settings.shortBars) { settings.shortBars = it }
+                    Option(tr("Fade floating bars while drawing", "إخفات الأشرطة العائمة أثناء الرسم"), settings.fadeBars) { settings.fadeBars = it }
+                }
+                item {
                     Heading(tr("Paper colour", "لون الورق"))
                     Text(
                         tr("Softens the white of the page. Your ink and exports keep their colours.", "يخفف بياض الصفحة. ألوان حبرك والملفات المصدّرة لا تتغير."),
