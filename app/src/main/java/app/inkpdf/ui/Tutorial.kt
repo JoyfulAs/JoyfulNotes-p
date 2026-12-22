@@ -202,7 +202,7 @@ private val LESSONS = listOf(
             "أشياء أخيرة تضبطها كما تحب. يمكنك إعادة هذه الجولة من الإعدادات وعن التطبيق.",
         emptyList(),
         listOf(
-            f(I.Full, "More room for the page", "مساحة أكبر للصفحة", "In Settings: hide the top bar or shorten the floating bars", "من الإعدادات: أخفِ الشريط العلوي أو قصّر الأشرطة العائمة"),
+            f(I.Full, "More room for the page", "مساحة أكبر للصفحة", "In Settings: hide the top bar, or choose short or full floating bars", "من الإعدادات: أخفِ الشريط العلوي، أو اختر أشرطة عائمة قصيرة أو كاملة"),
             f(I.File, "Paper colour", "لون الورق", "White, sepia or grey, chosen in Settings", "أبيض أو بني فاتح أو رمادي، من الإعدادات"),
             f(I.Check, "Study log", "سجل المذاكرة", "Tap Study today to see two weeks and start a focus timer", "اضغط المذاكرة اليوم لترى أسبوعين وتبدأ مؤقت التركيز"),
             f(I.Moon, "Light or dark", "فاتح أو داكن", "Follow your phone or pick one", "حسب هاتفك أو باختيارك"),

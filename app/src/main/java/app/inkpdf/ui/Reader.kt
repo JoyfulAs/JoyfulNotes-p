@@ -336,10 +336,10 @@ private fun Pill(model: AppViewModel, open: OpenBook, state: ViewerState, modifi
                 IconButton(onClick = { state.goTo(state.current + if (rtlBook) -state.step else state.step) }, modifier = cell) {
                     Icon(InkIcons.Right, if (rtlBook) previous else next)
                 }
-                if (!settings.shortBars) IconButton(onClick = { settings.swipe = !settings.swipe }, modifier = cell) {
+                if (!settings.shortPageBar) IconButton(onClick = { settings.swipe = !settings.swipe }, modifier = cell) {
                     Icon(if (settings.swipe) InkIcons.Swipe else InkIcons.Scroll, mode)
                 }
-                if (!settings.shortBars) IconButton(onClick = { settings.fitPage = !settings.fitPage }, modifier = cell) {
+                if (!settings.shortPageBar) IconButton(onClick = { settings.fitPage = !settings.fitPage }, modifier = cell) {
                     Icon(if (settings.fitPage) InkIcons.FitPage else InkIcons.FitWidth, fit)
                 }
                 if (wideEnough(state.size, density)) {

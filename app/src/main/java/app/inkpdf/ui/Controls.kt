@@ -251,7 +251,7 @@ fun PenBar(
                 // The eraser has no styles. These two are the way back to writing.
                 icon(InkIcons.Pen, tr("Use pen", "استخدام القلم")) { settings.tool = Tool.PEN }
                 icon(InkIcons.Highlight, tr("Use highlighter", "استخدام التمييز")) { settings.tool = Tool.HIGHLIGHT }
-            } else if (settings.shortBars) {
+            } else if (settings.shortPenBar) {
                 // One button for the style in use; the others are a tap away.
                 var menu by remember { mutableStateOf(false) }
                 Box {
@@ -280,7 +280,7 @@ fun PenBar(
             }
             divider()
 
-            if (settings.shortBars && bar.sizes.isNotEmpty()) {
+            if (settings.shortPenBar && bar.sizes.isNotEmpty()) {
                 var menu by remember { mutableStateOf(false) }
                 Box {
                     button(tr("Line width", "سُمك الخط"), click = { menu = true }) { widthLine(bar.size, false) }
@@ -306,7 +306,7 @@ fun PenBar(
             if (bar.colors.isNotEmpty()) {
                 divider()
                 // The colour in use is always on the bar.
-                val room = if (settings.shortBars) 4 else bar.colors.size
+                val room = if (settings.shortPenBar) 4 else bar.colors.size
                 val first = bar.colors.take(room)
                 val shown = if (bar.color in first) first else first.dropLast(1) + bar.color
                 shown.forEach { choice ->

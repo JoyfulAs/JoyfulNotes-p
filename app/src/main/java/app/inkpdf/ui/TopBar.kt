@@ -128,7 +128,7 @@ private fun BookMenu(
                 entry(tr("Search", "بحث")) { session.finding = true }
                 entry(tr("Show or hide your ink", "إظهار أو إخفاء رسوماتك")) { nextInkView(model, session) }
             }
-            if (settings.shortBars) {
+            if (settings.shortPageBar) {
                 switch(tr("Swipe between pages", "التنقل بالسحب"), settings.swipe) { settings.swipe = it }
                 switch(tr("Fit whole page", "ملاءمة الصفحة كاملة"), settings.fitPage) { settings.fitPage = it }
             }

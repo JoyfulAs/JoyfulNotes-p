@@ -127,9 +127,11 @@ class Settings @Inject constructor(private val store: DataStore<Preferences>) {
     var barEraser by Saved("barEraser", false)
     var barRuler by Saved("barRuler", false)
 
-    // More room for the page. The first two change where tools are, so they start off.
+    // More room for the page. The short pen bar fits a phone without scrolling; the two
+    // that move tools somewhere else start off.
     var hideTopBar by Saved("hideTopBar", false)
-    var shortBars by Saved("shortBars", false)
+    var shortPenBar by Saved("shortPenBar", true)
+    var shortPageBar by Saved("shortPageBar", false)
     var fadeBars by Saved("fadeBars", true)
 
     // Days counted from 1970.

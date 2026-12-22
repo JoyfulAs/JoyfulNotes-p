@@ -200,7 +200,7 @@ time.sleep(3)
 shot("2-open")
 
 tap("Pen")
-find("Pen settings")
+find("Pen style")
 time.sleep(1)
 expect(red_ink("3a-before")[0] < 100, "the test area is not clean before drawing")
 adb("shell", "input", "swipe", "250", "900", "800", "1100", "600")
@@ -428,6 +428,13 @@ tap("Close about")
 find("/ 5")
 alive()
 # The options that give the page more room.
+def layout(name):
+    """Screenshot, plus where every control sits, so the log shows the layout too."""
+    shot(name)
+    seen = [(n.get("text") or n.get("content-desc"), n.get("bounds")) for n in nodes()]
+    print(f"LAYOUT {name}: " + " | ".join(f"{t} {b}" for t, b in seen if t))
+
+
 def scroll_to(label):
     for _ in range(6):
         if find(label, wait=3, soft=True):
@@ -439,25 +446,26 @@ def scroll_to(label):
 
 tap("Pen")
 time.sleep(1)
-shot("9a-full-bars")
+layout("9a-default")
+find("Pen settings", wait=5)
 tap("Menu")
 tap("Settings and about")
-for label in ("Hide the top bar (Back and Menu float in the corners)", "Short floating bars"):
+for label in ("Hide the top bar (Back and Menu float in the corners)", "Short page bar (swipe and fit move to Menu)"):
     scroll_to(label)
-    if label == "Short floating bars":
+    if label.startswith("Short page bar"):
         shot("9b-settings")
     tap(label)
 tap("Close about")
 find("Pen style")
 time.sleep(2)
-shot("9c-more-room")
+layout("9c-more-room")
 tap("Pen style")
 find("Fountain")
 shot("9d-styles")
 tap("Fountain")
 tap("Menu")
 find("Swipe between pages")
-shot("9e-menu")
+layout("9e-menu")
 adb("shell", "input", "keyevent", "4")
 alive()
 print("SMOKE TEST PASSED")
