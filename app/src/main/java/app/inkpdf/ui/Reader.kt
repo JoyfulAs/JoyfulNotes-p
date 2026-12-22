@@ -1,5 +1,6 @@
 package app.inkpdf.ui
 
+import kotlinx.coroutines.delay
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -129,6 +130,13 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
     LaunchedEffect(session.imageToSave) {
         if (session.imageToSave != null) imageSaver.launch(open.book.name.removeSuffix(".pdf") + "-part.png")
     }
+    // "Back to page" is only useful right after a jump.
+    LaunchedEffect(state.backTo) {
+        if (state.backTo != null) {
+            delay(5_000)
+            state.backTo = null
+        }
+    }
     BackHandler {
         when {
             peek -> peek = false
@@ -184,6 +192,7 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
                     PenBar(
                         model, open, { if (it != state.current) state.goTo(it) }, { sheet = Sheet.TOOL },
                         compact = compactLandscape,
+                        tight = floatingTop,
                     )
                 }
                 Column(

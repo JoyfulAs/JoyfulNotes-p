@@ -163,6 +163,8 @@ fun PenBar(
     openSettings: () -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    /** Between the two corner buttons there is less width. */
+    tight: Boolean = false,
 ) {
     val settings = model.settings
     var last by remember { mutableStateOf(Tool.PEN) }
@@ -170,7 +172,7 @@ fun PenBar(
     if (drawing) last = settings.tool
     val tool = if (drawing) settings.tool else last
     // A phone on its side: smaller buttons, so the bar covers less of the page.
-    val cell = if (compact) 40.dp else 44.dp
+    val cell = if (compact || tight) 40.dp else 44.dp
     val colors = MaterialTheme.colorScheme
     val bar = barFor(settings, tool)
     var changing by remember { mutableStateOf<Int?>(null) }
@@ -280,6 +282,14 @@ fun PenBar(
             }
             divider()
 
+            // Which of the three sizes has its slider open.
+            var sizing by remember(tool) { mutableStateOf<Int?>(null) }
+
+            @Composable
+            fun slider(i: Int) = Box(Modifier.width(260.dp).padding(horizontal = 16.dp)) {
+                Amount(tr("Size ", "مقاس ") + (i + 1), bar.sizes[i], bar.range) { bar.resize(i, it) }
+            }
+
             if (settings.shortPenBar && bar.sizes.isNotEmpty()) {
                 var menu by remember { mutableStateOf(false) }
                 Box {
@@ -290,15 +300,23 @@ fun PenBar(
                                 text = { Text(tr("Width ", "السُمك ") + (i + 1)) },
                                 leadingIcon = { widthLine(size, false) },
                                 trailingIcon = { if (bar.size == size) Icon(InkIcons.Check, null) },
-                                onClick = { bar.pickSize(size); menu = false },
+                                // The menu stays open, so the size just picked can be adjusted below.
+                                onClick = { bar.pickSize(size) },
                             )
                         }
+                        slider(bar.sizes.indexOf(bar.size).coerceAtLeast(0))
                     }
                 }
             } else {
                 bar.sizes.forEachIndexed { i, size ->
-                    button(tr("Width ", "السُمك ") + (i + 1), bar.size == size, click = { bar.pickSize(size) }) {
-                        widthLine(size, bar.size == size)
+                    val on = bar.size == size
+                    Box {
+                        // Tap to use it; tap it again, or hold, to change how thick it is.
+                        button(
+                            tr("Width ", "السُمك ") + (i + 1), on, hold = { bar.pickSize(size); sizing = i },
+                            click = { if (on) sizing = i else bar.pickSize(size) },
+                        ) { widthLine(size, on) }
+                        DropdownMenu(sizing == i, { sizing = null }) { slider(i) }
                     }
                 }
             }
@@ -306,7 +324,7 @@ fun PenBar(
             if (bar.colors.isNotEmpty()) {
                 divider()
                 // The colour in use is always on the bar.
-                val room = if (settings.shortPenBar) 4 else bar.colors.size
+                val room = if (!settings.shortPenBar) bar.colors.size else if (tight) 3 else 4
                 val first = bar.colors.take(room)
                 val shown = if (bar.color in first) first else first.dropLast(1) + bar.color
                 shown.forEach { choice ->
