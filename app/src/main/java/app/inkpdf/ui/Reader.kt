@@ -200,6 +200,10 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
                     Arrangement.spacedBy(if (compactLandscape) 4.dp else 8.dp), Alignment.CenterHorizontally,
                 ) {
                     PickBar(model, open)
+                    // At the end of a note, one tap gives more paper.
+                    if (open.book.isNote && state.current >= open.doc.pageCount - 1) {
+                        FilledTonalButton(onClick = { model.addNotePage() }) { Text(tr("New page", "صفحة جديدة")) }
+                    }
                     if (state.zoomed) LockButton(model)
                     state.backTo?.let { page ->
                         FilledTonalButton(onClick = {

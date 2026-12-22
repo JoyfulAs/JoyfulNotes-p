@@ -157,7 +157,7 @@ class Library @Inject constructor(
         widthPt: Float,
         heightPt: Float,
     ): Book {
-        require(template == PageRef.BLANK || template == PageRef.LINED)
+        require(template in PageRef.PAPERS)
         require(backgroundArgb in 0..0xFFFFFF)
         val safeWidth = widthPt.coerceIn(144f, 1440f)
         val safeHeight = heightPt.coerceIn(144f, 1440f)

@@ -14,7 +14,7 @@ import java.io.File
  */
 fun pinPaperSizes(plan: List<PageRef>, op: PageOp, built: () -> File): Pair<List<PageRef>, PageOp> {
     fun unsized(ref: PageRef) =
-        (ref.source == PageRef.BLANK || ref.source == PageRef.LINED) && (ref.widthPt <= 0f || ref.heightPt <= 0f)
+        ref.source in PageRef.PAPERS && (ref.widthPt <= 0f || ref.heightPt <= 0f)
     val adding = (op as? PageOp.Add)?.pages.orEmpty().any(::unsized)
     if (plan.none(::unsized) && !adding) return plan to op
 

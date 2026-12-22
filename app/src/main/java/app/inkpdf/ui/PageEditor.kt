@@ -120,7 +120,7 @@ fun PageEditor(model: AppViewModel, open: OpenBook, close: () -> Unit, pickPage:
 
     fun templateFor(index: Int, source: String = PageRef.BLANK): PageRef {
         val current = plan.getOrNull(index)
-        return if (current != null && current.source in setOf(PageRef.BLANK, PageRef.LINED)) {
+        return if (current != null && current.source in PageRef.PAPERS) {
             current.copy(source = source, turn = 0, backgroundArgb = 0xFFFFFF)
         } else PageRef(source, backgroundArgb = 0xFFFFFF)
     }
@@ -319,9 +319,11 @@ fun PageEditor(model: AppViewModel, open: OpenBook, close: () -> Unit, pickPage:
             title = { Text(tr("Page paper", "ورق الصفحة")) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(template == PageRef.BLANK, { template = PageRef.BLANK }, { Text(tr("Blank", "فارغة")) })
                         FilterChip(template == PageRef.LINED, { template = PageRef.LINED }, { Text(tr("Lined", "مسطرة")) })
+                        FilterChip(template == PageRef.GRID, { template = PageRef.GRID }, { Text(tr("Grid", "مربعات")) })
+                        FilterChip(template == PageRef.DOTS, { template = PageRef.DOTS }, { Text(tr("Dots", "نقاط")) })
                     }
                     Text(tr("Choose a paper color", "اختر لون الورق"), fontWeight = FontWeight.SemiBold)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -417,6 +417,15 @@ class AppViewModel @Inject constructor(
         }
     }
 
+    /** Adds a page like the last one to the end of a note, and goes to it. */
+    fun addNotePage() {
+        val current = open ?: return
+        val plan = runCatching { Pages.decode(current.book.plan) }.getOrNull()
+        val last = plan?.lastOrNull()?.takeIf { it.source in PageRef.PAPERS }
+        val count = current.doc.pageCount
+        arrange(goTo = count) { PageOp.Add(count, listOf(last?.copy(turn = 0) ?: PageRef(PageRef.BLANK))) }
+    }
+
     /** Changes the pages of the open book. The file you added is never touched. */
     fun editPages(op: PageOp) = arrange { op }
 
@@ -425,7 +434,7 @@ class AppViewModel @Inject constructor(
         PageOp.Add(at, List(count) { PageRef(name, it) })
     }
 
-    private fun arrange(make: (String) -> PageOp) {
+    private fun arrange(goTo: Int? = null, make: (String) -> PageOp) {
         val current = open ?: return
         if (current.locked || busy) return
         val id = current.book.id
@@ -452,7 +461,7 @@ class AppViewModel @Inject constructor(
                 }
                 val plan = Pages.apply(currentPlan, op)
                 val moved = Pages.remap(marks.toMap(), op) { aspects[it] }
-                val at = (Pages.follow(page, op) ?: page).coerceIn(0, plan.lastIndex)
+                val at = (goTo ?: Pages.follow(page, op) ?: page).coerceIn(0, plan.lastIndex)
                 val encoded = Pages.encode(plan)
                 // A bookmark goes with its page; one on a deleted page goes too.
                 val shifted = bookmarks.mapNotNull { b -> Pages.follow(b.page, op)?.let { BookmarkEntity(b.bookId, it, b.name, b.added) } }

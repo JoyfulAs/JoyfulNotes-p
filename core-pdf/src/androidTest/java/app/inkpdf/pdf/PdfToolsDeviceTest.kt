@@ -77,6 +77,36 @@ class PdfToolsDeviceTest {
     }
 
     @Test
+    fun maximumBeatsSmaller() {
+        val smaller = File(dir, "smaller.pdf")
+        val most = File(dir, "most.pdf")
+        PdfTools.compress(pdf, smaller, CompressLevel.SMALLEST)
+        PdfTools.compress(pdf, most, CompressLevel.MAXIMUM)
+        assertTrue(most.length() < smaller.length())
+        PDDocument.load(most).use { assertEquals(2, it.numberOfPages) }
+    }
+
+    /** A black-and-white scan with a little noise, the kind of page one bit per pixel suits. */
+    @Test
+    fun maximumShrinksScannedPages() {
+        val bitmap = Bitmap.createBitmap(1700, 2400, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        canvas.drawColor(android.graphics.Color.rgb(250, 250, 250))
+        val ink = android.graphics.Paint().apply { color = android.graphics.Color.BLACK; textSize = 34f; isAntiAlias = true }
+        for (line in 0 until 50) canvas.drawText("The quick brown fox jumps over the lazy dog $line, and again.", 120f, 150f + line * 44f, ink)
+        val jpg = File(dir, "scan.jpg")
+        jpg.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 98, it) }
+        bitmap.recycle()
+        val scan = File(dir, "scan.pdf")
+        PdfTools.imagesToPdf(listOf(jpg), scan)
+        val output = File(dir, "scan-small.pdf")
+        val report = PdfTools.compress(scan, output, CompressLevel.MAXIMUM)
+        assertTrue(output.length() < scan.length() / 3)
+        assertEquals(1, report.pages)
+        PdfTools.pdfToImages(output, File(dir, "scan-pages.zip"))
+    }
+
+    @Test
     fun noPicturesIsExplained() {
         val plain = File(dir, "plain.pdf")
         createBlankPdf(plain, 300f, 400f)

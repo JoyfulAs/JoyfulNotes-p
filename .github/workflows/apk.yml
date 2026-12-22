@@ -109,11 +109,15 @@ jobs:
     # can lag behind the app. A failure here is shown on the job but does not fail the run or
     # block publishing. Read its log and screenshots when you want the extra check.
     continue-on-error: true
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: JoyfulNotes-apk }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
       - name: Prepare emulator test data
         env:
           GH_TOKEN: ${{ github.token }}
@@ -132,7 +136,9 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_6
-          script: python3 tools/smoke.py
+          script: |
+            gradle --no-daemon :core-pdf:connectedDebugAndroidTest
+            python3 tools/smoke.py
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: screenshots, path: shots, retention-days: 1 }

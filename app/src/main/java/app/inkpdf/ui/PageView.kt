@@ -193,7 +193,10 @@ fun PageView(model: AppViewModel, open: OpenBook, state: ViewerState, modifier: 
             .clipToBounds()
             .graphicsLayer()
             .onSizeChanged { size = it }
-            .motionEventSpy { editor.tilt = it.getAxisValue(MotionEvent.AXIS_TILT) }
+            .motionEventSpy {
+                editor.tilt = it.getAxisValue(MotionEvent.AXIS_TILT)
+                editor.penButton = it.buttonState and (MotionEvent.BUTTON_STYLUS_PRIMARY or MotionEvent.BUTTON_SECONDARY) != 0
+            }
             .pointerInput(open) {
                 // A pen held just above the screen.
                 awaitPointerEventScope {
@@ -212,7 +215,7 @@ fun PageView(model: AppViewModel, open: OpenBook, state: ViewerState, modifier: 
                     state.stop()
                     val guard = settings.palmGuard && settings.tool != Tool.READ
                     // The pointer that is the pen, once one has touched in this gesture.
-                    var owner = down.id.takeIf { down.type == PointerType.Stylus }
+                    var owner = down.id.takeIf { down.type == PointerType.Stylus || down.type == PointerType.Eraser }
                     var penUsed = owner != null
                     val palm = guard && down.type == PointerType.Touch && pen.near(down.uptimeMillis)
                     var drag: Drag? = if (palm) null else editor.begin(down)

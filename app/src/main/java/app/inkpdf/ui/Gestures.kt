@@ -63,9 +63,20 @@ class Editor(
     /** How far the stylus leans, in radians; 0 is upright. */
     var tilt = 0f
 
+    /** True while the button on the side of the pen is held. */
+    var penButton = false
+
     fun begin(down: PointerInputChange): Drag {
         val tool = settings.tool
         val page = state.pageAt(down.position)
+        val drawing = tool == Tool.PEN || tool == Tool.HIGHLIGHT || tool == Tool.ERASE
+        // The eraser end of a pen, or its side button, rubs out whichever tool is chosen.
+        val rubbing = down.type == PointerType.Eraser || (down.type == PointerType.Stylus && penButton)
+        if (page != null && rubbing && (drawing || tool == Tool.READ)) {
+            session.inkView = 0
+            return Erase(page, down.position)
+        }
+        if (settings.penOnly && drawing && down.type == PointerType.Touch) return Pan(down, page)
         if (tool == Tool.READ || page == null) return Pan(down, page)
         if (tool == Tool.PEN || tool == Tool.HIGHLIGHT || tool == Tool.ERASE) session.inkView = 0
         return when (tool) {
@@ -206,10 +217,11 @@ class Editor(
             return Offset(x, y)
         }
 
-        override val holdAfter = if (settings.holdToSnap && !highlight && !tape && side == null) 550L else null
+        override val holdAfter = if (settings.holdToSnap && !tape && side == null) 550L else null
 
         override fun hold() {
-            val shape = recognize(points) ?: return
+            // A highlighter only becomes a straight line; closed shapes make no sense for it.
+            val shape = recognize(points)?.takeIf { !highlight || it.size == 2 } ?: return
             snapped = shape
             snappedAt = latest
             preview { it.finish() }
@@ -368,7 +380,12 @@ class Editor(
             session.eraserCursor = at
             val radius = dp(page, settings.eraserSize)
             val p = toPage(page, at)
-            strokes = if (settings.erasePartOnly) erasePart(strokes, p, radius) else eraseWhole(strokes, p, radius)
+            fun rub(list: List<Stroke>) = if (settings.erasePartOnly) erasePart(list, p, radius) else eraseWhole(list, p, radius)
+            strokes = if (!settings.eraseHighlightOnly) rub(strokes) else {
+                val next = strokes.flatMap { if (it.kind == Kind.HIGHLIGHT) rub(listOf(it)) else listOf(it) }
+                // The same list when nothing changed, so that nothing is saved.
+                if (next.size == strokes.size && next.indices.all { next[it] === strokes[it] }) strokes else next
+            }
             if (strokes !== before.strokes) model.marks[page] = before.copy(strokes = strokes)
         }
 

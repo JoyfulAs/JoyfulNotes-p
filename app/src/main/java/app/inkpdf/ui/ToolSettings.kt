@@ -68,6 +68,7 @@ fun ToolSettings(settings: Settings) {
                     settings.erasePartOnly,
                 ) { settings.erasePartOnly = it }
                 Amount(tr("Size", "الحجم"), settings.eraserSize, 6f..48f) { settings.eraserSize = it }
+                Toggle(tr("Erase highlighter only", "امسح التظليل فقط"), settings.eraseHighlightOnly) { settings.eraseHighlightOnly = it }
                 BarSettings(settings)
             }
             else -> Unit

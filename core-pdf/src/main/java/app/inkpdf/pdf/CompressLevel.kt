@@ -5,15 +5,15 @@ import kotlin.math.roundToInt
 /**
  * How hard Compress PDF squeezes a file. LIGHT, RECOMMENDED and SMALLEST only re-encode the pictures
  * inside it: text, fonts and vector drawing are never touched, so words stay sharp and selectable.
- * MAXIMUM also turns pages that are heavy with pictures into pictures ([pageSide] is the long edge of
- * that picture in pixels). That reaches the smallest size, but the text on those pages can no longer be
- * selected. Pages with little picture weight keep their real text.
+ * MAXIMUM squeezes pictures hardest, drops hidden leftovers, and also turns a page into one picture
+ * when that makes it smaller ([pageSide] is the long edge of that picture in pixels; black-and-white
+ * pages are kept sharper, at one bit per pixel). The text on those pages can no longer be selected.
  */
 enum class CompressLevel(val longSide: Int, val quality: Int, val pageSide: Int = 0) {
     LIGHT(2000, 75),
     RECOMMENDED(1400, 55),
     SMALLEST(1000, 40),
-    MAXIMUM(1000, 50, pageSide = 1300);
+    MAXIMUM(900, 35, pageSide = 1100);
 
     val rasterizes: Boolean get() = pageSide > 0
 }

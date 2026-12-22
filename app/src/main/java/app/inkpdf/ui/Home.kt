@@ -480,9 +480,11 @@ private fun NewNoteDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(tr("Page type", "نوع الصفحة"), fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(template == "blank", { template = "blank" }, { Text(tr("Blank", "فارغة")) })
                     FilterChip(template == "lined", { template = "lined" }, { Text(tr("Lined", "مسطرة")) })
+                    FilterChip(template == "grid", { template = "grid" }, { Text(tr("Grid", "مربعات")) })
+                    FilterChip(template == "dots", { template = "dots" }, { Text(tr("Dots", "نقاط")) })
                 }
                 Text(tr("Page size", "حجم الصفحة"), fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

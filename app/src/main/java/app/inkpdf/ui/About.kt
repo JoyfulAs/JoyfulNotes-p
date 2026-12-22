@@ -119,6 +119,7 @@ fun About(model: AppViewModel, dark: Boolean, close: () -> Unit) {
                 }
                 item {
                     Heading(tr("Writing and touch", "الكتابة واللمس"))
+                    Option(tr("Write with the pen only; fingers scroll", "الكتابة بالقلم فقط، والأصابع للتمرير"), settings.penOnly) { settings.penOnly = it }
                     Option(tr("Hold to snap shapes", "تثبيت الأشكال بالضغط المطول"), settings.holdToSnap) { settings.holdToSnap = it }
                     Option(tr("Low-latency ink", "رسم منخفض التأخير"), settings.lowLatency) { settings.lowLatency = it }
                     Amount(tr("Smoothing", "التنعيم"), settings.smoothing, 0f..100f) { settings.smoothing = it }

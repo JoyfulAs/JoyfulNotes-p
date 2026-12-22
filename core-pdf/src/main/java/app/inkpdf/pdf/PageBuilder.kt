@@ -39,13 +39,13 @@ fun buildPages(original: File, added: (String) -> File, plan: List<PageRef>, tar
                 val page = when (ref.source) {
                     PageRef.ORIGINAL -> own.getOrNull(ref.index)?.also { doc.addPage(it) }
                         ?: error("The page plan refers to a missing original page.")
-                    PageRef.BLANK, PageRef.LINED -> {
+                    PageRef.BLANK, PageRef.LINED, PageRef.GRID, PageRef.DOTS -> {
                         val like = Frame(last)
                         val width = ref.widthPt.takeIf { it > 0f } ?: like.width
                         val height = ref.heightPt.takeIf { it > 0f } ?: like.height
                         PDPage(PDRectangle(width, height)).also {
                             doc.addPage(it)
-                            paper(doc, it, ref.backgroundArgb, ref.source == PageRef.LINED)
+                            paper(doc, it, ref.backgroundArgb, ref.source)
                         }
                     }
                     else -> {
@@ -77,7 +77,7 @@ private fun settle(from: PDPage, to: PDPage) {
     to.rotation = from.rotation
 }
 
-private fun paper(doc: PDDocument, page: PDPage, color: Int, lined: Boolean) {
+private fun paper(doc: PDDocument, page: PDPage, color: Int, template: String) {
     val width = page.mediaBox.width
     val height = page.mediaBox.height
     val red = (color shr 16) and 0xFF
@@ -89,7 +89,25 @@ private fun paper(doc: PDDocument, page: PDPage, color: Int, lined: Boolean) {
         out.setNonStrokingColor(red / 255f, green / 255f, blue / 255f)
         out.addRect(0f, 0f, width, height)
         out.fill()
-        if (lined) {
+        if (template == PageRef.GRID || template == PageRef.DOTS) {
+            val gap = width / 24
+            val tone = if (brightness < 90f) 0.34f else 0.72f
+            out.setStrokingColor(tone, tone + 0.035f, tone + 0.075f)
+            out.setNonStrokingColor(tone - 0.1f, tone - 0.065f, tone - 0.025f)
+            val columns = (1 until 24).map { it * gap }
+            val rows = generateSequence(height - gap) { it - gap }.takeWhile { it > gap / 2 }.toList()
+            if (template == PageRef.GRID) {
+                out.setLineWidth(width / 1200)
+                columns.forEach { x -> out.moveTo(x, rows.last()); out.lineTo(x, rows.first()) }
+                rows.forEach { y -> out.moveTo(columns.first(), y); out.lineTo(columns.last(), y) }
+                out.stroke()
+            } else {
+                val dot = width / 300
+                columns.forEach { x -> rows.forEach { y -> out.addRect(x - dot / 2, y - dot / 2, dot, dot) } }
+                out.fill()
+            }
+        }
+        if (template == PageRef.LINED) {
             val gap = width / 24
             val line = if (brightness < 90f) 0.34f else 0.72f
             out.setStrokingColor(line, line + 0.035f, line + 0.075f)

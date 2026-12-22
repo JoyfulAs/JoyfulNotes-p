@@ -1,5 +1,7 @@
 package app.inkpdf.ui
 
+import app.inkpdf.model.Pt
+import app.inkpdf.model.Selection
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -165,6 +167,23 @@ fun PickBar(model: AppViewModel, open: OpenBook) {
                     }
                     session.selection = null
                 }) { Text(tr("Delete", "حذف")) }
+                TextButton(onClick = {
+                    val marks = model.marksOf(selection.page)
+                    val step = 0.03f
+                    val strokes = marks.strokes.filterIndexed { i, _ -> i in selection.strokes }
+                        .map { s -> s.withPoints(s.points.map { Pt(it.x + step, it.y + step, it.f) }) }
+                    val stamp = System.currentTimeMillis()
+                    // A voice note owns its recording, so it is not copied.
+                    val notes = marks.notes.filter { it.id in selection.notes && it.audio == null }
+                        .mapIndexed { i, n -> n.copy(id = stamp + i, x = n.x + step, y = n.y + step) }
+                    model.edit(selection.page) { it.copy(strokes = it.strokes + strokes, notes = it.notes + notes) }
+                    // The copy is what stays selected, ready to be dragged into place.
+                    session.selection = Selection(
+                        selection.page,
+                        (marks.strokes.size until marks.strokes.size + strokes.size).toSet(),
+                        notes.map { it.id }.toSet(),
+                    ).takeUnless { it.isEmpty }
+                }) { Text(tr("Duplicate", "تكرار")) }
                 (PEN_COLORS + colorList(model.settings.customPen)).forEach { color ->
                     Box(
                         Modifier.padding(horizontal = 4.dp).size(28.dp).clip(CircleShape)

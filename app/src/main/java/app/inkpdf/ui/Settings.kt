@@ -111,6 +111,8 @@ class Settings @Inject constructor(private val store: DataStore<Preferences>) {
     var spread by Saved("spread", false)
     var zoomOut by Saved("zoomOut", true)
     var smoothing by Saved("smoothing", 30f)
+    var penOnly by Saved("penOnly", false) // fingers scroll, only a pen writes
+    var eraseHighlightOnly by Saved("eraseHighlightOnly", false)
     var pageTone by Saved("pageTone", "WHITE") // WHITE, SEPIA, GREY
     var grid by Saved("grid", "OFF") // OFF, LINES, GRID, DOTS
     var fingerUndo by Saved("fingerUndo", true)
