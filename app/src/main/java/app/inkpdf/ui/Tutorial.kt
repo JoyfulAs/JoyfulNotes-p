@@ -126,7 +126,7 @@ private val LESSONS = listOf(
         listOf(I.Undo, I.Erase, I.Redo),
         listOf(
             f(I.Erase, "Eraser", "الممحاة", "Remove a whole line or only the part you rub", "امسح الخط كاملاً أو الجزء الذي تلمسه فقط"),
-            f(I.Undo, "Undo and redo", "تراجع وإعادة", "Use the buttons, or tap with two fingers to undo and three to redo", "بالأزرار، أو انقر بإصبعين للتراجع وبثلاثة للإعادة"),
+            f(I.Undo, "Undo and redo", "تراجع وإعادة", "Use the buttons, or tap with two fingers to undo and three to redo. A pen's side button erases", "بالأزرار، أو انقر بإصبعين للتراجع وبثلاثة للإعادة"),
             f(I.Select, "Select", "تحديد", "Move, resize, recolour or delete ink", "حرّك الحبر أو غيّر حجمه أو لونه أو احذفه"),
             f(I.Eye, "Show or hide ink", "إظهار وإخفاء", "See the clean page, your ink, or highlights only", "شاهد الصفحة نظيفة أو حبرك أو التظليل فقط"),
             f(I.Read, "Palm guard", "حماية راحة اليد", "Rest your hand on the screen while you write", "أرح يدك على الشاشة وأنت تكتب"),
@@ -138,6 +138,7 @@ private val LESSONS = listOf(
         listOf(I.ListAll, I.Note, I.Check),
         listOf(
             f(I.File, "Text boxes", "مربعات نص", "Type straight onto the page", "اكتب بلوحة المفاتيح على الصفحة"),
+            f(I.Add, "More paper", "ورق أكثر", "At the end of a note, tap New page. Choose blank, lined, grid or dots", "في آخر الملاحظة اضغط صفحة جديدة. اختر فارغة أو مسطرة أو مربعات أو نقاط"),
             f(I.Note, "Sticky notes", "أوراق لاصقة", "Keep a longer thought behind a small marker", "احفظ فكرة أطول خلف علامة صغيرة"),
             f(I.Pen, "Signatures", "توقيعات", "Sign once and reuse it", "وقّع مرة واستخدمه دائماً"),
             f(I.Up, "Voice notes", "ملاحظات صوتية", "Record an explanation and play it back", "سجّل شرحاً واسمعه لاحقاً"),

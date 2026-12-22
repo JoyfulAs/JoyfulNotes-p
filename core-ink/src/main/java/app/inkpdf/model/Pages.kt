@@ -18,6 +18,11 @@ data class PageRef(
         const val ORIGINAL = "o"
         const val BLANK = "blank"
         const val LINED = "lined"
+        const val GRID = "grid"
+        const val DOTS = "dots"
+
+        /** The pages JoyfulNotes draws itself. */
+        val PAPERS = setOf(BLANK, LINED, GRID, DOTS)
     }
 }
 
@@ -54,8 +59,7 @@ object Pages {
             // a filename: added PDFs are always stored as add-<timestamp> inside the books folder.
             require(
                 it.source == PageRef.ORIGINAL ||
-                    it.source == PageRef.BLANK ||
-                    it.source == PageRef.LINED ||
+                    it.source in PageRef.PAPERS ||
                     it.source.matches(Regex("add-\\d+"))
             ) { "Invalid page source." }
             require(it.index >= 0)
@@ -74,7 +78,7 @@ object Pages {
     }
 
     fun canStyle(plan: List<PageRef>, page: Int): Boolean =
-        page in plan.indices && plan[page].source in setOf(PageRef.BLANK, PageRef.LINED)
+        page in plan.indices && plan[page].source in PageRef.PAPERS
 
     /** Only pages created inside InkPDF may be deleted; source PDF pages are protected. */
     fun canDelete(plan: List<PageRef>, page: Int): Boolean =
@@ -92,12 +96,12 @@ object Pages {
                 out[op.page] = out[op.page].let { it.copy(turn = (it.turn + if (op.right) 1 else 3) % 4) }
             }
             is PageOp.Style -> if (canStyle(out, op.page)) {
-                require(op.template == PageRef.BLANK || op.template == PageRef.LINED)
+                require(op.template in PageRef.PAPERS)
                 require(op.backgroundArgb in 0..0xFFFFFF)
                 out[op.page] = out[op.page].copy(source = op.template, backgroundArgb = op.backgroundArgb)
             }
             is PageOp.StyleAll -> {
-                require(op.template == PageRef.BLANK || op.template == PageRef.LINED)
+                require(op.template in PageRef.PAPERS)
                 require(op.backgroundArgb in 0..0xFFFFFF)
                 out.indices.filter { canStyle(out, it) }.forEach { index ->
                     out[index] = out[index].copy(source = op.template, backgroundArgb = op.backgroundArgb)

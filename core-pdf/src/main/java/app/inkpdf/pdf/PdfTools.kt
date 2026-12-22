@@ -1,5 +1,7 @@
 package app.inkpdf.pdf
 
+import com.tom_roush.pdfbox.cos.COSDictionary
+import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceGray
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -238,9 +240,6 @@ object PdfTools {
     private const val RAW_PIXEL_LIMIT = 40_000_000L
     private const val BATCH_BYTES = 32L * 1024 * 1024
 
-    /** Pages whose pictures weigh at least this much are turned into pictures at MAXIMUM. */
-    private const val HEAVY_PAGE = 100_000L
-
     /**
      * Makes the file smaller. Up to SMALLEST only the large pictures inside are re-encoded at a lower size
      * and quality; text, fonts and vector drawing are left exactly as they are, so no words are lost.
@@ -264,107 +263,182 @@ object PdfTools {
         return report
     }
 
+    private class Squeezed(val found: Int, val shrunk: Int, val skipped: Int)
+
     /** Re-encodes the large pictures on several threads at once; transparent pictures keep their transparency. */
-    private fun compressPictures(input: File, target: File, level: CompressLevel): CompressReport {
-        var found = 0
+    private fun squeezePictures(doc: PDDocument, level: CompressLevel): Squeezed {
         var shrunk = 0
-        var skipped = 0
-        val pages = load(input).use { doc ->
-            val all = findPictures(doc)
-            val slots = all.slots
-            found = slots.size + all.rejected
-            skipped = all.rejected
-            val workers = Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors().coerceIn(2, 4))
-            try {
-                var next = 0
-                while (next < slots.size) {
-                    // Pictures are handled in batches so that their bytes never fill the memory.
-                    val jobs = ArrayList<Job>()
-                    var weight = 0L
-                    while (next < slots.size && jobs.size < 24 && weight < BATCH_BYTES) {
-                        val job = prepare(slots[next++], level)
-                        if (job == null) {
-                            skipped++
-                            continue
-                        }
-                        jobs += job
-                        weight += job.weight
-                    }
-                    if (jobs.isEmpty()) continue
-                    val results = workers.invokeAll(jobs.map { job -> Callable<ByteArray?> { squeeze(job, level) } })
-                        .map { future -> runCatching { future.get() }.getOrNull() }
-                    // One picture that cannot be swapped is simply left as it was.
-                    jobs.forEachIndexed { i, job ->
-                        val bytes = results[i]
-                        if (bytes != null && runCatching { replace(doc, job.slot, bytes) }.isSuccess) shrunk++ else skipped++
-                    }
-                }
-            } finally {
-                workers.shutdownNow()
-            }
-            doc.save(target)
-            doc.numberOfPages
-        }
-        return CompressReport(found, shrunk, skipped, 0, pages)
-    }
-
-    private class Shot(val bitmap: Bitmap, val width: Float, val height: Float)
-
-    private class Pending(val index: Int, val picture: Future<PagePicture>?)
-
-    /**
-     * MAXIMUM: every page whose pictures are heavy is drawn once at a modest size and kept as a JPEG; the
-     * other pages are copied over untouched. Drawing happens here, one page at a time; the JPEG work runs
-     * on two other threads, and at most a few pages wait in memory.
-     */
-    private fun compressPages(input: File, target: File, level: CompressLevel): CompressReport {
-        val workers = Executors.newFixedThreadPool(2)
-        var pictured = 0
-        var total = 0
+        // Maximum also goes after the smaller pictures.
+        val all = findPictures(doc, if (level.rasterizes) 40_000 else 200_000)
+        val slots = all.slots
+        val found = slots.size + all.rejected
+        var skipped = all.rejected
+        val workers = Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors().coerceIn(2, 4))
         try {
-            load(input).use { source ->
-                total = source.numberOfPages
-                val heavy = BooleanArray(total) { pictureBytes(source.getPage(it)) >= HEAVY_PAGE }
-                ParcelFileDescriptor.open(input, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
-                    PdfRenderer(fd).use { renderer ->
-                        PDDocument(memory()).use { out ->
-                            val queue = ArrayDeque<Pending>()
-                            fun settle() {
-                                val next = queue.removeFirst()
-                                val future = next.picture
-                                if (future == null) {
-                                    out.importPage(source.getPage(next.index))
-                                } else {
-                                    val picture = try {
-                                        future.get()
-                                    } catch (e: ExecutionException) {
-                                        throw e.cause ?: e
-                                    }
-                                    val page = PDPage(PDRectangle(picture.width, picture.height))
-                                    out.addPage(page)
-                                    val image = JPEGFactory.createFromStream(out, ByteArrayInputStream(picture.jpeg))
-                                    PDPageContentStream(out, page).use { it.drawImage(image, 0f, 0f, picture.width, picture.height) }
-                                    pictured++
-                                }
-                            }
-                            for (i in 0 until total) {
-                                val future = if (heavy[i]) {
-                                    val shot = renderPage(renderer, i, level.pageSide)
-                                    workers.submit(Callable<PagePicture> { encodePage(shot, level.quality) })
-                                } else null
-                                queue.addLast(Pending(i, future))
-                                if (queue.size > 3) settle()
-                            }
-                            while (queue.isNotEmpty()) settle()
-                            out.save(target)
-                        }
+            var next = 0
+            while (next < slots.size) {
+                // Pictures are handled in batches so that their bytes never fill the memory.
+                val jobs = ArrayList<Job>()
+                var weight = 0L
+                while (next < slots.size && jobs.size < 24 && weight < BATCH_BYTES) {
+                    val job = prepare(slots[next++], level)
+                    if (job == null) {
+                        skipped++
+                        continue
                     }
+                    jobs += job
+                    weight += job.weight
+                }
+                if (jobs.isEmpty()) continue
+                val results = workers.invokeAll(jobs.map { job -> Callable<ByteArray?> { squeeze(job, level) } })
+                    .map { future -> runCatching { future.get() }.getOrNull() }
+                // One picture that cannot be swapped is simply left as it was.
+                jobs.forEachIndexed { i, job ->
+                    val bytes = results[i]
+                    if (bytes != null && runCatching { replace(doc, job.slot, bytes) }.isSuccess) shrunk++ else skipped++
                 }
             }
         } finally {
             workers.shutdownNow()
         }
-        return CompressReport(0, 0, 0, pictured, total)
+        return Squeezed(found, shrunk, skipped)
+    }
+
+    private fun compressPictures(input: File, target: File, level: CompressLevel): CompressReport =
+        load(input).use { doc ->
+            val done = squeezePictures(doc, level)
+            doc.save(target)
+            CompressReport(done.found, done.shrunk, done.skipped, 0, doc.numberOfPages)
+        }
+
+    private class Shot(val bitmap: Bitmap, val width: Float, val height: Float)
+
+    private class Pending(val index: Int, val budget: Long, val picture: Future<PagePicture>)
+
+    /** Pages lighter than this are never worth turning into a picture. */
+    private const val LIGHT_PAGE = 40_000L
+
+    /** The long edge for black-and-white pages: more pixels than a colour page, and still smaller. */
+    private const val BILEVEL_SIDE = 1650
+
+    /**
+     * MAXIMUM, in two steps. First every picture is squeezed and hidden leftovers are dropped; that file
+     * keeps all its text. Then each heavy page is drawn once, and the drawing replaces the page only when
+     * it is clearly smaller. Pages are changed in place, so the contents list survives. Pages with form
+     * fields or comments are left alone. The smaller of the two files is the result.
+     */
+    private fun compressPages(input: File, target: File, level: CompressLevel): CompressReport {
+        val plain = File(target.path + ".plain")
+        val workers = Executors.newFixedThreadPool(2)
+        try {
+            val squeezed = load(input).use { doc ->
+                val done = squeezePictures(doc, level)
+                dropLeftovers(doc)
+                doc.save(plain)
+                done
+            }
+            var pictured = 0
+            var total = 0
+            load(plain).use { doc ->
+                total = doc.numberOfPages
+                val budgets = pageWeights(doc)
+                ParcelFileDescriptor.open(input, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+                    PdfRenderer(fd).use { renderer ->
+                        val queue = ArrayDeque<Pending>()
+                        fun settle() {
+                            val next = queue.removeFirst()
+                            val picture = try {
+                                next.picture.get()
+                            } catch (e: ExecutionException) {
+                                throw e.cause ?: e
+                            }
+                            if (picture.bytes.size < next.budget * 0.85) {
+                                putPicture(doc, doc.getPage(next.index), picture)
+                                pictured++
+                            }
+                        }
+                        for (i in 0 until total) {
+                            if (budgets[i] < LIGHT_PAGE || !onlyLinks(doc.getPage(i))) continue
+                            val shot = renderPage(renderer, i, BILEVEL_SIDE)
+                            queue.addLast(Pending(i, budgets[i], workers.submit(Callable { encodePage(shot, level) })))
+                            if (queue.size > 2) settle()
+                        }
+                        while (queue.isNotEmpty()) settle()
+                    }
+                }
+                if (pictured > 0) doc.save(target)
+            }
+            if (pictured == 0 || target.length() >= plain.length()) {
+                plain.copyTo(target, overwrite = true)
+                pictured = 0
+            }
+            return CompressReport(squeezed.found, squeezed.shrunk, squeezed.skipped, pictured, total)
+        } finally {
+            workers.shutdownNow()
+            plain.delete()
+        }
+    }
+
+    /** Thumbnails, editing data and description blocks that nobody sees, and uncompressed page text. */
+    private fun dropLeftovers(doc: PDDocument) {
+        val names = listOf("PieceInfo", "Metadata", "Thumb").map(COSName::getPDFName)
+        names.forEach { doc.documentCatalog.cosObject.removeItem(it) }
+        doc.pages.forEach { page ->
+            names.forEach { page.cosObject.removeItem(it) }
+            page.contentStreams.forEach { content ->
+                val stream = content.cosObject
+                if (stream.filters == null) {
+                    val bytes = stream.createRawInputStream().use { it.readBytes() }
+                    stream.createOutputStream(COSName.FLATE_DECODE).use { it.write(bytes) }
+                }
+            }
+        }
+    }
+
+    /** What each page costs to store: its drawing commands plus its share of the pictures it shows. */
+    private fun pageWeights(doc: PDDocument): LongArray {
+        val pictures = (0 until doc.numberOfPages).map { picturesOn(doc.getPage(it)) }
+        val uses = IdentityHashMap<COSStream, Int>()
+        pictures.forEach { list -> list.forEach { uses[it] = (uses[it] ?: 0) + 1 } }
+        return LongArray(doc.numberOfPages) { i ->
+            var sum = pictures[i].sumOf { it.length / uses.getValue(it) }
+            doc.getPage(i).contentStreams.forEach { sum += it.cosObject.length }
+            sum
+        }
+    }
+
+    private fun onlyLinks(page: PDPage) = runCatching { page.annotations.all { it.subtype == "Link" } }.getOrDefault(false)
+
+    /** Swaps everything on a page for one picture of it. */
+    private fun putPicture(doc: PDDocument, page: PDPage, picture: PagePicture) {
+        // Links stay only where the page keeps the same shape, or they would point at the wrong place.
+        val old = page.cropBox
+        val same = page.rotation == 0 && old.lowerLeftX == 0f && old.lowerLeftY == 0f
+        page.annotations = if (same) page.annotations else emptyList()
+        // Resources inherited from higher up would keep the old pictures in the file.
+        var parent = page.cosObject.getDictionaryObject(COSName.PARENT) as? COSDictionary
+        val others = doc.pages.filter { it.cosObject !== page.cosObject }
+        if (parent?.containsKey(COSName.RESOURCES) == true) {
+            others.forEach { other -> other.resources?.let { other.resources = it } }
+            while (parent != null) {
+                parent.removeItem(COSName.RESOURCES)
+                parent = parent.getDictionaryObject(COSName.PARENT) as? COSDictionary
+            }
+        }
+        val box = PDRectangle(picture.width, picture.height)
+        page.mediaBox = box
+        page.cropBox = box
+        page.rotation = 0
+        page.resources = PDResources()
+        val image = if (picture.bilevel) {
+            PDImageXObject(
+                doc, ByteArrayInputStream(picture.bytes), COSName.FLATE_DECODE,
+                picture.pixelsWide, picture.pixelsHigh, 1, PDDeviceGray.INSTANCE,
+            )
+        } else {
+            JPEGFactory.createFromStream(doc, ByteArrayInputStream(picture.bytes))
+        }
+        PDPageContentStream(doc, page).use { it.drawImage(image, 0f, 0f, picture.width, picture.height) }
     }
 
     private fun renderPage(renderer: PdfRenderer, index: Int, side: Int): Shot =
@@ -380,38 +454,85 @@ object PdfTools {
             Shot(bitmap, page.width.toFloat(), page.height.toFloat())
         }
 
-    private fun encodePage(shot: Shot, quality: Int): PagePicture {
+    private fun encodePage(shot: Shot, level: CompressLevel): PagePicture {
+        val full = shot.bitmap
         try {
-            val bytes = ByteArrayOutputStream()
-            shot.bitmap.compress(Bitmap.CompressFormat.JPEG, quality, bytes)
-            return PagePicture(bytes.toByteArray(), shot.width, shot.height)
+            val size = fitLongSide(full.width, full.height, level.pageSide)
+            val small = if (size[0] != full.width) Bitmap.createScaledBitmap(full, size[0], size[1], true) else full
+            val jpeg = ByteArrayOutputStream()
+            small.compress(Bitmap.CompressFormat.JPEG, level.quality, jpeg)
+            if (small !== full) small.recycle()
+            val bits = oneBit(full)
+            // One bit per pixel is much sharper on text, so it wins even when it is a little larger.
+            return if (bits != null && bits.size < jpeg.size() * 1.3) {
+                PagePicture(bits, shot.width, shot.height, true, full.width, full.height)
+            } else {
+                PagePicture(jpeg.toByteArray(), shot.width, shot.height)
+            }
         } finally {
-            shot.bitmap.recycle()
+            full.recycle()
         }
     }
 
-    /** The stored size of the pictures a page shows, each counted once. */
-    private fun pictureBytes(page: PDPage): Long {
+    /** The page packed at one bit per pixel, or null when it has colour or shades of grey to lose. */
+    private fun oneBit(bitmap: Bitmap): ByteArray? {
+        val width = bitmap.width
+        val height = bitmap.height
+        val line = IntArray(width)
+        val stride = (width + 7) / 8
+        val packed = ByteArray(stride * height)
+        var colored = 0
+        var middle = 0
+        for (y in 0 until height) {
+            bitmap.getPixels(line, 0, width, 0, y, width, 1)
+            for (x in 0 until width) {
+                val p = line[x]
+                val r = (p shr 16) and 0xFF
+                val g = (p shr 8) and 0xFF
+                val b = p and 0xFF
+                if (maxOf(r, g, b) - minOf(r, g, b) > 48) colored++
+                val light = (r * 3 + g * 6 + b) / 10
+                if (light in 70..185) middle++
+                if (light > 150) packed[y * stride + x / 8] = (packed[y * stride + x / 8].toInt() or (0x80 ushr (x % 8))).toByte()
+            }
+        }
+        val all = width.toLong() * height
+        if (colored > all / 100 || middle > all * 8 / 100) return null
+        val deflater = Deflater(Deflater.BEST_COMPRESSION)
+        try {
+            deflater.setInput(packed)
+            deflater.finish()
+            val out = ByteArrayOutputStream()
+            val buffer = ByteArray(16 * 1024)
+            while (!deflater.finished()) out.write(buffer, 0, deflater.deflate(buffer))
+            return out.toByteArray()
+        } finally {
+            deflater.end()
+        }
+    }
+
+    /** The pictures a page shows, each listed once. */
+    private fun picturesOn(page: PDPage): List<COSStream> {
         val seen = Collections.newSetFromMap(IdentityHashMap<Any, Boolean>())
-        var total = 0L
+        val found = ArrayList<COSStream>()
         fun walk(resources: PDResources?) {
             if (resources == null || !seen.add(resources.cosObject)) return
             for (name in resources.xObjectNames.toList()) {
                 when (val x = runCatching { resources.getXObject(name) }.getOrNull()) {
                     is PDFormXObject -> walk(x.resources)
-                    is PDImageXObject -> if (seen.add(x.cosObject)) total += x.cosObject.length
+                    is PDImageXObject -> if (seen.add(x.cosObject)) found.add(x.cosObject)
                     else -> Unit
                 }
             }
         }
         walk(page.resources)
-        return total
+        return found
     }
 
     /** Every picture worth squeezing, once each, with the places that show it. */
     private class Found(val slots: List<Slot>, val rejected: Int)
 
-    private fun findPictures(doc: PDDocument): Found {
+    private fun findPictures(doc: PDDocument, smallest: Int): Found {
         val known = IdentityHashMap<COSStream, Slot>()
         val ordered = ArrayList<Slot>()
         val visited = Collections.newSetFromMap(IdentityHashMap<Any, Boolean>())
@@ -422,7 +543,7 @@ object PdfTools {
             for (name in resources.xObjectNames.toList()) {
                 when (val x = runCatching { resources.getXObject(name) }.getOrNull()) {
                     is PDFormXObject -> walk(x.resources)
-                    is PDImageXObject -> if (worthSqueezing(x)) {
+                    is PDImageXObject -> if (worthSqueezing(x, smallest)) {
                         val slot = known.getOrPut(x.cosObject) { Slot(x).also { ordered.add(it) } }
                         slot.places.add(resources to name)
                     } else if (refused.add(x.cosObject)) {
@@ -436,7 +557,7 @@ object PdfTools {
         return Found(ordered, rejected)
     }
 
-    private fun worthSqueezing(image: PDImageXObject): Boolean = runCatching {
+    private fun worthSqueezing(image: PDImageXObject, smallest: Int): Boolean = runCatching {
         val cos = image.cosObject
         if (image.isStencil || image.bitsPerComponent != 8) return@runCatching false
         // A colour-key mask names exact colours, which a lossy copy would no longer match.
@@ -445,7 +566,7 @@ object PdfTools {
         if (space.name !in PICTURE_SPACES) return@runCatching false
         val parts = space.numberOfComponents
         if (parts != 1 && parts != 3) return@runCatching false
-        image.width.toLong() * image.height >= 200_000
+        image.width.toLong() * image.height >= smallest
     }.getOrDefault(false)
 
     /** Reads what a worker thread needs, so that only the main thread ever touches the PDF. */
@@ -507,7 +628,10 @@ object PdfTools {
     private const val PICTURE_QUALITY = 82
 
     /** One finished page: the picture as JPEG and the page size in points. */
-    private class PagePicture(val jpeg: ByteArray, val width: Float, val height: Float)
+    private class PagePicture(
+        val bytes: ByteArray, val width: Float, val height: Float,
+        val bilevel: Boolean = false, val pixelsWide: Int = 0, val pixelsHigh: Int = 0,
+    )
 
     /** Pictures are decoded and encoded on two threads while the PDF is assembled in order on this one. */
     fun imagesToPdf(images: List<File>, target: File, edits: List<ImageEdit> = emptyList()) {
@@ -533,7 +657,7 @@ object PdfTools {
                     fill()
                     val page = PDPage(PDRectangle(picture.width, picture.height))
                     doc.addPage(page)
-                    val image = JPEGFactory.createFromStream(doc, ByteArrayInputStream(picture.jpeg))
+                    val image = JPEGFactory.createFromStream(doc, ByteArrayInputStream(picture.bytes))
                     PDPageContentStream(doc, page).use { it.drawImage(image, 0f, 0f, picture.width, picture.height) }
                 }
                 doc.save(target)

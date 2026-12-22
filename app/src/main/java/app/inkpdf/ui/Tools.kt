@@ -316,8 +316,8 @@ private fun levelHint(level: CompressLevel) = when (level) {
     CompressLevel.RECOMMENDED -> tr("Much smaller, still clear on screen", "أصغر بكثير وواضحة على الشاشة")
     CompressLevel.SMALLEST -> tr("Pictures a little softer; text stays real", "الصور أقل حدة قليلاً والنص يبقى حقيقياً")
     CompressLevel.MAXIMUM -> tr(
-        "Smallest file. Pages heavy with pictures become pictures, so their text cannot be selected",
-        "أصغر ملف. الصفحات الكثيرة الصور تصبح صوراً فلا يمكن تحديد نصها",
+        "Smallest file. Takes longer. Some pages become pictures, so their text cannot be selected",
+        "أصغر ملف ويستغرق وقتاً أطول. قد تصبح بعض الصفحات صوراً فلا يمكن تحديد نصها",
     )
 }
 
