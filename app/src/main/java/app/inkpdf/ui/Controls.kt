@@ -1,5 +1,8 @@
 package app.inkpdf.ui
 
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.semantics.selected
 import android.text.format.DateFormat
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -97,7 +100,7 @@ class Bar(
     val swap: (Int, Int) -> Unit = { _, _ -> },
 )
 
-fun barFor(settings: Settings): Bar {
+fun barFor(settings: Settings, tool: Tool = settings.tool): Bar {
     fun sizes(saved: String, range: ClosedFloatingPointRange<Float>, store: (String) -> Unit, size: Float, pick: (Float) -> Unit,
         all: List<Int>, chosen: String, color: Int, pickColor: (Int) -> Unit, storeColors: (String) -> Unit,
         custom: String = "", storeCustom: (String) -> Unit = {}): Bar {
@@ -124,11 +127,11 @@ fun barFor(settings: Settings): Bar {
     val pens = (PEN_COLORS + colorList(settings.customPen)).distinct()
     val highlighters = (HIGHLIGHT_COLORS + colorList(settings.customHighlight)).distinct()
     return when {
-        settings.tool == Tool.ERASE -> sizes(
+        tool == Tool.ERASE -> sizes(
             settings.eraserSizes, 6f..48f, { settings.eraserSizes = it }, settings.eraserSize, { settings.eraserSize = it },
             emptyList(), "", 0, {}, {},
         )
-        settings.tool == Tool.PEN -> sizes(
+        tool == Tool.PEN -> sizes(
             settings.penSizes, 1f..24f, { settings.penSizes = it }, settings.penWidth, { settings.penWidth = it },
             pens, settings.barPenColors, settings.penColor, { settings.penColor = it }, { settings.barPenColors = it },
             settings.customPen, { settings.customPen = it },
@@ -160,14 +163,18 @@ fun PenBar(
     openSettings: () -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    /** Between the two corner buttons there is less width. */
+    tight: Boolean = false,
 ) {
     val settings = model.settings
-    val tool = settings.tool
+    var last by remember { mutableStateOf(Tool.PEN) }
+    val drawing = settings.tool == Tool.PEN || settings.tool == Tool.HIGHLIGHT || settings.tool == Tool.ERASE
+    if (drawing) last = settings.tool
+    val tool = if (drawing) settings.tool else last
     // A phone on its side: smaller buttons, so the bar covers less of the page.
-    val cell = if (compact) 34.dp else 40.dp
-    if (tool != Tool.PEN && tool != Tool.HIGHLIGHT && tool != Tool.ERASE) return
+    val cell = if (compact || tight) 40.dp else 44.dp
     val colors = MaterialTheme.colorScheme
-    val bar = barFor(settings)
+    val bar = barFor(settings, tool)
     var changing by remember { mutableStateOf<Int?>(null) }
     changing?.let { old -> AddColor(old, { changing = null }) { new -> bar.swap(old, new); changing = null } }
 
@@ -175,7 +182,7 @@ fun PenBar(
         modifier.padding(horizontal = 8.dp), RoundedCornerShape(28.dp), colors.background, shadowElevation = 8.dp,
     ) {
         Row(
-            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = if (compact) 2.dp else 5.dp),
+            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             @Composable
@@ -184,7 +191,10 @@ fun PenBar(
                 Box(
                     Modifier.size(cell).clip(RoundedCornerShape(12.dp))
                         .background(if (selected) colors.primary.copy(alpha = 0.22f) else Color.Transparent)
-                        .combinedClickable(enabled, onClick = click, onLongClick = hold).semantics { contentDescription = label },
+                        .combinedClickable(enabled, onClick = click, onLongClick = hold).semantics {
+                            contentDescription = label
+                            this.selected = selected
+                        },
                     contentAlignment = Alignment.Center,
                 ) { content() }
             }
@@ -209,28 +219,59 @@ fun PenBar(
             // The bar shows the styles of the tool in hand, drawn as the line they make. Switching between
             // pen, highlighter and eraser is done on the toolbar, so the bar does not repeat those buttons.
             val sampleSize = Modifier.size(width = 30.dp, height = if (compact) 18.dp else 22.dp)
-            when (tool) {
+            val styles = when (tool) {
                 Tool.PEN -> listOf(
                     "BALL" to tr("Ballpoint", "جاف"), "FOUNTAIN" to tr("Fountain", "حبر"),
                     "CALLIGRAPHY" to tr("Calligraphy", "خط عربي"), "BRUSH" to tr("Brush", "فرشاة"),
                     "PENCIL" to tr("Pencil", "رصاص"),
-                ).forEach { (nib, label) ->
-                    button(label, settings.penNib == nib, click = { settings.penNib = nib }) {
-                        Sample(Kind.PEN, Nib.valueOf(nib), 0x161823, if (nib == "BALL" || nib == "PENCIL") 0.1f else 0.15f, 1f, sampleSize)
-                    }
-                }
+                )
                 Tool.HIGHLIGHT -> listOf(
                     "BALL" to tr("Highlighter", "تظليل"), "CHISEL" to tr("Chisel tip", "رأس مشطوف"), "TAPE" to tr("Tape", "شريط"),
-                ).forEach { (nib, label) ->
-                    button(label, settings.highlightNib == nib, click = { settings.highlightNib = nib }) {
-                        if (nib == "TAPE") Sample(Kind.TAPE, Nib.BAND, settings.highlightColor, 0.16f, 1f, sampleSize)
-                        else Sample(Kind.HIGHLIGHT, Nib.valueOf(nib), settings.highlightColor, 0.2f, 0.6f, sampleSize)
+                )
+                else -> emptyList()
+            }
+            val nibNow = if (tool == Tool.PEN) settings.penNib else settings.highlightNib
+            fun useNib(nib: String) {
+                if (tool == Tool.PEN) settings.penNib = nib else settings.highlightNib = nib
+            }
+
+            @Composable
+            fun styleSample(nib: String) = when {
+                tool == Tool.PEN -> Sample(Kind.PEN, Nib.valueOf(nib), 0x161823, if (nib == "BALL" || nib == "PENCIL") 0.1f else 0.15f, 1f, sampleSize)
+                nib == "TAPE" -> Sample(Kind.TAPE, Nib.BAND, settings.highlightColor, 0.16f, 1f, sampleSize)
+                else -> Sample(Kind.HIGHLIGHT, Nib.valueOf(nib), settings.highlightColor, 0.2f, 0.6f, sampleSize)
+            }
+
+            /** A line as thick, relative to the others, as the size it stands for. */
+            @Composable
+            fun widthLine(size: Float, on: Boolean) = Box(
+                Modifier.width(24.dp).height((2 + 9 * size / bar.sizes.last()).dp).clip(CircleShape)
+                    .background(if (on) colors.primary else colors.onSurface)
+            )
+
+            if (tool == Tool.ERASE) {
+                // The eraser has no styles. These two are the way back to writing.
+                icon(InkIcons.Pen, tr("Use pen", "استخدام القلم")) { settings.tool = Tool.PEN }
+                icon(InkIcons.Highlight, tr("Use highlighter", "استخدام التمييز")) { settings.tool = Tool.HIGHLIGHT }
+            } else if (settings.shortPenBar) {
+                // One button for the style in use; the others are a tap away.
+                var menu by remember { mutableStateOf(false) }
+                Box {
+                    button(tr("Pen style", "نمط القلم"), click = { menu = true }) { styleSample(nibNow) }
+                    DropdownMenu(menu, { menu = false }) {
+                        styles.forEach { (nib, label) ->
+                            DropdownMenuItem(
+                                text = { Text(label) },
+                                leadingIcon = { styleSample(nib) },
+                                trailingIcon = { if (nib == nibNow) Icon(InkIcons.Check, null) },
+                                onClick = { useNib(nib); menu = false },
+                            )
+                        }
                     }
                 }
-                else -> {
-                    // The eraser has no styles. These two are the way back to writing.
-                    icon(InkIcons.Pen, tr("Use pen", "استخدام القلم")) { settings.tool = Tool.PEN }
-                    icon(InkIcons.Highlight, tr("Use highlighter", "استخدام التمييز")) { settings.tool = Tool.HIGHLIGHT }
+            } else {
+                styles.forEach { (nib, label) ->
+                    button(label, nib == nibNow, click = { useNib(nib) }) { styleSample(nib) }
                 }
             }
             if (settings.barEraser) {
@@ -241,21 +282,51 @@ fun PenBar(
             }
             divider()
 
-            // Lines as thick, relative to each other, as the sizes they stand for.
-            bar.sizes.forEachIndexed { i, size ->
-                val label = tr("Width ", "السُمك ") + (i + 1)
-                button(label, bar.size == size, click = { bar.pickSize(size) }) {
-                    Box(
-                        Modifier.width(24.dp).height((2 + 9 * size / bar.sizes.last()).dp).clip(CircleShape)
-                            .background(if (bar.size == size) colors.primary else colors.onSurface)
-                    )
+            // Which of the three sizes has its slider open.
+            var sizing by remember(tool) { mutableStateOf<Int?>(null) }
+
+            @Composable
+            fun slider(i: Int) = Box(Modifier.width(260.dp).padding(horizontal = 16.dp)) {
+                Amount(tr("Size ", "مقاس ") + (i + 1), bar.sizes[i], bar.range) { bar.resize(i, it) }
+            }
+
+            if (settings.shortPenBar && bar.sizes.isNotEmpty()) {
+                var menu by remember { mutableStateOf(false) }
+                Box {
+                    button(tr("Line width", "سُمك الخط"), click = { menu = true }) { widthLine(bar.size, false) }
+                    DropdownMenu(menu, { menu = false }) {
+                        bar.sizes.forEachIndexed { i, size ->
+                            DropdownMenuItem(
+                                text = { Text(tr("Width ", "السُمك ") + (i + 1)) },
+                                leadingIcon = { widthLine(size, false) },
+                                trailingIcon = { if (bar.size == size) Icon(InkIcons.Check, null) },
+                                // The menu stays open, so the size just picked can be adjusted below.
+                                onClick = { bar.pickSize(size) },
+                            )
+                        }
+                        slider(bar.sizes.indexOf(bar.size).coerceAtLeast(0))
+                    }
+                }
+            } else {
+                bar.sizes.forEachIndexed { i, size ->
+                    val on = bar.size == size
+                    Box {
+                        // Tap to use it; tap it again, or hold, to change how thick it is.
+                        button(
+                            tr("Width ", "السُمك ") + (i + 1), on, hold = { bar.pickSize(size); sizing = i },
+                            click = { if (on) sizing = i else bar.pickSize(size) },
+                        ) { widthLine(size, on) }
+                        DropdownMenu(sizing == i, { sizing = null }) { slider(i) }
+                    }
                 }
             }
 
             if (bar.colors.isNotEmpty()) {
                 divider()
                 // The colour in use is always on the bar.
-                val shown = if (bar.color in bar.colors) bar.colors else bar.colors.dropLast(1) + bar.color
+                val room = if (!settings.shortPenBar) bar.colors.size else if (tight) 3 else 4
+                val first = bar.colors.take(room)
+                val shown = if (bar.color in first) first else first.dropLast(1) + bar.color
                 shown.forEach { choice ->
                     val on = choice == bar.color
                     val label = tr("Bar color ", "لون الشريط ") + Integer.toHexString(choice)
@@ -359,7 +430,7 @@ fun BoxScope.ScrubBar(state: ViewerState, pages: Int) {
                 }
                 val label = tr("Scroll through pages", "التنقل السريع بين الصفحات")
                 Box(
-                    Modifier.padding(start = 8.dp).width(22.dp).height(48.dp)
+                    Modifier.width(40.dp).height(48.dp)
                         .semantics { contentDescription = label }
                         .pointerInput(pages, travel) {
                             detectVerticalDragGestures(

@@ -198,13 +198,16 @@ private val LESSONS = listOf(
     ),
     Lesson(
         "MAKE IT YOURS" to "على ذوقك", "You're ready" to "أنت جاهز",
-        "A few last things to set up how you like. You can replay this tour from About and tutorial." to
-            "أشياء أخيرة تضبطها كما تحب. يمكنك إعادة هذه الجولة من عن التطبيق والشرح.",
+        "A few last things to set up how you like. You can replay this tour from Settings and about." to
+            "أشياء أخيرة تضبطها كما تحب. يمكنك إعادة هذه الجولة من الإعدادات وعن التطبيق.",
         emptyList(),
         listOf(
+            f(I.Full, "More room for the page", "مساحة أكبر للصفحة", "In Settings: hide the top bar, or choose short or full floating bars", "من الإعدادات: أخفِ الشريط العلوي، أو اختر أشرطة عائمة قصيرة أو كاملة"),
+            f(I.File, "Paper colour", "لون الورق", "White, sepia or grey, chosen in Settings", "أبيض أو بني فاتح أو رمادي، من الإعدادات"),
+            f(I.Check, "Study log", "سجل المذاكرة", "Tap Study today to see two weeks and start a focus timer", "اضغط المذاكرة اليوم لترى أسبوعين وتبدأ مؤقت التركيز"),
             f(I.Moon, "Light or dark", "فاتح أو داكن", "Follow your phone or pick one", "حسب هاتفك أو باختيارك"),
             f(I.Read, "English or Arabic", "عربي أو إنجليزي", "The whole app, right to left included", "التطبيق كله، بما فيه الاتجاه"),
-            f(I.Sliders, "Your pen bar", "شريط أقلامك", "Choose its sizes, colours and buttons", "اختر المقاسات والألوان والأزرار"),
+            f(I.Sliders, "Your pen bar", "شريط أقلامك", "Tap the chosen size again to change it; colours and buttons are yours too", "اضغط المقاس المختار مرة أخرى لتغييره، والألوان والأزرار كما تحب"),
             f(I.Pen, "Low-latency ink", "رسم سريع", "Ink that keeps up with your hand", "حبر يواكب حركة يدك"),
         ),
     ),

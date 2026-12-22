@@ -1,6 +1,6 @@
 # Ink PDF features
 
-Version 0.904. Each update adds 0.001. (The list below was written at v0.873.)
+Version 0.906. Each update adds 0.001. (The list below was written at v0.873.)
 
 Rule: every slice adds its lessons to the in-app tutorial (app/src/main/java/app/inkpdf/ui/Tutorial.kt).
 
@@ -148,9 +148,9 @@ Also built from the list above: 87 to 93, and 98.
 6. Page edits: done in v0.872 (add blank, lined or from another PDF; delete with confirm; move by dragging; rotate; marks follow; original never changed)
 7. Export: done in v0.873 (all pages or only pages with ink, share or save, one graphics state per opacity, fewer vertices)
 8. Search, contents, bookmarks, notes: done in v0.873 (contents list, named bookmarks that follow page edits; search and notes list were already in)
-9. Settings and themes
+9. Settings and themes: one settings screen and paper colours (white, sepia, grey) in 0.905; night pages, accent colour, large text and high contrast still to do
 10. Tabs
-11. Study log (chart, focus timer; the counter and streak exist since 0.872)
+11. Study log: done in v0.905 (14-day chart and focus timer)
 12. Backup (export and restore exist since 0.872; web app import and tidy-up remain)
 13. Polish and performance
 

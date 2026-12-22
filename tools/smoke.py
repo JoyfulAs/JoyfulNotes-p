@@ -200,7 +200,7 @@ time.sleep(3)
 shot("2-open")
 
 tap("Pen")
-find("Undo stroke")
+find("Pen style")
 time.sleep(1)
 expect(red_ink("3a-before")[0] < 100, "the test area is not clean before drawing")
 adb("shell", "input", "swipe", "250", "900", "800", "1100", "600")
@@ -244,7 +244,7 @@ alive()
 # Ink and place must survive the app being killed.
 adb("shell", "am", "force-stop", APP)
 adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
-find("CONTINUE READING")
+find("Continue reading")
 time.sleep(3)
 shot("5-library")
 tap("Resume")
@@ -402,9 +402,9 @@ print("KEYBOARD:", adb("shell", "dumpsys input_method | grep -m1 mInputShown", c
 print("FOCUSED:", [(n.get("class"), n.get("text"), n.get("content-desc")) for n in nodes() if n.get("focused") == "true"])
 adb("shell", "input", "text", "1")
 adb("shell", "input", "keyevent", "66")
-find("Back to page 4")
-shot("6c-jumped")
-tap("Back to page 4")
+# The button leaves after five seconds, so tap where it was found without looking again.
+x, y = find("Back to page 4")
+adb("shell", "input", "tap", str(x), str(y))
 time.sleep(1)
 alive()
 
@@ -421,10 +421,56 @@ alive()
 
 # The About page and its tutorial.
 tap("Menu")
-tap("About and tutorial")
+tap("Settings and about")
 find("AlSayedAzzam")
 shot("8-about")
 tap("Close about")
 find("/ 5")
+alive()
+# The options that give the page more room.
+def layout(name):
+    """Screenshot, plus where every control sits, so the log shows the layout too."""
+    shot(name)
+    seen = [(n.get("text") or n.get("content-desc"), n.get("bounds")) for n in nodes()]
+    print(f"LAYOUT {name}: " + " | ".join(f"{t} {b}" for t, b in seen if t))
+
+
+def scroll_to(label):
+    for _ in range(6):
+        if find(label, wait=3, soft=True):
+            return
+        adb("shell", "input", "swipe", "540", "1700", "540", "900", "400")
+        time.sleep(1.5)
+    fail(f"'{label}' is not in the settings")
+
+
+tap("Pen")
+time.sleep(1)
+layout("9a-default")
+find("Pen settings", wait=5)
+tap("Menu")
+tap("Settings and about")
+for label in ("Hide the top bar (Back and Menu float in the corners)", "Short page bar (swipe and fit move to Menu)"):
+    scroll_to(label)
+    if label.startswith("Short page bar"):
+        shot("9b-settings")
+    tap(label)
+tap("Close about")
+find("Pen style")
+time.sleep(2)
+layout("9c-more-room")
+tap("Pen style")
+find("Fountain")
+shot("9d-styles")
+tap("Fountain")
+tap("Line width")
+find("Size 2", wait=15)
+layout("9f-sizes")
+adb("shell", "input", "keyevent", "4")
+time.sleep(1)
+tap("Menu")
+find("Swipe between pages")
+layout("9e-menu")
+adb("shell", "input", "keyevent", "4")
 alive()
 print("SMOKE TEST PASSED")

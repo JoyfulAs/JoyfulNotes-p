@@ -1,5 +1,11 @@
 package app.inkpdf.ui
 
+import kotlinx.coroutines.delay
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import app.inkpdf.pdf.TocEntry
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.platform.LocalContext
@@ -124,6 +130,13 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
     LaunchedEffect(session.imageToSave) {
         if (session.imageToSave != null) imageSaver.launch(open.book.name.removeSuffix(".pdf") + "-part.png")
     }
+    // "Back to page" is only useful right after a jump.
+    LaunchedEffect(state.backTo) {
+        if (state.backTo != null) {
+            delay(5_000)
+            state.backTo = null
+        }
+    }
     BackHandler {
         when {
             peek -> peek = false
@@ -135,11 +148,15 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
         }
     }
 
+    val floatingTop = settings.hideTopBar
+    // While a line is being drawn the floating bars step back, so the page under them shows.
+    val steppedBack = Modifier.graphicsLayer { alpha = if (settings.fadeBars && session.live != null) 0.15f else 1f }
+
     val page: @Composable (Modifier) -> Unit = { outer -> Column(outer) {
         if (focused) Unit
         else if (session.finding) {
             FindBar(model, open, state)
-        } else {
+        } else if (!floatingTop) {
             TopBar(model, open, state, dark, compactLandscape) { model.exportAsking = true }
         }
 
@@ -152,7 +169,7 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
                 // The one thing left on screen: a dot that brings the controls back.
                 val restore = tr("Show controls", "إظهار الأدوات")
                 Box(
-                    Modifier.align(Alignment.TopEnd).padding(4.dp).size(36.dp).clip(CircleShape)
+                    Modifier.align(Alignment.TopEnd).padding(4.dp).size(48.dp).clip(CircleShape)
                         .clickable { session.focus = false }.semantics { contentDescription = restore },
                     contentAlignment = Alignment.Center,
                 ) { Box(Modifier.size(12.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.6f))) }
@@ -161,13 +178,25 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
                 }
             } else {
                 ScrubBar(state, open.doc.pageCount)
-                PenBar(
-                    model, open, { if (it != state.current) state.goTo(it) }, { sheet = Sheet.TOOL },
-                    Modifier.align(Alignment.TopCenter).padding(top = if (compactLandscape) 4.dp else 8.dp),
-                    compact = compactLandscape,
-                )
+                if (floatingTop && !session.finding) FloatingTop(model, open, state, dark) { model.exportAsking = true }
+                val drawing = settings.tool == Tool.PEN || settings.tool == Tool.HIGHLIGHT || settings.tool == Tool.ERASE
+                androidx.compose.animation.AnimatedVisibility(
+                    drawing,
+                    Modifier.align(Alignment.TopCenter)
+                        .padding(horizontal = if (floatingTop) 44.dp else 0.dp)
+                        .padding(top = if (compactLandscape) 2.dp else 4.dp)
+                        .then(steppedBack),
+                    enter = fadeIn(tween(160, easing = EaseOut)) + slideInVertically(tween(160, easing = EaseOut)) { -it / 4 },
+                    exit = fadeOut(tween(100)),
+                ) {
+                    PenBar(
+                        model, open, { if (it != state.current) state.goTo(it) }, { sheet = Sheet.TOOL },
+                        compact = compactLandscape,
+                        tight = floatingTop,
+                    )
+                }
                 Column(
-                    Modifier.align(Alignment.BottomCenter).padding(bottom = if (compactLandscape) 4.dp else 12.dp),
+                    Modifier.align(Alignment.BottomCenter).padding(bottom = if (compactLandscape) 4.dp else 8.dp).then(steppedBack),
                     Arrangement.spacedBy(if (compactLandscape) 4.dp else 8.dp), Alignment.CenterHorizontally,
                 ) {
                     PickBar(model, open)
@@ -233,7 +262,7 @@ private fun LockButton(model: AppViewModel) {
     val on = model.settings.zoomLock
     val label = if (on) tr("Unlock zoom", "فتح قفل التكبير") else tr("Lock zoom", "قفل التكبير")
     Surface(
-        Modifier.size(40.dp).clip(CircleShape).clickable { model.settings.zoomLock = !on }
+        Modifier.size(48.dp).clip(CircleShape).clickable { model.settings.zoomLock = !on }
             .semantics { contentDescription = label },
         CircleShape, MaterialTheme.colorScheme.background, shadowElevation = 4.dp,
     ) {
@@ -249,7 +278,7 @@ private fun LockButton(model: AppViewModel) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Pill(model: AppViewModel, open: OpenBook, state: ViewerState, modifier: Modifier, compact: Boolean, peek: () -> Unit) {
-    val cell = if (compact) Modifier.size(36.dp) else Modifier
+    val cell = Modifier.size(if (compact) 36.dp else 44.dp)
     val settings = model.settings
     val focus = LocalFocusManager.current
     var typed by remember { mutableStateOf<String?>(null) }
@@ -316,10 +345,10 @@ private fun Pill(model: AppViewModel, open: OpenBook, state: ViewerState, modifi
                 IconButton(onClick = { state.goTo(state.current + if (rtlBook) -state.step else state.step) }, modifier = cell) {
                     Icon(InkIcons.Right, if (rtlBook) previous else next)
                 }
-                IconButton(onClick = { settings.swipe = !settings.swipe }, modifier = cell) {
+                if (!settings.shortPageBar) IconButton(onClick = { settings.swipe = !settings.swipe }, modifier = cell) {
                     Icon(if (settings.swipe) InkIcons.Swipe else InkIcons.Scroll, mode)
                 }
-                IconButton(onClick = { settings.fitPage = !settings.fitPage }, modifier = cell) {
+                if (!settings.shortPageBar) IconButton(onClick = { settings.fitPage = !settings.fitPage }, modifier = cell) {
                     Icon(if (settings.fitPage) InkIcons.FitPage else InkIcons.FitWidth, fit)
                 }
                 if (wideEnough(state.size, density)) {
@@ -357,7 +386,7 @@ private fun Toolbar(
                 Arrangement.Center, Alignment.CenterHorizontally,
             ) {
                 Box {
-                    Icon(icon, null, Modifier.size(if (compact) 19.dp else 24.dp), tint = (if (selected) colors.primary else colors.onSurfaceVariant).copy(alpha = alpha))
+                    Icon(icon, null, Modifier.size(if (compact) 19.dp else 22.dp), tint = (if (selected) colors.primary else colors.onSurfaceVariant).copy(alpha = alpha))
                     if (dot != null) {
                         Box(
                             Modifier.align(Alignment.TopEnd).size((6 + 8 * width.coerceIn(0f, 1f)).dp).clip(CircleShape)
@@ -395,8 +424,8 @@ private fun Toolbar(
             cells.forEach { it(Modifier.weight(1f).fillMaxWidth()) }
         }
     } else {
-        Row(Modifier.fillMaxWidth().padding(4.dp)) {
-            cells.forEach { it(Modifier.weight(1f).height(if (compact) 44.dp else 58.dp)) }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp)) {
+            cells.forEach { it(Modifier.weight(1f).height(48.dp)) }
         }
     }
 }

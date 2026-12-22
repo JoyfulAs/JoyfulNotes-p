@@ -6,7 +6,7 @@ Read PDFs and mark them up on Android. Kotlin and Jetpack Compose.
 1. Open **Releases** and download `JoyfulNotes.apk` on your phone or tablet (Android 8 or newer).
 2. Open the file and allow installing from this source.
 
-Updates install over the old version and keep your notes, because every release is signed with the same key. In the app, open the menu and tap **Check for updates**.
+Updates install over the old version and keep your notes, because every release is signed with the same key. In the app, open **Settings** from the start screen and tap **Check for updates**.
 
 ## Building
 Builds run only when started by hand: **Actions > Build APK > Run workflow**. Tick `publish` to also create a release (main branch only). The signing key lives in repository secrets; see SIGNING.md. The emulator test is advisory and does not fail the run.

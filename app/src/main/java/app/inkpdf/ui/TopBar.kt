@@ -1,5 +1,12 @@
 package app.inkpdf.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import app.inkpdf.model.clock
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -45,73 +52,112 @@ import app.inkpdf.OpenBook
 fun TopBar(model: AppViewModel, open: OpenBook, state: ViewerState, dark: Boolean, compact: Boolean = false, export: () -> Unit) {
     val settings = model.settings
     val session = open.session
-    var menu by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().height(if (compact) 40.dp else 56.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(if (compact) 40.dp else 48.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = { model.close() }) { Icon(InkIcons.Home, tr("Back", "رجوع")) }
         Text(
             open.book.name, Modifier.weight(1f).padding(horizontal = 8.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
+        model.focusLeft?.let {
+            Text(clock(it), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, maxLines = 1)
+        }
         IconButton(onClick = { session.finding = true }) { Icon(InkIcons.Search, tr("Search", "بحث")) }
-        IconButton(onClick = {
-            session.inkView = (session.inkView + 1) % 3
-            model.message = when (session.inkView) {
-                1 -> "Ink hidden. Drawing or erasing shows it again." to "تم إخفاء الرسم. الرسم أو المسح يُظهره مجدداً."
-                2 -> "Highlights only (revision mode)" to "التظليل فقط (وضع المراجعة)"
-                else -> "Ink shown." to "تم إظهار الرسم."
-            }
-        }) {
+        IconButton(onClick = { nextInkView(model, session) }) {
             Icon(if (session.inkView == 0) InkIcons.Eye else InkIcons.EyeOff, tr("Show or hide your ink", "إظهار أو إخفاء رسوماتك"))
         }
-        Box {
-            IconButton(onClick = { menu = true }) { Icon(InkIcons.More, tr("Menu", "القائمة")) }
-            DropdownMenu(menu, { menu = false }) {
-                @Composable
-                fun entry(label: String, on: Boolean = false, action: () -> Unit) = DropdownMenuItem(
-                    text = { Text(label) },
-                    onClick = { menu = false; action() },
-                    trailingIcon = { if (on) Icon(InkIcons.Check, null) },
-                )
+        BookMenu(model, open, state, dark, false, export) { show ->
+            IconButton(onClick = show) { Icon(InkIcons.More, tr("Menu", "القائمة")) }
+        }
+    }
+}
 
-                @Composable
-                fun switch(label: String, on: Boolean, change: (Boolean) -> Unit) =
-                    entry(label, on) { change(!on) }
+private fun nextInkView(model: AppViewModel, session: Session) {
+    session.inkView = (session.inkView + 1) % 3
+    model.message = when (session.inkView) {
+        1 -> "Ink hidden. Drawing or erasing shows it again." to "تم إخفاء الرسم. الرسم أو المسح يُظهره مجدداً."
+        2 -> "Highlights only (revision mode)" to "التظليل فقط (وضع المراجعة)"
+        else -> "Ink shown." to "تم إظهار الرسم."
+    }
+}
 
-                entry(tr("Export PDF", "تصدير الملف"), action = export)
-                entry(tr("About and tutorial", "عن التطبيق والشرح")) { model.about = true }
-                val bookmarkName = tr("Page ", "صفحة ") + (state.current + 1)
-                entry(
-                    if (model.bookmarked(state.current)) tr("Remove bookmark", "إزالة العلامة") else tr("Bookmark this page", "وضع علامة على هذه الصفحة"),
-                ) { model.toggleBookmark(state.current, bookmarkName) }
-                entry(tr("Full screen", "ملء الشاشة")) { session.focus = true }
-                switch(tr("Zoom out in full screen", "تصغير الصفحة في ملء الشاشة"), settings.zoomOut) { settings.zoomOut = it }
-                switch(tr("Lock zoom", "قفل التكبير"), settings.zoomLock) { settings.zoomLock = it }
-                switch(tr("Ruler", "المسطرة"), session.rulerOn) { session.rulerOn = it }
-                val grid = when (settings.grid) {
-                    "LINES" -> tr("lines", "سطور")
-                    "GRID" -> tr("grid", "مربعات")
-                    "DOTS" -> tr("dots", "نقاط")
-                    else -> tr("off", "بدون")
-                }
-                entry(tr("Page grid: ", "شبكة الصفحة: ") + grid) {
-                    val kinds = listOf("OFF", "LINES", "GRID", "DOTS")
-                    settings.grid = kinds[(kinds.indexOf(settings.grid) + 1) % kinds.size]
-                }
-                if (session.speaking) entry(tr("Stop reading", "إيقاف القراءة")) { model.stopSpeaking() }
-                else entry(tr("Read aloud", "قراءة بصوت عالٍ")) {
-                    model.speakFrom(state.current) { if (it != state.current) state.goTo(it) }
-                }
-                entry(tr("Text view of this page", "عرض نصي لهذه الصفحة")) { session.textView = true }
-                switch(tr("Reading line", "سطر القراءة"), session.readingLine) { session.readingLine = it }
-                entry(tr("Pin part of the page", "تثبيت جزء من الصفحة")) { settings.tool = Tool.PIN }
-                entry(tr("Copy area as image", "نسخ منطقة كصورة")) { settings.tool = Tool.SNIP }
-                switch(tr("Palm guard", "حماية راحة اليد"), settings.palmGuard) { settings.palmGuard = it }
-                switch(tr("Finger tap undo and redo", "التراجع بنقر الأصابع"), settings.fingerUndo) { settings.fingerUndo = it }
-                switch(tr("Low-latency ink", "رسم منخفض التأخير"), settings.lowLatency) { settings.lowLatency = it }
-                entry(tr("عربي", "English")) { settings.arabic = !settings.arabic }
-                entry(tr("Light / dark", "فاتح / داكن")) { settings.theme = if (dark) "light" else "dark" }
+/** The two things left of the top bar when it is hidden: the way home and the menu. */
+@Composable
+fun BoxScope.FloatingTop(model: AppViewModel, open: OpenBook, state: ViewerState, dark: Boolean, export: () -> Unit) {
+    @Composable
+    fun round(icon: ImageVector, label: String, modifier: Modifier, click: () -> Unit) {
+        Box(modifier.size(48.dp).clip(CircleShape).clickable(onClick = click), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.size(36.dp).clip(CircleShape).background(MaterialTheme.colorScheme.background.copy(alpha = 0.85f)),
+                contentAlignment = Alignment.Center,
+            ) { Icon(icon, label, Modifier.size(20.dp)) }
+        }
+    }
+    round(InkIcons.Home, tr("Back", "رجوع"), Modifier.align(Alignment.TopStart).padding(2.dp)) { model.close() }
+    Box(Modifier.align(Alignment.TopEnd).padding(2.dp)) {
+        BookMenu(model, open, state, dark, true, export) { show ->
+            round(InkIcons.More, tr("Menu", "القائمة"), Modifier, show)
+        }
+    }
+}
+
+/** Everything that acts on the open book. [floating] adds what the hidden top bar would have held. */
+@Composable
+private fun BookMenu(
+    model: AppViewModel, open: OpenBook, state: ViewerState, dark: Boolean, floating: Boolean,
+    export: () -> Unit, button: @Composable (() -> Unit) -> Unit,
+) {
+    val settings = model.settings
+    val session = open.session
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        button { menu = true }
+        DropdownMenu(menu, { menu = false }) {
+            @Composable
+            fun entry(label: String, on: Boolean = false, action: () -> Unit) = DropdownMenuItem(
+                text = { Text(label) },
+                onClick = { menu = false; action() },
+                trailingIcon = { if (on) Icon(InkIcons.Check, null) },
+            )
+
+            @Composable
+            fun switch(label: String, on: Boolean, change: (Boolean) -> Unit) =
+                entry(label, on) { change(!on) }
+
+            if (floating) {
+                entry(tr("Search", "بحث")) { session.finding = true }
+                entry(tr("Show or hide your ink", "إظهار أو إخفاء رسوماتك")) { nextInkView(model, session) }
             }
+            if (settings.shortPageBar) {
+                switch(tr("Swipe between pages", "التنقل بالسحب"), settings.swipe) { settings.swipe = it }
+                switch(tr("Fit whole page", "ملاءمة الصفحة كاملة"), settings.fitPage) { settings.fitPage = it }
+            }
+            entry(tr("Export PDF", "تصدير الملف"), action = export)
+            val bookmarkName = tr("Page ", "صفحة ") + (state.current + 1)
+            entry(
+                if (model.bookmarked(state.current)) tr("Remove bookmark", "إزالة العلامة") else tr("Bookmark this page", "وضع علامة على هذه الصفحة"),
+            ) { model.toggleBookmark(state.current, bookmarkName) }
+            entry(tr("Full screen", "ملء الشاشة")) { session.focus = true }
+            switch(tr("Ruler", "المسطرة"), session.rulerOn) { session.rulerOn = it }
+            val grid = when (settings.grid) {
+                "LINES" -> tr("lines", "سطور")
+                "GRID" -> tr("grid", "مربعات")
+                "DOTS" -> tr("dots", "نقاط")
+                else -> tr("off", "بدون")
+            }
+            entry(tr("Page grid: ", "شبكة الصفحة: ") + grid) {
+                val kinds = listOf("OFF", "LINES", "GRID", "DOTS")
+                settings.grid = kinds[(kinds.indexOf(settings.grid) + 1) % kinds.size]
+            }
+            if (session.speaking) entry(tr("Stop reading", "إيقاف القراءة")) { model.stopSpeaking() }
+            else entry(tr("Read aloud", "قراءة بصوت عالٍ")) {
+                model.speakFrom(state.current) { if (it != state.current) state.goTo(it) }
+            }
+            entry(tr("Text view of this page", "عرض نصي لهذه الصفحة")) { session.textView = true }
+            switch(tr("Reading line", "سطر القراءة"), session.readingLine) { session.readingLine = it }
+            entry(tr("Pin part of the page", "تثبيت جزء من الصفحة")) { settings.tool = Tool.PIN }
+            entry(tr("Copy area as image", "نسخ منطقة كصورة")) { settings.tool = Tool.SNIP }
+            entry(tr("Settings and about", "الإعدادات وعن التطبيق")) { model.about = true }
         }
     }
 }
@@ -129,7 +175,7 @@ fun FindBar(model: AppViewModel, open: OpenBook, state: ViewerState) {
         if (session.hits.isNotEmpty()) session.hit = (session.hit + by + session.hits.size) % session.hits.size
     }
 
-    Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(48.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         BasicTextField(
             session.query, { model.search(it) },
             Modifier.weight(1f).focusRequester(focus),

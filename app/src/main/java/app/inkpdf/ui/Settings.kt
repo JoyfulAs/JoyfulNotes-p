@@ -111,6 +111,7 @@ class Settings @Inject constructor(private val store: DataStore<Preferences>) {
     var spread by Saved("spread", false)
     var zoomOut by Saved("zoomOut", true)
     var smoothing by Saved("smoothing", 30f)
+    var pageTone by Saved("pageTone", "WHITE") // WHITE, SEPIA, GREY
     var grid by Saved("grid", "OFF") // OFF, LINES, GRID, DOTS
     var fingerUndo by Saved("fingerUndo", true)
     var zoomLock by Saved("zoomLock", false)
@@ -122,9 +123,16 @@ class Settings @Inject constructor(private val store: DataStore<Preferences>) {
     var eraserSizes by Saved("barEraserSizes", "8,16,32")
     var barPenColors by Saved("barPenColors", "") // empty: the first six
     var barHighlightColors by Saved("barHlColors", "")
-    var barUndo by Saved("barUndo", true)
-    var barEraser by Saved("barEraser", true)
+    var barUndo by Saved("barUndo", false)
+    var barEraser by Saved("barEraser", false)
     var barRuler by Saved("barRuler", false)
+
+    // More room for the page. The short pen bar fits a phone without scrolling; the two
+    // that move tools somewhere else start off.
+    var hideTopBar by Saved("hideTopBar", false)
+    var shortPenBar by Saved("shortPenBar", true)
+    var shortPageBar by Saved("shortPageBar", false)
+    var fadeBars by Saved("fadeBars", true)
 
     // Days counted from 1970.
     var lastBackup by Saved("lastBackup", 0)
