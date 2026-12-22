@@ -172,7 +172,7 @@ fun PhotoPicker(back: () -> Unit, elsewhere: () -> Unit, choose: (List<Uri>) -> 
                 Text(
                     tr(
                         "To show your photos here, JoyfulNotes needs permission to read them. It never uploads them.",
-                        "لعرض صورك هنا يحتاج JoyfulNotes إلى إذن قراءتها. التطبيق لا يرفعها أبداً؛ وكل ما يطلبه من الإنترنت هو أحدث إصدار عند الضغط على البحث عن تحديث.",
+                        "لعرض صورك هنا يحتاج JoyfulNotes إلى إذن قراءتها. التطبيق لا يرفعها أبداً.",
                     ),
                     textAlign = TextAlign.Center,
                 )
