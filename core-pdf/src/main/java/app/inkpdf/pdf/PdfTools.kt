@@ -475,7 +475,7 @@ object PdfTools {
     }
 
     /** The page packed at one bit per pixel, or null when it has colour or shades of grey to lose. */
-    private fun oneBit(bitmap: Bitmap): ByteArray? {
+    internal fun oneBit(bitmap: Bitmap): ByteArray? {
         val width = bitmap.width
         val height = bitmap.height
         val line = IntArray(width)

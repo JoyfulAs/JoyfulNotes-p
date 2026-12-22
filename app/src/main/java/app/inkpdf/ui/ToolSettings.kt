@@ -229,6 +229,26 @@ private fun BarSettings(settings: Settings) {
     if (!open) return
 
     val bar = barFor(settings)
+    val styles = barStyles(settings.tool)
+    if (styles.isNotEmpty()) {
+        val pen = settings.tool == Tool.PEN
+        val chosen = (if (pen) settings.barPenStyles else settings.barHighlightStyles).split(",").filter { it.isNotEmpty() }
+        Text(
+            tr(
+                "Styles on the bar. Pick the ones you switch between; with none picked the bar decides.",
+                "الأنماط في الشريط. اختر ما تبدّل بينه؛ وإن لم تختر شيئاً يقرر الشريط.",
+            ),
+            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            styles.forEach { (id, label) ->
+                FilterChip(id in chosen, {
+                    val next = (if (id in chosen) chosen - id else chosen + id).joinToString(",")
+                    if (pen) settings.barPenStyles = next else settings.barHighlightStyles = next
+                }, { Text(label) })
+            }
+        }
+    }
     if (bar.sizes.isNotEmpty()) {
         Text(
             tr(

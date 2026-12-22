@@ -30,6 +30,7 @@ class Pin(val id: Long, val image: Bitmap, val width: Float, val at: Offset)
 /** Everything about the open book that is not saved. */
 class Session(val text: TextLayer) {
     var live by mutableStateOf<Pair<Int, Stroke>?>(null)
+    var liveWidth = 0f // on-screen width of the page [live] is on, for the ruler's reading
     var eraserCursor by mutableStateOf<Offset?>(null)
     var eraserRadius by mutableFloatStateOf(24f)
     var front: FrontInk? = null // only while low-latency drawing is on
@@ -40,6 +41,7 @@ class Session(val text: TextLayer) {
     var revealed by mutableStateOf(emptySet<Stroke>())
     var inkView by mutableIntStateOf(0) // 0 everything, 1 hidden, 2 highlights only
     var draft by mutableStateOf<Draft?>(null)
+    var composing by mutableStateOf<Composing?>(null) // text being typed on a page
     var fields by mutableStateOf(emptyList<FormField>())
     var field by mutableStateOf<FormField?>(null)
     val pins = mutableStateListOf<Pin>()

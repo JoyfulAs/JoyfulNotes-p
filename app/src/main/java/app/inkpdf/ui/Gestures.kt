@@ -40,6 +40,9 @@ abstract class Drag {
     open fun end(tap: Boolean, change: PointerInputChange) {}
     open fun cancel() {}
 
+    /** True if two fingers belong to this drag rather than to zooming the page. */
+    open fun twist(pan: Offset, rotation: Float): Boolean = false
+
     /** How long the finger must rest before [hold], or null if resting means nothing. */
     open val holdAfter: Long? = null
 
@@ -75,6 +78,11 @@ class Editor(
         if (page != null && rubbing && (drawing || tool == Tool.READ)) {
             session.inkView = 0
             return Erase(page, down.position)
+        }
+        // A finger on the middle of the ruler moves it; near an edge it draws along it.
+        val ruler = session.ruler
+        if (session.rulerOn && ruler != null && down.type == PointerType.Touch && ruler.grips(down.position.x, down.position.y)) {
+            return MoveRuler()
         }
         if (settings.penOnly && drawing && down.type == PointerType.Touch) return Pan(down, page)
         if (tool == Tool.READ || page == null) return Pan(down, page)
@@ -169,13 +177,42 @@ class Editor(
             val note = marks.notes.lastOrNull { Painter.area(it).contains(p) }
             if (note != null) {
                 val audio = note.audio
-                if (note.type == NoteType.VOICE && audio != null) model.voice.play(audio)
-                else session.draft = Draft(i, note, false)
+                when {
+                    note.type == NoteType.VOICE && audio != null -> model.voice.play(audio)
+                    note.type == NoteType.TEXT || note.type == NoteType.STICKY -> model.startTyping(i, note)
+                    else -> session.draft = Draft(i, note, false)
+                }
                 return true
             }
             val field = session.fields.firstOrNull { it.page == i && it.area.contains(p) } ?: return false
             session.field = field
             return true
+        }
+    }
+
+    /** One finger slides the ruler, two turn it. */
+    private inner class MoveRuler : Drag() {
+        override fun move(change: PointerInputChange) = shift(change.positionChange())
+
+        private fun shift(by: Offset) {
+            val r = session.ruler ?: return
+            session.ruler = r.copy(
+                x = (r.x + by.x).coerceIn(0f, state.size.width.toFloat()),
+                y = (r.y + by.y).coerceIn(0f, state.size.height.toFloat()),
+            )
+        }
+
+        override fun twist(pan: Offset, rotation: Float): Boolean {
+            shift(pan)
+            session.ruler?.let { session.ruler = it.turned(Math.toRadians(rotation.toDouble()).toFloat()) }
+            return true
+        }
+
+        override fun end(tap: Boolean, change: PointerInputChange) = settle()
+        override fun cancel() = settle()
+
+        private fun settle() {
+            session.ruler?.let { session.ruler = it.settled() }
         }
     }
 
@@ -251,6 +288,7 @@ class Editor(
 
         private fun show() {
             val shape = snapped ?: if (tape && points.size > 1) listOf(points.first(), points.last()) else line()
+            session.liveWidth = state.boxes[page].width * state.scale
             session.live = page to stroke(shape)
         }
 
@@ -428,19 +466,26 @@ class Editor(
             when {
                 changed != null -> model.commit(page, before, changed)
                 !tap -> Unit
-                held == null && peel(page, start) -> Unit
+                held != null && (held.type == NoteType.TEXT || held.type == NoteType.STICKY) -> model.startTyping(page, held)
                 held != null -> session.draft = Draft(page, held, false)
-                else -> session.draft = Draft(
-                    page,
-                    Note(System.currentTimeMillis(), NoteType.TEXT, start.x.coerceAtMost(0.6f), start.y, 0.4f),
-                    true,
-                )
+                // A tap outside the box being typed in finishes it.
+                session.composing != null -> model.finishTyping()
+                peel(page, start) -> Unit
+                else -> model.startTyping(page, newText(start))
             }
         }
 
         override fun cancel() {
             if (after != null) model.marks[page] = before
         }
+    }
+
+    /** A note is paper to write across; on a PDF the box starts where the page was tapped. */
+    private fun newText(at: Pt): Note {
+        val paper = open.book.isNote
+        val x = if (paper) 0.06f else at.x.coerceAtMost(0.65f)
+        val width = if (paper) 0.88f else minOf(0.6f, 0.96f - x)
+        return Note(System.currentTimeMillis(), NoteType.TEXT, x, (at.y - 0.015f).coerceAtLeast(0f), width, size = 0.032f)
     }
 
     private fun select(page: Int, at: Offset): Drag {

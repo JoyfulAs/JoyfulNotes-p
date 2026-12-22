@@ -1,6 +1,8 @@
 # Ink PDF features
 
-Version 0.907. Each update adds 0.001. (The list below was written at v0.873.)
+Version 0.908. Each update adds 0.001. (The list below was written at v0.873.)
+
+Added in 0.908: typed writing on the page with styles and lists; document scanner to PDF with filters, ID card layout and searchable text; ruler moved and turned by fingers; icon menu; four pages to a row with ink; page number pad; chosen pen styles on the bar; in-app update download and daily check.
 
 Rule: every slice adds its lessons to the in-app tutorial (app/src/main/java/app/inkpdf/ui/Tutorial.kt).
 

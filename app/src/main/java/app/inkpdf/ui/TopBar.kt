@@ -1,5 +1,17 @@
 package app.inkpdf.ui
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.size
@@ -49,7 +61,12 @@ import app.inkpdf.AppViewModel
 import app.inkpdf.OpenBook
 
 @Composable
-fun TopBar(model: AppViewModel, open: OpenBook, state: ViewerState, dark: Boolean, compact: Boolean = false, export: () -> Unit) {
+fun TopBar(
+    model: AppViewModel, open: OpenBook, state: ViewerState, dark: Boolean, compact: Boolean = false,
+    /** The zoom lock, which shows while the page is zoomed. */
+    lock: @Composable () -> Unit = {},
+    export: () -> Unit,
+) {
     val settings = model.settings
     val session = open.session
     Row(Modifier.fillMaxWidth().height(if (compact) 40.dp else 48.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -62,11 +79,9 @@ fun TopBar(model: AppViewModel, open: OpenBook, state: ViewerState, dark: Boolea
         model.focusLeft?.let {
             Text(clock(it), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, maxLines = 1)
         }
+        lock()
         IconButton(onClick = { session.finding = true }) { Icon(InkIcons.Search, tr("Search", "بحث")) }
-        IconButton(onClick = { nextInkView(model, session) }) {
-            Icon(if (session.inkView == 0) InkIcons.Eye else InkIcons.EyeOff, tr("Show or hide your ink", "إظهار أو إخفاء رسوماتك"))
-        }
-        BookMenu(model, open, state, dark, false, export) { show ->
+        BookMenu(model, open, state, dark, export) { show ->
             IconButton(onClick = show) { Icon(InkIcons.More, tr("Menu", "القائمة")) }
         }
     }
@@ -95,69 +110,107 @@ fun BoxScope.FloatingTop(model: AppViewModel, open: OpenBook, state: ViewerState
     }
     round(InkIcons.Home, tr("Back", "رجوع"), Modifier.align(Alignment.TopStart).padding(2.dp)) { model.close() }
     Box(Modifier.align(Alignment.TopEnd).padding(2.dp)) {
-        BookMenu(model, open, state, dark, true, export) { show ->
+        BookMenu(model, open, state, dark, export) { show ->
             round(InkIcons.More, tr("Menu", "القائمة"), Modifier, show)
         }
     }
 }
 
-/** Everything that acts on the open book. [floating] adds what the hidden top bar would have held. */
+private class Tile(val icon: ImageVector, val label: String, val on: Boolean = false, val action: () -> Unit)
+
+/** Everything that acts on the open book, as a sheet of labelled icons. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun BookMenu(
-    model: AppViewModel, open: OpenBook, state: ViewerState, dark: Boolean, floating: Boolean,
+    model: AppViewModel, open: OpenBook, state: ViewerState, dark: Boolean,
     export: () -> Unit, button: @Composable (() -> Unit) -> Unit,
 ) {
     val settings = model.settings
     val session = open.session
     var menu by remember { mutableStateOf(false) }
-    Box {
-        button { menu = true }
-        DropdownMenu(menu, { menu = false }) {
-            @Composable
-            fun entry(label: String, on: Boolean = false, action: () -> Unit) = DropdownMenuItem(
-                text = { Text(label) },
-                onClick = { menu = false; action() },
-                trailingIcon = { if (on) Icon(InkIcons.Check, null) },
-            )
+    Box { button { menu = true } }
+    if (!menu) return
 
-            @Composable
-            fun switch(label: String, on: Boolean, change: (Boolean) -> Unit) =
-                entry(label, on) { change(!on) }
+    val bookmarked = model.bookmarked(state.current)
+    val bookmarkName = tr("Page ", "صفحة ") + (state.current + 1)
+    val page = listOf(
+        Tile(InkIcons.Search, tr("Search", "بحث")) { session.finding = true },
+        Tile(InkIcons.Bookmark, if (bookmarked) tr("Remove bookmark", "إزالة العلامة") else tr("Bookmark", "علامة"), bookmarked) {
+            model.toggleBookmark(state.current, bookmarkName)
+        },
+        Tile(InkIcons.Export, tr("Export PDF", "تصدير الملف"), action = export),
+        Tile(InkIcons.Full, tr("Full screen", "ملء الشاشة")) { session.focus = true },
+    )
+    val grid = when (settings.grid) {
+        "LINES" -> tr("Lines", "سطور")
+        "GRID" -> tr("Squares", "مربعات")
+        "DOTS" -> tr("Dots", "نقاط")
+        else -> tr("No grid", "بدون شبكة")
+    }
+    val view = listOfNotNull(
+        Tile(
+            if (session.inkView == 0) InkIcons.Eye else InkIcons.EyeOff,
+            when (session.inkView) {
+                1 -> tr("Ink hidden", "الرسم مخفي")
+                2 -> tr("Highlights only", "التظليل فقط")
+                else -> tr("Show ink", "إظهار الرسم")
+            },
+            session.inkView != 0,
+        ) { nextInkView(model, session) },
+        Tile(InkIcons.Ruler, tr("Ruler", "المسطرة"), session.rulerOn) { session.rulerOn = !session.rulerOn },
+        Tile(InkIcons.Lines, grid, settings.grid != "OFF") {
+            val kinds = listOf("OFF", "LINES", "GRID", "DOTS")
+            settings.grid = kinds[(kinds.indexOf(settings.grid) + 1) % kinds.size]
+        },
+        Tile(InkIcons.Highlight, tr("Reading line", "سطر القراءة"), session.readingLine) { session.readingLine = !session.readingLine },
+        if (settings.shortPageBar) Tile(InkIcons.Swipe, tr("Swipe pages", "التنقل بالسحب"), settings.swipe) {
+            settings.swipe = !settings.swipe
+        } else null,
+        if (settings.shortPageBar) Tile(InkIcons.FitPage, tr("Fit page", "ملاءمة الصفحة"), settings.fitPage) {
+            settings.fitPage = !settings.fitPage
+        } else null,
+    )
+    val words = listOf(
+        Tile(InkIcons.Speaker, if (session.speaking) tr("Stop reading", "إيقاف القراءة") else tr("Read aloud", "قراءة صوتية"), session.speaking) {
+            if (session.speaking) model.stopSpeaking()
+            else model.speakFrom(state.current) { if (it != state.current) state.goTo(it) }
+        },
+        Tile(InkIcons.File, tr("Text view", "عرض نصي")) { session.textView = true },
+        Tile(InkIcons.Pin, tr("Pin a part", "تثبيت جزء")) { settings.tool = Tool.PIN },
+        Tile(InkIcons.Crop, tr("Copy area", "نسخ منطقة")) { settings.tool = Tool.SNIP },
+        Tile(InkIcons.Sliders, tr("Settings", "الإعدادات")) { model.about = true },
+    )
+    // Choices that are flipped on and off keep the sheet open, so the result can be seen on the tile.
+    val stays = setOf(grid)
 
-            if (floating) {
-                entry(tr("Search", "بحث")) { session.finding = true }
-                entry(tr("Show or hide your ink", "إظهار أو إخفاء رسوماتك")) { nextInkView(model, session) }
+    ModalBottomSheet(onDismissRequest = { menu = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 20.dp)) {
+            listOf(page, view, words).forEachIndexed { n, tiles ->
+                if (n > 0) HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                FlowRow(maxItemsInEachRow = 4, modifier = Modifier.fillMaxWidth()) {
+                    tiles.forEach { tile ->
+                        val colors = MaterialTheme.colorScheme
+                        Column(
+                            Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                                .clickable {
+                                    if (tile.label !in stays) menu = false
+                                    tile.action()
+                                }
+                                .padding(vertical = 8.dp),
+                            Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally,
+                        ) {
+                            Box(
+                                Modifier.size(48.dp).clip(CircleShape)
+                                    .background(if (tile.on) colors.primary.copy(alpha = 0.22f) else colors.surfaceVariant),
+                                contentAlignment = Alignment.Center,
+                            ) { Icon(tile.icon, null, Modifier.size(22.dp), if (tile.on) colors.primary else colors.onSurface) }
+                            Text(tile.label, fontSize = 12.sp, maxLines = 2, textAlign = TextAlign.Center, lineHeight = 15.sp)
+                        }
+                    }
+                    // Keeps a short last row in line with the ones above.
+                    repeat((4 - tiles.size % 4) % 4) { Spacer(Modifier.weight(1f)) }
+                }
             }
-            if (settings.shortPageBar) {
-                switch(tr("Swipe between pages", "التنقل بالسحب"), settings.swipe) { settings.swipe = it }
-                switch(tr("Fit whole page", "ملاءمة الصفحة كاملة"), settings.fitPage) { settings.fitPage = it }
-            }
-            entry(tr("Export PDF", "تصدير الملف"), action = export)
-            val bookmarkName = tr("Page ", "صفحة ") + (state.current + 1)
-            entry(
-                if (model.bookmarked(state.current)) tr("Remove bookmark", "إزالة العلامة") else tr("Bookmark this page", "وضع علامة على هذه الصفحة"),
-            ) { model.toggleBookmark(state.current, bookmarkName) }
-            entry(tr("Full screen", "ملء الشاشة")) { session.focus = true }
-            switch(tr("Ruler", "المسطرة"), session.rulerOn) { session.rulerOn = it }
-            val grid = when (settings.grid) {
-                "LINES" -> tr("lines", "سطور")
-                "GRID" -> tr("grid", "مربعات")
-                "DOTS" -> tr("dots", "نقاط")
-                else -> tr("off", "بدون")
-            }
-            entry(tr("Page grid: ", "شبكة الصفحة: ") + grid) {
-                val kinds = listOf("OFF", "LINES", "GRID", "DOTS")
-                settings.grid = kinds[(kinds.indexOf(settings.grid) + 1) % kinds.size]
-            }
-            if (session.speaking) entry(tr("Stop reading", "إيقاف القراءة")) { model.stopSpeaking() }
-            else entry(tr("Read aloud", "قراءة بصوت عالٍ")) {
-                model.speakFrom(state.current) { if (it != state.current) state.goTo(it) }
-            }
-            entry(tr("Text view of this page", "عرض نصي لهذه الصفحة")) { session.textView = true }
-            switch(tr("Reading line", "سطر القراءة"), session.readingLine) { session.readingLine = it }
-            entry(tr("Pin part of the page", "تثبيت جزء من الصفحة")) { settings.tool = Tool.PIN }
-            entry(tr("Copy area as image", "نسخ منطقة كصورة")) { settings.tool = Tool.SNIP }
-            entry(tr("Settings and about", "الإعدادات وعن التطبيق")) { model.about = true }
         }
     }
 }

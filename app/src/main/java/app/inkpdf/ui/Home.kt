@@ -105,6 +105,11 @@ fun Home(model: AppViewModel, dark: Boolean, choose: () -> Unit, elsewhere: () -
         // Nothing is shown until the books are read, so the welcome page never flashes past.
         val books = model.recent ?: return@Column
         if (books.isEmpty()) {
+            val scan = rememberScanner(model)
+            androidx.compose.material3.OutlinedButton(onClick = scan, Modifier.align(Alignment.CenterHorizontally).padding(top = 12.dp)) {
+                Icon(InkIcons.Camera, null, Modifier.size(18.dp))
+                Text(tr("Scan document", "مسح مستند"), Modifier.padding(start = 8.dp))
+            }
             Welcome(model, choose, elsewhere) { newNoteOpen = true }
         } else {
             Shelf(model, books, choose, elsewhere, backUp) { newNoteOpen = true }
@@ -127,6 +132,11 @@ private fun Header(model: AppViewModel, dark: Boolean) {
     Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Image(painterResource(if (dark) R.drawable.logo_night else R.drawable.logo_day), "JoyfulNotes", Modifier.height(26.dp))
         Spacer(Modifier.weight(1f))
+        model.newerVersion?.let { newer ->
+            TextButton(onClick = { model.update = app.inkpdf.data.UpdateState.Newer(newer) }) {
+                Text(tr("Update ${newer.version}", "تحديث ${newer.version}"))
+            }
+        }
         IconButton(onClick = { model.showTools = true }) {
             Icon(InkIcons.Tools, tr("PDF tools", "أدوات PDF"))
         }
@@ -135,62 +145,6 @@ private fun Header(model: AppViewModel, dark: Boolean) {
         }
     }
     model.update?.let { UpdateDialog(model, it) }
-}
-
-/** Result of "Check for updates". Downloading opens the browser; the app never installs anything itself. */
-@Composable
-private fun UpdateDialog(model: AppViewModel, state: app.inkpdf.data.UpdateState) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val close = { model.update = null }
-    AlertDialog(
-        onDismissRequest = close,
-        title = {
-            Text(
-                when (state) {
-                    is app.inkpdf.data.UpdateState.Checking -> tr("Checking for updates", "جارٍ البحث عن تحديث")
-                    is app.inkpdf.data.UpdateState.Newer -> tr("An update is available", "يتوفر تحديث")
-                    is app.inkpdf.data.UpdateState.Current -> tr("You are up to date", "التطبيق محدّث")
-                    is app.inkpdf.data.UpdateState.Failed -> tr("Could not check", "تعذر البحث")
-                },
-            )
-        },
-        text = {
-            Text(
-                when (state) {
-                    is app.inkpdf.data.UpdateState.Checking -> tr("Asking for the newest version…", "جارٍ السؤال عن أحدث إصدار…")
-                    is app.inkpdf.data.UpdateState.Newer -> tr(
-                        "Version ${state.release.version} is ready. You have ${BuildConfig.VERSION_NAME}. Back up first if you are unsure; installing it keeps your notes.",
-                        "الإصدار ${state.release.version} جاهز. لديك ${BuildConfig.VERSION_NAME}. خذ نسخة احتياطية أولاً إن لم تكن متأكداً؛ التثبيت يحتفظ بملاحظاتك.",
-                    )
-                    is app.inkpdf.data.UpdateState.Current -> tr(
-                        "JoyfulNotes ${state.installed} is the newest version.",
-                        "JoyfulNotes ${state.installed} هو أحدث إصدار.",
-                    )
-                    is app.inkpdf.data.UpdateState.Failed -> tr(
-                        "Check your connection and try again. (${state.reason})",
-                        "تحقق من الاتصال وحاول مرة أخرى. (${state.reason})",
-                    )
-                },
-            )
-        },
-        confirmButton = {
-            if (state is app.inkpdf.data.UpdateState.Newer) {
-                TextButton(onClick = {
-                    runCatching {
-                        context.startActivity(
-                            android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(state.release.apkUrl)),
-                        )
-                    }
-                    close()
-                }) { Text(tr("Download", "تنزيل")) }
-            } else if (state !is app.inkpdf.data.UpdateState.Checking) {
-                TextButton(onClick = close) { Text(tr("OK", "حسناً")) }
-            }
-        },
-        dismissButton = {
-            if (state is app.inkpdf.data.UpdateState.Newer) TextButton(onClick = close) { Text(tr("Later", "لاحقاً")) }
-        },
-    )
 }
 
 @Composable
@@ -403,7 +357,14 @@ private fun Shelf(model: AppViewModel, books: List<Book>, choose: () -> Unit, el
             items(shown, key = { it.id }) { BookCard(model, it, folders, settings.gridView) }
             item(span = { GridItemSpan(maxLineSpan) }) { Version(model) }
         }
-        Box(Modifier.align(Alignment.BottomEnd).padding(20.dp)) {
+        Column(
+            Modifier.align(Alignment.BottomEnd).padding(20.dp),
+            Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally,
+        ) {
+            val scan = rememberScanner(model)
+            FloatingActionButton(onClick = scan, containerColor = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.primary) {
+                Icon(InkIcons.Camera, tr("Scan document", "مسح مستند"))
+            }
             FloatingActionButton(onClick = choose, modifier = Modifier.size(64.dp), shape = CircleShape, containerColor = MaterialTheme.colorScheme.primary, contentColor = Color.White) {
                 Icon(InkIcons.Add, tr("Add a PDF", "إضافة PDF"), Modifier.size(30.dp))
             }

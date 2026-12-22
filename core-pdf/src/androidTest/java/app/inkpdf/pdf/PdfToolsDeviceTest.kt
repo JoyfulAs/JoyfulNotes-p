@@ -117,4 +117,23 @@ class PdfToolsDeviceTest {
             // Expected: empty image extraction must be reported to the user.
         }
     }
+
+    @Test
+    fun scanBecomesASearchablePdf() {
+        val bitmap = Bitmap.createBitmap(1000, 1400, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(android.graphics.Color.WHITE)
+        val picture = File(dir, "scan.jpg")
+        picture.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        bitmap.recycle()
+        val words = listOf(ScanWord("zebra", 0.1f, 0.1f, 0.3f, 0.04f), ScanWord("\u062d\u0645\u0627\u0631", 0.1f, 0.2f, 0.3f, 0.04f))
+        val output = File(dir, "scan.pdf")
+        ScanPdf.write(listOf(ScanSheet(picture, words), ScanSheet(picture)), output)
+        PDDocument.load(output).use {
+            assertEquals(2, it.numberOfPages)
+            assertTrue(com.tom_roush.pdfbox.text.PDFTextStripper().getText(it).contains("zebra"))
+        }
+        val card = File(dir, "card.pdf")
+        ScanPdf.write(listOf(ScanSheet(picture), ScanSheet(picture)), card, cards = true)
+        PDDocument.load(card).use { assertEquals(1, it.numberOfPages) }
+    }
 }

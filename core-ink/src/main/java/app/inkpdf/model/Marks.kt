@@ -18,6 +18,10 @@ data class Note(
     val lines: List<List<Pt>> = emptyList(),
     val ratio: Float = 0.4f,
     val audio: String? = null,
+    /** How stretches of typed writing look; empty means all plain. */
+    val runs: List<Run> = emptyList(),
+    /** 0 starts at the edge the writing starts from, 1 is centred, 2 the other edge. */
+    val align: Int = 0,
 )
 
 data class PageMarks(val strokes: List<Stroke> = emptyList(), val notes: List<Note> = emptyList()) {

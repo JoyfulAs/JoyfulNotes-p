@@ -483,7 +483,7 @@ private fun Thumbnails(
     }
 
     LazyVerticalGrid(
-        GridCells.Adaptive(104.dp),
+        pageColumns(),
         modifier.fillMaxWidth().heightIn(max = 420.dp).onGloballyPositioned {
             origin = it.boundsInRoot().topLeft
             viewport = Offset(it.size.width.toFloat(), it.size.height.toFloat())
@@ -571,23 +571,12 @@ private fun Thumbnails(
             ) {
                 Box(
                     Modifier.fillMaxWidth().aspectRatio(1f / open.doc.aspects[index])
-                        .border(3.dp, ring).padding(3.dp).background(Color.White).drawWithContent {
-                            drawContent()
-                            val marks = model.marks[index]
-                            if (marks != null && !marks.isEmpty) {
-                                drawIntoCanvas { canvas ->
-                                    canvas.nativeCanvas.save()
-                                    canvas.nativeCanvas.clipRect(0f, 0f, size.width, size.height)
-                                    Painter.marks(canvas.nativeCanvas, marks, size.width)
-                                    canvas.nativeCanvas.restore()
-                                }
-                            }
-                        },
+                        .border(3.dp, ring).padding(3.dp).background(Color.White).withMarks { model.marks[index] },
                 ) {
                     image?.let { Image(it, null, Modifier.fillMaxWidth()) }
                 }
+                Text((index + 1).toString(), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text((index + 1).toString(), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     IconButton(onClick = { rotate(index, false) }, modifier = Modifier.size(28.dp)) {
                         Icon(InkIcons.Left, tr("Turn page left", "تدوير الصفحة يسارًا"), Modifier.size(16.dp))
                     }

@@ -68,6 +68,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -139,6 +140,7 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
     }
     BackHandler {
         when {
+            session.composing != null -> model.finishTyping()
             peek -> peek = false
             session.focus -> session.focus = false
             session.finding -> model.endSearch()
@@ -152,12 +154,15 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
     // While a line is being drawn the floating bars step back, so the page under them shows.
     val steppedBack = Modifier.graphicsLayer { alpha = if (settings.fadeBars && session.live != null) 0.15f else 1f }
 
+    val composing = session.composing
     val page: @Composable (Modifier) -> Unit = { outer -> Column(outer) {
         if (focused) Unit
         else if (session.finding) {
             FindBar(model, open, state)
         } else if (!floatingTop) {
-            TopBar(model, open, state, dark, compactLandscape) { model.exportAsking = true }
+            TopBar(model, open, state, dark, compactLandscape, lock = { if (state.zoomed) LockButton(model) }) {
+                model.exportAsking = true
+            }
         }
 
         Box(Modifier.weight(1f).fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
@@ -165,7 +170,10 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
             if (session.readingLine) ReadingLine()
             RulerOverlay(open)
             Pins(session)
-            if (focused) {
+            if (composing != null) {
+                TypingBox(composing, state)
+                TypingBar(model, composing, Modifier.align(Alignment.BottomCenter))
+            } else if (focused) {
                 // The one thing left on screen: a dot that brings the controls back.
                 val restore = tr("Show controls", "إظهار الأدوات")
                 Box(
@@ -178,7 +186,11 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
                 }
             } else {
                 ScrubBar(state, open.doc.pageCount)
-                if (floatingTop && !session.finding) FloatingTop(model, open, state, dark) { model.exportAsking = true }
+                if (floatingTop && !session.finding) {
+                    FloatingTop(model, open, state, dark) { model.exportAsking = true }
+                    // Under the Back button, clear of the pen bar.
+                    if (state.zoomed) Box(Modifier.align(Alignment.TopStart).padding(top = 56.dp, start = 4.dp)) { LockButton(model) }
+                }
                 val drawing = settings.tool == Tool.PEN || settings.tool == Tool.HIGHLIGHT || settings.tool == Tool.ERASE
                 androidx.compose.animation.AnimatedVisibility(
                     drawing,
@@ -204,7 +216,6 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
                     if (open.book.isNote && state.current >= open.doc.pageCount - 1) {
                         FilledTonalButton(onClick = { model.addNotePage() }) { Text(tr("New page", "صفحة جديدة")) }
                     }
-                    if (state.zoomed) LockButton(model)
                     state.backTo?.let { page ->
                         FilledTonalButton(onClick = {
                             state.backTo = null
@@ -220,11 +231,11 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
             }
         }
 
-        if (!focused && !compactLandscape) {
+        if (!focused && !compactLandscape && composing == null) {
             Toolbar(model, openSheet = { sheet = it }, showPage = { if (it != state.current) state.goTo(it) })
         }
     } }
-    if (compactLandscape && !focused) {
+    if (compactLandscape && !focused && composing == null) {
         Row(Modifier.safeDrawingPadding()) {
             page(Modifier.weight(1f))
             Toolbar(model, openSheet = { sheet = it }, showPage = { if (it != state.current) state.goTo(it) }, compact = true, vertical = true)
@@ -232,7 +243,11 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
     } else page(Modifier.safeDrawingPadding())
 
     sheet?.let { which ->
-        ModalBottomSheet(onDismissRequest = { sheet = null }) {
+        ModalBottomSheet(
+            onDismissRequest = { sheet = null },
+            // The pages need the height to show several rows.
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = which == Sheet.PAGES),
+        ) {
             when (which) {
                 Sheet.TOOL -> ToolSettings(settings)
                 Sheet.PAGES -> Pages(model, open, state.current, {
@@ -284,9 +299,13 @@ private fun LockButton(model: AppViewModel) {
 private fun Pill(model: AppViewModel, open: OpenBook, state: ViewerState, modifier: Modifier, compact: Boolean, peek: () -> Unit) {
     val cell = Modifier.size(if (compact) 36.dp else 44.dp)
     val settings = model.settings
-    val focus = LocalFocusManager.current
-    var typed by remember { mutableStateOf<String?>(null) }
-    val box = remember { FocusRequester() }
+    var keypad by remember { mutableStateOf(false) }
+    if (keypad) {
+        PageKeypad(open.doc.pageCount, state.current, { keypad = false }) {
+            keypad = false
+            state.jump(it, "number")
+        }
+    }
     val pagesAside = tr("Show one or two pages", "صفحة واحدة أو صفحتان")
     val density = LocalDensity.current.density
     val rtlBook = model.rtl
@@ -306,42 +325,14 @@ private fun Pill(model: AppViewModel, open: OpenBook, state: ViewerState, modifi
                 IconButton(onClick = { state.goTo(state.current + if (rtlBook) state.step else -state.step) }, modifier = cell) {
                     Icon(InkIcons.Left, if (rtlBook) next else previous)
                 }
-                // Tap the number to type a page; hold it to see the pages around.
-                if (typed == null) {
-                    Text(
-                        (state.current + 1).toString(),
-                        Modifier.width(44.dp)
-                            .combinedClickable(onLongClick = peek, onClick = { typed = "" })
-                            .semantics { contentDescription = pageNumber },
-                        fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
-                    )
-                } else {
-                    LaunchedEffect(Unit) { box.requestFocus() }
-                    fun go() {
-                        typed?.toIntOrNull()?.let { state.jump(it - 1, "number") }
-                        typed = null
-                        focus.clearFocus()
-                    }
-                    BasicTextField(
-                        value = typed.orEmpty(),
-                        onValueChange = { typed = it.filter(Char::isDigit).take(5) },
-                        // A real keyboard's Enter counts too, and must not fall through to a button.
-                        modifier = Modifier.width(44.dp).focusRequester(box).onPreviewKeyEvent {
-                            val enter = it.key == Key.Enter || it.key == Key.NumPadEnter
-                            if (enter && it.type == KeyEventType.KeyUp) go()
-                            enter
-                        },
-                        singleLine = true,
-                        textStyle = TextStyle(
-                            color = MaterialTheme.colorScheme.onBackground, fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
-                        ),
-                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go),
-                        keyboardActions = KeyboardActions(onGo = { go() }),
-                        decorationBox = { field -> Box(contentAlignment = Alignment.Center) { field() } },
-                    )
-                }
+                // Tap the number for the number pad; hold it to see the pages around.
+                Text(
+                    (state.current + 1).toString(),
+                    Modifier.width(44.dp)
+                        .combinedClickable(onLongClick = peek, onClick = { keypad = true })
+                        .semantics { contentDescription = pageNumber },
+                    fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+                )
                 Text(
                     "/ ${open.doc.pageCount}", fontSize = 14.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -416,7 +407,7 @@ private fun Toolbar(
         width = if (tape) 0f else settings.highlightWidth / 48,
     ) { choose(Tool.HIGHLIGHT) }
     item(InkIcons.Erase, tr("Erase", "ممحاة"), settings.tool == Tool.ERASE) { choose(Tool.ERASE) }
-    item(InkIcons.Note, tr("Note", "ملاحظة"), settings.tool == Tool.NOTE) { settings.tool = Tool.NOTE }
+    item(InkIcons.Text, tr("Type", "كتابة"), settings.tool == Tool.NOTE) { settings.tool = Tool.NOTE }
     item(InkIcons.Select, tr("Select", "تحديد"), settings.tool == Tool.SELECT) { settings.tool = Tool.SELECT }
     item(InkIcons.Undo, tr("Undo", "تراجع"), false, enabled = model.canUndo) { model.undo()?.let(showPage) }
     item(InkIcons.Redo, tr("Redo", "إعادة"), false, enabled = model.canRedo) { model.redo()?.let(showPage) }
@@ -465,98 +456,53 @@ private fun Pages(model: AppViewModel, open: OpenBook, current: Int, edit: () ->
             }
         }
 
-        if (!open.locked) {
-            FilledTonalButton(onClick = edit, modifier = Modifier.fillMaxWidth()) {
-                Icon(InkIcons.Pages, null)
-                Spacer(Modifier.width(8.dp))
-                Text(tr("Edit pages", "تحرير الصفحات"))
-            }
-        }
-
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = colors.surfaceVariant.copy(alpha = 0.42f),
-        ) {
-            Column(
-                Modifier.fillMaxWidth().padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(9.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(tr("Document pages", "صفحات المستند"), fontWeight = FontWeight.SemiBold)
-                        Text(
-                            tr("Select a page to open it", "اختر صفحة لفتحها"),
-                            color = colors.onSurfaceVariant,
-                            fontSize = 12.sp,
-                        )
-                    }
-                    Text(
-                        pageCount.toString(),
-                        color = colors.primary,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
-                    )
-                }
-                Text(tr("Book direction", "اتجاه الكتاب"), fontSize = 12.sp, color = colors.onSurfaceVariant)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(!model.rtl, { model.setDirection(false) }, { Text(tr("Left to right", "من اليسار إلى اليمين")) })
-                    FilterChip(model.rtl, { model.setDirection(true) }, { Text(tr("Right to left", "من اليمين إلى اليسار")) })
+        Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            if (!open.locked) {
+                FilledTonalButton(onClick = edit) {
+                    Icon(InkIcons.Pages, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(tr("Edit pages", "تحرير الصفحات"))
                 }
             }
+            FilterChip(!model.rtl, { model.setDirection(false) }, { Text(tr("Left to right", "من اليسار إلى اليمين")) })
+            FilterChip(model.rtl, { model.setDirection(true) }, { Text(tr("Right to left", "من اليمين إلى اليسار")) })
         }
 
         LazyVerticalGrid(
-            GridCells.Adaptive(104.dp),
+            pageColumns(),
             state = rememberLazyGridState(current),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
         ) {
             items((0 until pageCount).toList(), key = { it }) { i ->
                 val image by produceState<ImageBitmap?>(null, open, i) {
-                    value = open.doc.render(i, 240, Priority.THUMBNAIL)?.asImageBitmap()
+                    value = open.doc.render(i, 280, Priority.THUMBNAIL)?.asImageBitmap()
                 }
                 val selected = i == current
-                val tileShape = RoundedCornerShape(14.dp)
+                val label = tr("Page ", "صفحة ") + (i + 1)
                 Column(
-                    Modifier.fillMaxWidth().clip(tileShape)
-                        .background(if (selected) colors.primaryContainer.copy(alpha = 0.28f) else colors.surfaceVariant.copy(alpha = 0.42f))
-                        .border(
-                            if (selected) 2.dp else 1.dp,
-                            if (selected) colors.primary else colors.outline.copy(alpha = 0.42f),
-                            tileShape,
-                        )
-                        .clickable { pick(i) }
-                        .padding(8.dp),
+                    Modifier.fillMaxWidth().clickable { pick(i) }.semantics(mergeDescendants = true) { contentDescription = label },
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Box(
                         Modifier.fillMaxWidth().aspectRatio(1f / open.doc.aspects[i])
-                            .clip(RoundedCornerShape(8.dp)).background(Color.White),
+                            .border(
+                                if (selected) 2.dp else 1.dp,
+                                if (selected) colors.primary else colors.outline.copy(alpha = 0.6f),
+                                RoundedCornerShape(6.dp),
+                            )
+                            .padding(2.dp).clip(RoundedCornerShape(5.dp)).background(Color.White)
+                            .withMarks { model.marks[i] },
                     ) {
                         image?.let { Image(it, null, Modifier.fillMaxWidth()) }
                     }
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            tr("Page ", "صفحة ") + (i + 1),
-                            fontSize = 12.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) colors.primary else colors.onSurfaceVariant,
-                        )
-                        if (selected) {
-                            Text(
-                                tr("Current", "الحالية"),
-                                fontSize = 10.sp,
-                                color = colors.primary,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
+                    Text(
+                        (i + 1).toString(), fontSize = 12.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (selected) colors.primary else colors.onSurfaceVariant,
+                    )
                 }
             }
         }

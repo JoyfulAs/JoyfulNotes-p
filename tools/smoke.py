@@ -265,6 +265,13 @@ find("/ 5")
 time.sleep(3)
 expect(red_ink("6a-added-again")[0] > drawn * 0.8, "removing the book lost its ink")
 
+def layout(name):
+    """Screenshot, plus where every control sits, so the log shows the layout too."""
+    shot(name)
+    seen = [(n.get("text") or n.get("content-desc"), n.get("bounds")) for n in nodes()]
+    print(f"LAYOUT {name}: " + " | ".join(f"{t} {b}" for t, b in seen if t))
+
+
 # Page edits: the ink must follow its page.
 def editor():
     tap("Pages")
@@ -373,6 +380,8 @@ time.sleep(1)
 
 # Export asks what to keep and where to send it.
 tap("Menu")
+find("Export PDF")
+layout("5b-menu")
 tap("Export PDF")
 find("Save to a folder")
 find("Share")
@@ -397,11 +406,10 @@ for attempt in range(3):
 find("4")
 time.sleep(1)
 tap("Page number")
-time.sleep(2)
-print("KEYBOARD:", adb("shell", "dumpsys input_method | grep -m1 mInputShown", check=False).decode().strip())
-print("FOCUSED:", [(n.get("class"), n.get("text"), n.get("content-desc")) for n in nodes() if n.get("focused") == "true"])
-adb("shell", "input", "text", "1")
-adb("shell", "input", "keyevent", "66")
+find("Go to page")
+layout("8b-keypad")
+tap("Key 1")
+tap("Go")
 # The button leaves after five seconds, so tap where it was found without looking again.
 x, y = find("Back to page 4")
 adb("shell", "input", "tap", str(x), str(y))
@@ -428,13 +436,6 @@ tap("Close about")
 find("/ 5")
 alive()
 # The options that give the page more room.
-def layout(name):
-    """Screenshot, plus where every control sits, so the log shows the layout too."""
-    shot(name)
-    seen = [(n.get("text") or n.get("content-desc"), n.get("bounds")) for n in nodes()]
-    print(f"LAYOUT {name}: " + " | ".join(f"{t} {b}" for t, b in seen if t))
-
-
 def scroll_to(label):
     for _ in range(6):
         if find(label, wait=3, soft=True):
@@ -469,7 +470,7 @@ layout("9f-sizes")
 adb("shell", "input", "keyevent", "4")
 time.sleep(1)
 tap("Menu")
-find("Swipe between pages")
+find("Swipe pages")
 layout("9e-menu")
 adb("shell", "input", "keyevent", "4")
 alive()
@@ -481,9 +482,33 @@ tap("Create")
 find("/ 1")
 time.sleep(3)
 shot("10-dots-note")
+# Typing straight onto the page.
+tap("Type")
+adb("shell", "input", "tap", "300", "700")
+find("Finish writing")
+time.sleep(2)
+tap("Bold")
+adb("shell", "input", "text", "zebra")
+time.sleep(1)
+layout("10c-typing")
+tap("Finish writing")
+time.sleep(2)
+shot("10d-typed")
+alive()
 tap("New page")
 find("/ 2")
 time.sleep(3)
 shot("10b-new-page")
+alive()
+# The pages show four to a row.
+tap("Pages")
+find("Page 2")
+layout("11-pages")
+adb("shell", "input", "keyevent", "4")
+time.sleep(1)
+# The scanner belongs to Google Play services, so only its button is checked here.
+tap("Back")
+find("Scan document")
+layout("12-home")
 alive()
 print("SMOKE TEST PASSED")

@@ -149,6 +149,21 @@ class Library @Inject constructor(
         }
     }
 
+    /** Puts a scanned PDF on the shelf. It exists only here, so it counts as a note of your own. */
+    suspend fun addScan(pdf: File, title: String): Book {
+        val id = UUID.randomUUID().toString().replace("-", "")
+        val target = file(id)
+        pdf.copyTo(target, overwrite = true)
+        val time = System.currentTimeMillis()
+        val cleanTitle = title.trim().replace(Regex("(?i)\\.pdf$"), "").replace('/', '-').replace('\\', '-')
+            .take(120).ifBlank { "Scan" }
+        val entity = BookEntity(
+            id, "$cleanTitle.pdf", "created:$id", target.length(), time, time,
+            0, 0, false, false, "", false, null, null, "", true,
+        )
+        return now { dao.save(entity); entity.toBook() }
+    }
+
     /** Creates a regular library PDF whose first page uses the selected paper template. */
     suspend fun createNote(
         title: String,

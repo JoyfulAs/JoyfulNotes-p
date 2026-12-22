@@ -58,6 +58,10 @@ fun smooth(points: List<Pt>, amount: Int): List<Pt> {
 
 /** A ruler on the screen: its middle, its angle in radians and half its thickness, in pixels. */
 data class Ruler(val x: Float, val y: Float, val angle: Float, val half: Float) {
+    companion object {
+        const val GRIP = 0.55f
+    }
+
     /** How far a point is from the middle line; the sign says which side. */
     private fun across(px: Float, py: Float) = -(px - x) * sin(angle) + (py - y) * cos(angle)
 
@@ -66,6 +70,29 @@ data class Ruler(val x: Float, val y: Float, val angle: Float, val half: Float) 
         val d = across(px, py)
         return if (abs(d) > half + reach) null else if (d >= 0) 1 else -1
     }
+
+    /** True in the middle of the ruler, where a finger moves it rather than drawing along it. */
+    fun grips(px: Float, py: Float) = abs(across(px, py)) <= half * GRIP
+
+    /** Turned by [by] radians about its own middle. */
+    fun turned(by: Float) = copy(angle = angle + by)
+
+    /** Settles on the nearest 15 degrees when within [within] degrees of it. */
+    fun settled(within: Float = 3f): Ruler {
+        val degrees = Math.toDegrees(angle.toDouble()).toFloat()
+        val near = (degrees / 15).roundToInt() * 15f
+        return if (abs(degrees - near) > within) this else copy(angle = Math.toRadians(near.toDouble()).toFloat())
+    }
+
+    /** The next of flat, diagonal, upright and the other diagonal. */
+    fun nextPreset(): Ruler {
+        val degrees = Math.toDegrees(angle.toDouble()).toFloat()
+        val next = ((kotlin.math.floor(degrees / 45f + 0.01f).toInt() + 1) % 4 + 4) % 4 * 45
+        return copy(angle = Math.toRadians(next.toDouble()).toFloat())
+    }
+
+    /** The angle as shown to the person, 0 to 179 degrees. */
+    val degrees get() = ((Math.toDegrees(angle.toDouble()).roundToInt() % 180) + 180) % 180
 
     /** The nearest point on the given edge. */
     fun onEdge(px: Float, py: Float, side: Int): Pair<Float, Float> {
@@ -77,7 +104,7 @@ data class Ruler(val x: Float, val y: Float, val angle: Float, val half: Float) 
     /** Turned to point at (px, py), sticking to multiples of 45 degrees when close. */
     fun aimedAt(px: Float, py: Float): Ruler {
         val degrees = Math.toDegrees(atan2(py - y, px - x).toDouble()).toFloat()
-        val near = (degrees / 45).roundToInt() * 45f
+        val near = (degrees / 15).roundToInt() * 15f
         val chosen = if (abs(degrees - near) < 3f) near else degrees
         return copy(angle = Math.toRadians(chosen.toDouble()).toFloat())
     }
