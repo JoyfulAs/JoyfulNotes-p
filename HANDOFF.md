@@ -30,3 +30,5 @@ Wait for the user's feedback on the APK from run 51433366707 (artifact expires a
 Pages and Edit pages are full screens, 4 per row; the Notes tab is removed. The view zooms out while
 typing. Build and smoke test passed (run 51445576824). Not checked by eye, and not on a tablet.
 Merge and release only after the user approves.
+
+Later on 2026-12-24: live scanner camera (CameraX, CAMERA permission), better page detection, swipe-through editor in Images to PDF, typing zooms in, new tutorial slide. Run 51452335053 passed. Not checked by eye; the image pager has no automated test. Waiting for approval.
