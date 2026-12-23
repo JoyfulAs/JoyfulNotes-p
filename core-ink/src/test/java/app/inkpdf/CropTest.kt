@@ -30,6 +30,27 @@ class CropTest {
     }
 
     @Test
+    fun findsATiltedPageWithWritingOnIt() {
+        // Corners (30,10) (85,25) (70,90) (15,75): a page lying at an angle, with lines of text.
+        val corners = listOf(30 to 10, 85 to 25, 70 to 90, 15 to 75)
+        val pixels = IntArray(100 * 100) { i ->
+            val x = i % 100
+            val y = i / 100
+            val inside = (0..3).all { s ->
+                val (ax, ay) = corners[s]
+                val (bx, by) = corners[(s + 1) % 4]
+                (bx - ax) * (y - ay) - (by - ay) * (x - ax) >= 0
+            }
+            if (!inside) dark else if (y % 12 < 2 && x in 35..65) dark else paper
+        }
+        val crop = Crop.find(pixels, 100, 100)
+        corners.forEachIndexed { i, (x, y) ->
+            assertTrue(abs(crop.x(i) - x / 99f) < 0.05f)
+            assertTrue(abs(crop.y(i) - y / 99f) < 0.05f)
+        }
+    }
+
+    @Test
     fun turningFourTimesComesBack() {
         var point = 0.2f to 0.3f
         repeat(4) { point = Crop.turned(point.first, point.second, 1) }

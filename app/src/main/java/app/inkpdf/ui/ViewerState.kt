@@ -23,7 +23,7 @@ import kotlin.math.abs
 
 const val MAX_ZOOM = 8f
 const val BACK = "back"
-private const val MIN_TYPING_ZOOM = 0.3f
+private const val MAX_TYPING_ZOOM = 2.5f
 
 /** The camera over the laid-out pages: screen = world * scale + (x, y). */
 class ViewerState(private val scope: CoroutineScope, startPage: Int) {
@@ -59,10 +59,8 @@ class ViewerState(private val scope: CoroutineScope, startPage: Int) {
     val zoomed get() = abs(scale - 1f) > 0.01f
     private val locked get() = zoomLock && zoomed && !typing
     private var typing = false
-    private var zoomFloor = 1f
 
     private var minZoom = 1f
-    private val floor get() = if (typing) minOf(minZoom, zoomFloor) else minZoom
     private var rtl = false
     private var motion: Job? = null
 
@@ -101,27 +99,37 @@ class ViewerState(private val scope: CoroutineScope, startPage: Int) {
     }
 
     /**
-     * Zooms out while writing, so the whole page is seen above the keyboard. [covered] is the height
-     * of the formatting bar. A very tall page stops at a readable size, with [at] (page units) in view.
+     * Zooms in on the box being written in and keeps it above the keyboard. [left], [top] and [width]
+     * are in page widths; [tall] is the box height on screen now; [covered] is the formatting bar.
      */
-    fun fitForTyping(page: Int, at: Float, covered: Float) {
+    fun focusTyping(page: Int, left: Float, top: Float, width: Float, tall: Float, covered: Float) {
         val b = boxes.getOrNull(page) ?: return
         val view = size.height - covered
         if (view <= 0f) return
         stop()
         typing = true
-        scale = (view / b.height).coerceIn(MIN_TYPING_ZOOM, 1f)
-        zoomFloor = scale
-        x = size.width / 2f - (b.left + b.width / 2) * scale
-        y = if (b.height * scale <= view + 1f) (view - b.height * scale) / 2 - b.top * scale
-        else (view / 3 - (b.top + at * b.width) * scale).coerceIn(view - b.bottom * scale, -b.top * scale)
+        val next = (size.width * 0.92f / (width * b.width)).coerceIn(1f, MAX_TYPING_ZOOM)
+        val height = if (scale > 0f) tall * next / scale else tall
+        scale = next
+        x = size.width / 2f - (b.left + (left + width / 2) * b.width) * scale
+        x = x.coerceIn(minOf(size.width - b.right * scale, -b.left * scale), maxOf(size.width - b.right * scale, -b.left * scale))
+        // Not clamped to the page: a box near the bottom edge must still clear the keyboard.
+        val at = minOf(view * 0.3f, view - height - view * 0.08f)
+        y = at - (b.top + top * b.width) * scale
+    }
+
+    /** Moves up when what is being written has grown down behind the keyboard. */
+    fun lift(by: Float) {
+        if (typing && by > 0f) y -= by
     }
 
     fun endTyping() {
         if (!typing) return
         typing = false
-        if (scale < minZoom && boxes.isNotEmpty()) {
+        if (boxes.isNotEmpty()) {
+            val middle = (size.height / 3f - y) / scale
             scale = 1f
+            y = size.height / 3f - middle
             clamp()
         }
     }
@@ -192,7 +200,7 @@ class ViewerState(private val scope: CoroutineScope, startPage: Int) {
             clamp()
             return
         }
-        val next = (scale * factor).coerceIn(floor, MAX_ZOOM)
+        val next = (scale * factor).coerceIn(minZoom, MAX_ZOOM)
         val f = next / scale
         x = centre.x - (centre.x - x) * f + pan.x
         y = centre.y - (centre.y - y) * f + pan.y

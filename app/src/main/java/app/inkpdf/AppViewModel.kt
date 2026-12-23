@@ -128,6 +128,7 @@ class AppViewModel @Inject constructor(
     /** The "Check for updates" dialog; null when it is closed. */
 
     /** A newer release found by the daily check, waiting behind the button on the home screen. */
+    var scanning by mutableStateOf(false) // the scanner's camera is open
     var scan by mutableStateOf<ScanDraft?>(null)
     var passwordRequest by mutableStateOf<PasswordRequest?>(null)
     private var searchJob: Job? = null
@@ -212,7 +213,7 @@ class AppViewModel @Inject constructor(
     private val scanFolder get() = File(getApplication<Application>().cacheDir, "scan")
 
     /** Keeps copies of the pictures and looks for the page in each. */
-    fun scanned(pictures: List<Uri>) {
+    fun scanned(pictures: List<Uri>, done: () -> Unit = {}) {
         if (pictures.isEmpty()) return
         viewModelScope.launch {
             try {
@@ -233,6 +234,8 @@ class AppViewModel @Inject constructor(
                 scan = draft
             } catch (e: Exception) {
                 message = "The scanned pictures could not be read." to "تعذرت قراءة الصور الممسوحة."
+            } finally {
+                done()
             }
         }
     }

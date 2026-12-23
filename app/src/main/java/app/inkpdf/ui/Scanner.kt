@@ -1,17 +1,12 @@
 package app.inkpdf.ui
 
-import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.core.content.FileProvider
 import app.inkpdf.model.Crop
-import java.io.File
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -58,7 +53,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -69,29 +63,9 @@ import app.inkpdf.model.ScanLook
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/**
- * Opens the phone's camera app straight away. The page is then found, cut out and cleaned up by
- * the app itself, with no connection. Pictures already on the phone go through "Images to PDF".
- */
+/** Opens the scanner's camera. The pictures stay on the phone. */
 @Composable
-fun rememberScanner(model: AppViewModel): () -> Unit {
-    val context = LocalContext.current
-    var shot by rememberSaveable { mutableStateOf("") }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
-        val file = File(shot)
-        if (taken && file.length() > 0) model.scanned(listOf(Uri.fromFile(file)))
-    }
-    val failed = "No camera app could be opened." to "تعذر فتح تطبيق الكاميرا."
-    return {
-        runCatching {
-            val file = File(context.cacheDir, "shared/scan-shot.jpg")
-            file.parentFile?.mkdirs()
-            file.delete()
-            shot = file.path
-            camera.launch(FileProvider.getUriForFile(context, context.packageName + ".shared", file))
-        }.onFailure { model.message = failed }
-    }
-}
+fun rememberScanner(model: AppViewModel): () -> Unit = { model.scanning = true }
 
 /** Dragging the four corners onto the edges of the page. */
 @Composable

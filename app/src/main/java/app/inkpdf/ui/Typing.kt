@@ -1,5 +1,6 @@
 package app.inkpdf.ui
 
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -163,10 +164,16 @@ fun TypingBox(composing: Composing, state: ViewerState) {
     val focus = remember(composing) { FocusRequester() }
     val scale by rememberUpdatedState(width)
     LaunchedEffect(composing) { focus.requestFocus() }
-    // Zoom out so the page stays in sight above the keyboard; pinching still works.
+    // Zoom in on the box and keep its outline above the keyboard, so the words are easy to read.
     val covered = with(density) { 64.dp.toPx() }
+    var tall by remember(composing) { mutableIntStateOf(0) }
     LaunchedEffect(composing, state.size, state.boxes) {
-        state.fitForTyping(composing.page, composing.note.y, covered)
+        val n = composing.note
+        state.focusTyping(composing.page, n.x, n.y, n.w, tall.toFloat(), covered)
+    }
+    LaunchedEffect(composing, tall) {
+        val bottom = state.y + box.top * state.scale + composing.note.y * box.width * state.scale + tall
+        state.lift(bottom - (state.size.height - covered))
     }
     DisposableEffect(composing) { onDispose { state.endTyping() } }
     val label = with(density) { tr("Writing on the page", "الكتابة على الصفحة") }
@@ -178,6 +185,7 @@ fun TypingBox(composing: Composing, state: ViewerState) {
             onValueChange = composing::typed,
             modifier = Modifier
                 .width(with(density) { (note.w * width).toDp() })
+                .onSizeChanged { tall = it.height }
                 .background(if (sticky) Color(0xFFFFE97A) else Color.Transparent, RoundedCornerShape(4.dp))
                 .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f), RoundedCornerShape(6.dp))
                 .padding(with(density) { pad.toDp() })

@@ -153,7 +153,8 @@ def walk_tutorial():
     """Goes through every page of the first-run tour, so a broken page fails the build."""
     titles = ["Meet JoyfulNotes", "Every book in its place", "Read your way", "Write like on paper",
               "Highlight and self-test", "Change your mind", "More than ink", "Work with the words",
-              "Never lose a page", "Shape the document", "Your work stays yours", "You're ready"]
+              "Never lose a page", "Shape the document", "Paper to PDF",
+              "Your work stays yours", "You're ready"]
     for i, title in enumerate(titles):
         find(title)
         time.sleep(1)
@@ -501,23 +502,23 @@ find("Page 2")
 layout("11-pages")
 adb("shell", "input", "keyevent", "4")
 time.sleep(1)
-# Scanning is reached from PDF tools only, and opens the camera at once.
+# Scanning is reached from PDF tools only, and opens the app's own camera.
 tap("Back")
 find("PDF tools")
 expect(not find("Scan document", wait=3, soft=True), "the camera button is still on the home page")
 layout("12-home")
 tap("PDF tools")
 tap("Scan to PDF")
-# Work through whatever the emulator's camera app asks before and after the shutter.
-for _ in range(20):
-    if find("Save PDF", wait=2, soft=True):
-        break
-    for label in ("While using the app", "NEXT", "Next", "Shutter", "Done"):
-        spot = find(label, wait=1, soft=True)
-        if spot:
-            adb("shell", "input", "tap", str(spot[0]), str(spot[1]))
-            time.sleep(3)
-            break
+allow = find("While using the app", wait=15, soft=True)
+if allow:
+    adb("shell", "input", "tap", str(allow[0]), str(allow[1]))
+find("Take picture")
+time.sleep(4)
+shot("13-camera")
+# The camera may already have taken a picture by itself.
+if not find("Done", wait=3, soft=True):
+    tap("Take picture")
+tap("Done")
 if find("Save PDF", wait=5, soft=True):
     tap("Crop")
     done = find("Done")
@@ -530,9 +531,6 @@ if find("Save PDF", wait=5, soft=True):
     find("/ 1")
     print("SCAN saved")
 else:
-    print("SCAN SKIPPED: could not get a picture out of the emulator's camera app")
-    shot("13-camera")
-    print("ON SCREEN:", [n.get("text") or n.get("content-desc") for n in nodes() if n.get("text") or n.get("content-desc")])
-    adb("shell", "input", "keyevent", "4")
+    fail("the scanner did not reach the review screen")
 alive()
 print("SMOKE TEST PASSED")

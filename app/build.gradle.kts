@@ -96,6 +96,10 @@ dependencies {
     implementation("com.google.dagger:hilt-android:2.52")
     ksp("com.google.dagger:hilt-android-compiler:2.52")
     implementation("androidx.graphics:graphics-core:1.0.2")
+    // The scanner's own viewfinder. AndroidX, works offline.
+    implementation("androidx.camera:camera-camera2:1.4.1")
+    implementation("androidx.camera:camera-lifecycle:1.4.1")
+    implementation("androidx.camera:camera-view:1.4.1")
     implementation(project(":core-ink"))
     implementation(project(":core-pdf"))
 }
