@@ -267,6 +267,7 @@ class AppViewModel @Inject constructor(
                 }
                 busy = false
                 dropScan()
+                closeTools()
                 load { book }
             } catch (e: Throwable) {
                 busy = false
