@@ -300,7 +300,7 @@ def leave_editor():
 
 before_count, before_span = red_ink("7a-before-edit")
 tap("Menu")
-tap("Bookmark this page")
+tap("Bookmark")
 editor()
 tap("Arrange")
 # Rotating from a thumbnail must not close Arrange mode.
