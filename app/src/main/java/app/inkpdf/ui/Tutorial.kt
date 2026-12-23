@@ -139,7 +139,7 @@ private val LESSONS = listOf(
         listOf(
             f(I.File, "Text boxes", "مربعات نص", "Type straight onto the page", "اكتب بلوحة المفاتيح على الصفحة"),
             f(I.Add, "More paper", "ورق أكثر", "At the end of a note, tap New page. Choose blank, lined, grid or dots", "في آخر الملاحظة اضغط صفحة جديدة. اختر فارغة أو مسطرة أو مربعات أو نقاط"),
-            f(I.Note, "Sticky notes", "أوراق لاصقة", "Keep a longer thought behind a small marker", "احفظ فكرة أطول خلف علامة صغيرة"),
+            f(I.Note, "Type and sticky notes", "الكتابة والأوراق اللاصقة", "Type on the page with lists and styles", "اكتب على الصفحة بقوائم وتنسيقات"),
             f(I.Pen, "Signatures", "توقيعات", "Sign once and reuse it", "وقّع مرة واستخدمه دائماً"),
             f(I.Up, "Voice notes", "ملاحظات صوتية", "Record an explanation and play it back", "سجّل شرحاً واسمعه لاحقاً"),
             f(I.Check, "PDF forms", "نماذج PDF", "Tap a field to fill it in or tick it", "اضغط الخانة لتملأها أو تحددها"),

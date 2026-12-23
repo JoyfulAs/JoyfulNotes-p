@@ -128,6 +128,9 @@ class Settings @Inject constructor(private val store: DataStore<Preferences>) {
     var barUndo by Saved("barUndo", false)
     var barEraser by Saved("barEraser", false)
     var barRuler by Saved("barRuler", false)
+    // Styles chosen for the bar; empty leaves it to the short or long bar.
+    var barPenStyles by Saved("barPenStyles", "")
+    var barHighlightStyles by Saved("barHlStyles", "")
 
     // More room for the page. The short pen bar fits a phone without scrolling; the two
     // that move tools somewhere else start off.
@@ -138,6 +141,8 @@ class Settings @Inject constructor(private val store: DataStore<Preferences>) {
 
     // Days counted from 1970.
     var lastBackup by Saved("lastBackup", 0)
+    var autoUpdates by Saved("autoUpdates", false)
+    var lastUpdateCheck by Saved("lastUpdateCheck", 0)
     var remindAfter by Saved("remindAfter", 0)
 
     var tool by mutableStateOf(Tool.READ)

@@ -1,0 +1,326 @@
+package app.inkpdf.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.inkpdf.AppViewModel
+import app.inkpdf.model.ListKind
+import app.inkpdf.model.Note
+import app.inkpdf.model.NoteType
+import app.inkpdf.model.Run
+import app.inkpdf.model.TextStyleBits
+import app.inkpdf.model.Typing
+import app.inkpdf.model.Writing
+import kotlin.math.roundToInt
+
+/** A piece of typed writing that is being written straight onto a page. */
+class Composing(val page: Int, note: Note) {
+    var note by mutableStateOf(note)
+    var selection by mutableStateOf(TextRange(note.text.length))
+
+    /** What the keyboard is still putting together; dropping it breaks suggestions and Arabic input. */
+    var composition by mutableStateOf<TextRange?>(null)
+
+    /** The style the next typed letter takes. */
+    var bits by mutableIntStateOf(0)
+
+    fun writing() = Writing(note.text, note.runs, selection.start, selection.end)
+
+    fun take(w: Writing) {
+        note = note.copy(text = w.text, runs = w.runs)
+        selection = TextRange(w.start, w.end)
+        composition = null
+    }
+
+    fun typed(value: TextFieldValue) {
+        val old = writing()
+        val range = value.selection
+        if (value.text == note.text) {
+            composition = value.composition
+            if (range != selection) {
+                selection = range
+                bits = Typing.styleAt(writing())
+            }
+            return
+        }
+        val runs = Typing.restyle(note.text, value.text, note.runs, bits, range.end)
+        val next = Typing.carryOn(old, Writing(value.text, runs, range.start, range.end))
+        take(next)
+        // Unless a list marker was added or removed, the keyboard may carry on where it was.
+        if (next.text == value.text) composition = value.composition
+    }
+
+    /** Bold and the like: on the selection, or for what is typed next. */
+    fun style(bit: Int) {
+        if (selection.collapsed) bits = bits xor bit
+        else take(Typing.toggle(writing(), bit))
+    }
+
+    fun active(bit: Int) = if (selection.collapsed) bits and bit != 0 else {
+        val all = Typing.spread(note.runs, note.text.length)
+        (selection.min until selection.max).all { all[it] and bit != 0 }
+    }
+}
+
+private class Look(private val runs: List<Run>) : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val styled = AnnotatedString.Builder(text)
+        var at = 0
+        for (run in runs) {
+            val to = minOf(text.length, at + run.length)
+            if (to > at && run.bits != 0) {
+                fun has(bit: Int) = run.bits and bit != 0
+                val lines = listOfNotNull(
+                    TextDecoration.Underline.takeIf { has(TextStyleBits.UNDERLINE) },
+                    TextDecoration.LineThrough.takeIf { has(TextStyleBits.STRIKE) },
+                )
+                styled.addStyle(
+                    SpanStyle(
+                        fontWeight = if (has(TextStyleBits.BOLD)) FontWeight.Bold else null,
+                        fontStyle = if (has(TextStyleBits.ITALIC)) FontStyle.Italic else null,
+                        textDecoration = if (lines.isEmpty()) null else TextDecoration.combine(lines),
+                        background = if (has(TextStyleBits.MARK)) Color(0x99FFE94A) else Color.Unspecified,
+                    ),
+                    at, to,
+                )
+            }
+            at = to
+        }
+        return TransformedText(styled.toAnnotatedString(), OffsetMapping.Identity)
+    }
+}
+
+/** The text box on the page itself, with grips to move it and to make it wider. */
+@Composable
+fun TypingBox(composing: Composing, state: ViewerState) {
+    val note = composing.note
+    val box = state.boxes.getOrNull(composing.page) ?: return
+    val density = LocalDensity.current
+    val width = box.width * state.scale
+    val left = state.x + box.left * state.scale + note.x * width
+    val top = state.y + box.top * state.scale + note.y * width
+    val sticky = note.type == NoteType.STICKY
+    val pad = if (sticky) note.size * width * 0.5f else 0f
+    val focus = remember(composing) { FocusRequester() }
+    val scale by rememberUpdatedState(width)
+    LaunchedEffect(composing) { focus.requestFocus() }
+    // The keyboard takes the lower half: bring what is being written above it.
+    LaunchedEffect(composing, state.size) {
+        val at = state.y + box.top * state.scale + composing.note.y * width
+        val room = state.size.height.toFloat()
+        if (at > room * 0.45f || at < 0f) state.pan(Offset(0f, room * 0.25f - at), mayTurn = false)
+    }
+    val label = with(density) { tr("Writing on the page", "الكتابة على الصفحة") }
+    Box(Modifier.absoluteOffset { IntOffset(left.roundToInt(), top.roundToInt()) }) {
+        val size = note.size * width
+        BasicTextField(
+            value = TextFieldValue(note.text, composing.selection, composing.composition),
+            onValueChange = composing::typed,
+            modifier = Modifier
+                .width(with(density) { (note.w * width).toDp() })
+                .background(if (sticky) Color(0xFFFFE97A) else Color.Transparent, RoundedCornerShape(4.dp))
+                .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f), RoundedCornerShape(4.dp))
+                .padding(with(density) { pad.toDp() })
+                .focusRequester(focus)
+                .semantics { contentDescription = label },
+            textStyle = TextStyle(
+                color = if (sticky) Color(0xFF161823) else rgb(note.color),
+                fontSize = with(density) { size.toSp() },
+                textDirection = TextDirection.Content,
+                textAlign = when (note.align) {
+                    1 -> TextAlign.Center
+                    2 -> TextAlign.End
+                    else -> TextAlign.Start
+                },
+            ),
+            visualTransformation = Look(note.runs),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        )
+
+        @Composable
+        fun grip(where: Modifier, name: String, drag: (Offset) -> Unit) {
+            val latest by rememberUpdatedState(drag)
+            Box(
+                where.size(32.dp)
+                    .semantics { contentDescription = name }
+                    .pointerInput(composing) {
+                        detectDragGestures { change, amount ->
+                            change.consume()
+                            latest(amount)
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) { Box(Modifier.size(14.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)) }
+        }
+        grip(
+            Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset((-24).dp, (-24).dp),
+            tr("Move the text box", "تحريك مربع الكتابة"),
+        ) { by ->
+            val n = composing.note
+            composing.note = n.copy(
+                x = (n.x + by.x / scale).coerceIn(0f, 0.95f),
+                y = (n.y + by.y / scale).coerceAtLeast(0f),
+            )
+        }
+        grip(
+            Modifier.align(AbsoluteAlignment.BottomRight).absoluteOffset(24.dp, 24.dp),
+            tr("Make the text box wider", "توسيع مربع الكتابة"),
+        ) { by ->
+            val n = composing.note
+            composing.note = n.copy(w = (n.w + by.x / scale).coerceIn(0.15f, 1f - n.x))
+        }
+    }
+}
+
+/** The formatting bar that sits above the keyboard. */
+@Composable
+fun TypingBar(model: AppViewModel, composing: Composing, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val note = composing.note
+
+    @Composable
+    fun key(label: String, on: Boolean = false, click: () -> Unit, content: @Composable (Color) -> Unit) {
+        Box(
+            Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))
+                .background(if (on) colors.primary.copy(alpha = 0.22f) else Color.Transparent)
+                .clickable(onClick = click).semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) { content(if (on) colors.primary else colors.onSurface) }
+    }
+
+    @Composable
+    fun icon(image: ImageVector, label: String, on: Boolean = false, click: () -> Unit) =
+        key(label, on, click) { Icon(image, null, Modifier.size(22.dp), it) }
+
+    @Composable
+    fun letter(
+        text: String, label: String, bit: Int,
+        weight: FontWeight = FontWeight.Medium, italic: Boolean = false, line: TextDecoration? = null,
+    ) = key(label, composing.active(bit), { composing.style(bit) }) {
+        Text(
+            text, color = it, fontSize = 18.sp, fontWeight = weight,
+            fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal, textDecoration = line,
+        )
+    }
+
+    @Composable
+    fun divider() = Box(Modifier.padding(horizontal = 4.dp).width(1.dp).size(1.dp, 24.dp).background(colors.outline))
+
+    fun change(to: Note) { composing.note = to }
+
+    Surface(modifier.fillMaxWidth(), color = colors.background, shadowElevation = 8.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                letter("B", tr("Bold", "عريض"), TextStyleBits.BOLD, FontWeight.Bold)
+                letter("I", tr("Italic", "مائل"), TextStyleBits.ITALIC, italic = true)
+                letter("U", tr("Underline", "تسطير"), TextStyleBits.UNDERLINE, line = TextDecoration.Underline)
+                letter("S", tr("Strike through", "يتوسطه خط"), TextStyleBits.STRIKE, line = TextDecoration.LineThrough)
+                icon(InkIcons.Highlight, tr("Highlight text", "تمييز النص"), composing.active(TextStyleBits.MARK)) {
+                    composing.style(TextStyleBits.MARK)
+                }
+                divider()
+                val list = Typing.listAt(composing.writing())
+                icon(InkIcons.Bullets, tr("Bullet list", "قائمة نقطية"), list == ListKind.BULLET) {
+                    composing.take(Typing.list(composing.writing(), ListKind.BULLET))
+                }
+                icon(InkIcons.Numbers, tr("Numbered list", "قائمة مرقمة"), list == ListKind.NUMBER) {
+                    composing.take(Typing.list(composing.writing(), ListKind.NUMBER))
+                }
+                icon(InkIcons.Boxes, tr("Checklist", "قائمة مهام"), list == ListKind.CHECK) {
+                    composing.take(Typing.list(composing.writing(), ListKind.CHECK))
+                }
+                if (list == ListKind.CHECK) {
+                    icon(InkIcons.Check, tr("Tick or untick", "تحديد أو إلغاء")) { composing.take(Typing.tick(composing.writing())) }
+                }
+                icon(
+                    when (note.align) { 1 -> InkIcons.AlignMiddle; 2 -> InkIcons.AlignEnd; else -> InkIcons.AlignStart },
+                    tr("Alignment", "المحاذاة"),
+                ) { change(note.copy(align = (note.align + 1) % 3)) }
+                divider()
+                key(tr("Smaller text", "تصغير الخط"), click = { change(note.copy(size = (note.size - 0.004f).coerceAtLeast(0.016f))) }) {
+                    Text("A−", color = it, fontSize = 15.sp)
+                }
+                key(tr("Larger text", "تكبير الخط"), click = { change(note.copy(size = (note.size + 0.004f).coerceAtMost(0.08f))) }) {
+                    Text("A+", color = it, fontSize = 18.sp)
+                }
+                if (note.type == NoteType.TEXT) {
+                    listOf(0x161823, 0xfe2c55, 0x2563eb, 0x1b8a3a, 0x7c5cff, 0xe8710a).forEach { c ->
+                        key(tr("Text color ", "لون النص ") + Integer.toHexString(c), click = { change(note.copy(color = c)) }) {
+                            Box(
+                                Modifier.size(28.dp).border(2.dp, if (note.color == c) colors.primary else Color.Transparent, CircleShape)
+                                    .padding(4.dp).background(rgb(c), CircleShape).border(1.dp, colors.outline, CircleShape)
+                            )
+                        }
+                    }
+                }
+                divider()
+                icon(InkIcons.Note, tr("Sticky note", "ورقة لاصقة"), note.type == NoteType.STICKY) {
+                    change(note.copy(type = if (note.type == NoteType.STICKY) NoteType.TEXT else NoteType.STICKY))
+                }
+                icon(InkIcons.Pen, tr("Signature", "توقيع")) { model.otherNote(NoteType.SIGNATURE) }
+                icon(InkIcons.Mic, tr("Voice note", "ملاحظة صوتية")) { model.otherNote(NoteType.VOICE) }
+                icon(InkIcons.Trash, tr("Delete this text", "حذف هذا النص")) { model.finishTyping(delete = true) }
+            }
+            // Always in reach, whatever the bar is scrolled to.
+            icon(InkIcons.Check, tr("Finish writing", "إنهاء الكتابة")) { model.finishTyping() }
+        }
+    }
+}

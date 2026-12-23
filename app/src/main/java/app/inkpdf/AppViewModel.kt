@@ -26,6 +26,18 @@ import app.inkpdf.audio.Speaker
 import app.inkpdf.audio.Voice
 import app.inkpdf.model.Area
 import app.inkpdf.model.PageMarks
+import app.inkpdf.model.Note
+import app.inkpdf.model.NoteType
+import app.inkpdf.ui.Composing
+import app.inkpdf.ui.Draft
+import app.inkpdf.ui.ScanDraft
+import app.inkpdf.ui.ScanPage
+import app.inkpdf.data.ScanImages
+import app.inkpdf.model.ScanLook
+import app.inkpdf.pdf.ScanPdf
+import app.inkpdf.pdf.ScanSheet
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import app.inkpdf.render.Painter
 import app.inkpdf.pdf.FormField
 import app.inkpdf.pdf.TextLayer
@@ -115,6 +127,11 @@ class AppViewModel @Inject constructor(
     var about by mutableStateOf(false)
     /** The "Check for updates" dialog; null when it is closed. */
     var update by mutableStateOf<app.inkpdf.data.UpdateState?>(null)
+
+    /** A newer release found by the daily check, waiting behind the button on the home screen. */
+    var newerVersion by mutableStateOf<app.inkpdf.data.Updates.Release?>(null)
+    private var downloadJob: Job? = null
+    var scan by mutableStateOf<ScanDraft?>(null)
     var passwordRequest by mutableStateOf<PasswordRequest?>(null)
     private var searchJob: Job? = null
     private val history = History()
@@ -169,6 +186,7 @@ class AppViewModel @Inject constructor(
     private var awake = false
 
     init {
+        checkQuietly()
         viewModelScope.launch { library.shelf().collect { recent = it } }
         viewModelScope.launch { library.studyDays().collect { studySeconds = it } }
         viewModelScope.launch { library.studyPages().collect { studyPages = it } }
@@ -193,6 +211,118 @@ class AppViewModel @Inject constructor(
     fun awake(value: Boolean) {
         awake = value
         if (value) touched()
+    }
+
+    /** The daily check, if it was turned on. Failures stay quiet. */
+    private fun checkQuietly() {
+        val today = today().toInt()
+        if (!settings.autoUpdates || settings.lastUpdateCheck == today) return
+        viewModelScope.launch {
+            val found = withContext(Dispatchers.IO) { app.inkpdf.data.Updates.check(BuildConfig.VERSION_NAME) }
+            if (found !is app.inkpdf.data.UpdateState.Failed) settings.lastUpdateCheck = today
+            newerVersion = (found as? app.inkpdf.data.UpdateState.Newer)?.release
+        }
+    }
+
+    fun downloadUpdate(release: app.inkpdf.data.Updates.Release) {
+        downloadJob?.cancel()
+        update = app.inkpdf.data.UpdateState.Downloading(release, 0f)
+        downloadJob = viewModelScope.launch {
+            val file = File(getApplication<Application>().cacheDir, "shared/JoyfulNotes-update.apk")
+            update = try {
+                withContext(Dispatchers.IO) {
+                    val job = coroutineContext
+                    app.inkpdf.data.Updates.download(release, file) { done ->
+                        job.ensureActive()
+                        update = app.inkpdf.data.UpdateState.Downloading(release, done)
+                    }
+                }
+                app.inkpdf.data.UpdateState.Ready(release, file)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                app.inkpdf.data.UpdateState.Failed(e.message ?: e.javaClass.simpleName)
+            }
+        }
+    }
+
+    fun closeUpdate() {
+        downloadJob?.cancel()
+        update = null
+    }
+
+    private val scanFolder get() = File(getApplication<Application>().cacheDir, "scan")
+
+    /** Keeps copies of what the scanner took; its own files do not last. */
+    fun scanned(pictures: List<Uri>) {
+        if (pictures.isEmpty()) return
+        viewModelScope.launch {
+            try {
+                val first = scan == null
+                val files = withContext(Dispatchers.IO) {
+                    if (first) scanFolder.deleteRecursively()
+                    scanFolder.mkdirs()
+                    pictures.map { uri ->
+                        val file = File.createTempFile("page", ".jpg", scanFolder)
+                        getApplication<Application>().contentResolver.openInputStream(uri)!!.use { input ->
+                            file.outputStream().use { input.copyTo(it) }
+                        }
+                        file
+                    }
+                }
+                val draft = scan ?: ScanDraft("Scan " + LocalDate.now())
+                draft.pages.addAll(files.map { ScanPage(it) })
+                scan = draft
+            } catch (e: Exception) {
+                message = "The scanned pictures could not be read." to "تعذرت قراءة الصور الممسوحة."
+            }
+        }
+    }
+
+    fun dropScan() {
+        scan = null
+        viewModelScope.launch(Dispatchers.IO) { scanFolder.deleteRecursively() }
+    }
+
+    /** Turns the scanned pictures into a PDF on the shelf and opens it. */
+    fun saveScan() {
+        val draft = scan ?: return
+        if (busy || draft.pages.isEmpty()) return
+        val pages = draft.pages.toList()
+        val look = draft.look
+        val cards = draft.cards
+        val searchable = draft.searchable
+        val name = draft.name
+        busy = true
+        viewModelScope.launch {
+            try {
+                var unread = false
+                val book = withContext(Dispatchers.IO) {
+                    val sheets = pages.mapIndexed { i, page ->
+                        val bitmap = ScanImages.load(page.file, 2200, look, page.turn) ?: error("Unreadable picture")
+                        val words = if (searchable) runCatching { ScanImages.read(bitmap) }.getOrElse { unread = true; emptyList() }
+                        else emptyList()
+                        val cleaned = File(scanFolder, "clean-$i.jpg")
+                        cleaned.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+                        bitmap.recycle()
+                        ScanSheet(cleaned, words, look == ScanLook.BLACK_WHITE)
+                    }
+                    val target = File(scanFolder, "scan.pdf")
+                    ScanPdf.write(sheets, target, cards)
+                    library.addScan(target, name)
+                }
+                busy = false
+                dropScan()
+                if (unread) {
+                    message = "Saved. The text reader is not downloaded yet, so this file cannot be searched." to
+                        "تم الحفظ. قارئ النص لم يُنزَّل بعد، لذا لا يمكن البحث في هذا الملف."
+                }
+                load { book }
+            } catch (e: Throwable) {
+                busy = false
+                message = "Could not save the scan." to "تعذر حفظ المسح."
+            }
+        }
     }
 
     /** Asks GitHub for the newest release, only when the person taps the menu item. */
@@ -435,6 +565,7 @@ class AppViewModel @Inject constructor(
     }
 
     private fun arrange(goTo: Int? = null, make: (String) -> PageOp) {
+        finishTyping()
         val current = open ?: return
         if (current.locked || busy) return
         val id = current.book.id
@@ -626,7 +757,7 @@ class AppViewModel @Inject constructor(
         commit(pageIndex, before, change(before))
     }
 
-    fun undo(): Int? = history.undo()?.let { restore(it.page, it.before) }
+    fun undo(): Int? = finishTyping().let { history.undo() }?.let { restore(it.page, it.before) }
     fun redo(): Int? = history.redo()?.let { restore(it.page, it.after) }
 
     private fun restore(pageIndex: Int, value: PageMarks): Int {
@@ -707,7 +838,43 @@ class AppViewModel @Inject constructor(
     }
 
     /** Remembers where you are; used when leaving the book or the app. */
+    /** Opens typed writing on the page itself. */
+    fun startTyping(page: Int, note: Note) {
+        finishTyping()
+        val session = open?.session ?: return
+        session.inkView = 0
+        session.clearPicks()
+        session.composing = Composing(page, note)
+    }
+
+    /** Puts what was typed on its page as one step that can be undone. */
+    fun finishTyping(delete: Boolean = false) {
+        val session = open?.session ?: return
+        val composing = session.composing ?: return
+        session.composing = null
+        val note = composing.note
+        val before = marksOf(composing.page)
+        val keep = !delete && note.text.isNotBlank()
+        val old = before.notes.firstOrNull { it.id == note.id }
+        val notes = when {
+            !keep -> before.notes.filterNot { it.id == note.id }
+            old == null -> before.notes + note
+            else -> before.notes.map { if (it.id == note.id) note else it }
+        }
+        if (notes != before.notes) commit(composing.page, before, before.copy(notes = notes))
+    }
+
+    /** Swaps the text being typed for a signature or a voice note at the same place. */
+    fun otherNote(type: NoteType) {
+        val session = open?.session ?: return
+        val composing = session.composing ?: return
+        finishTyping()
+        val note = composing.note.copy(id = System.currentTimeMillis(), type = type, text = "", runs = emptyList(), w = 0.4f)
+        session.draft = Draft(composing.page, note, true)
+    }
+
     fun flush() {
+        finishTyping()
         val current = open ?: return
         library.savePosition(current.book.id, page, rtl, settings.swipe, settings.fitPage)
     }
@@ -719,6 +886,7 @@ class AppViewModel @Inject constructor(
     }
 
     fun export(target: Uri, onlyMarked: Boolean = false) {
+        finishTyping()
         val current = open ?: return
         if (current.locked) {
             message = "Locked PDFs cannot be exported." to "لا يمكن تصدير ملفات محمية بكلمة مرور."
@@ -755,6 +923,7 @@ class AppViewModel @Inject constructor(
 
     /** Makes the exported PDF where other apps can be allowed to read it, for the share sheet. */
     fun shareExport(onlyMarked: Boolean, use: (Uri, String) -> Unit) {
+        finishTyping()
         val current = open ?: return
         if (current.locked) {
             message = "Locked PDFs cannot be exported." to "لا يمكن تصدير ملفات محمية بكلمة مرور."

@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateRotation
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.animation.core.RepeatMode
@@ -287,7 +288,9 @@ fun PageView(model: AppViewModel, open: OpenBook, state: ViewerState, modifier: 
                                 }
                             }
                         } else if (current != null) {
-                            if (pressed.size >= 2) {
+                            if (pressed.size >= 2 && !several && current.twist(event.calculatePan(), event.calculateRotation())) {
+                                // Both fingers are on the ruler.
+                            } else if (pressed.size >= 2) {
                                 if (!several) {
                                     several = true
                                     current.cancel()
@@ -387,7 +390,9 @@ fun PageView(model: AppViewModel, open: OpenBook, state: ViewerState, modifier: 
                             Painter.stroke(native, it, page.width, faded = it in session.revealed)
                         }
                     }
-                    if (view == 0) marks?.notes?.forEach { Painter.note(native, it, page.width) }
+                    // The box being typed in is drawn by the text field over it.
+                    val typing = session.composing?.note?.id
+                    if (view == 0) marks?.notes?.forEach { if (it.id != typing) Painter.note(native, it, page.width) }
                     native.restore()
                 }
 

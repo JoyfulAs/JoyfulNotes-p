@@ -81,6 +81,7 @@ import app.inkpdf.model.Ruler
 import app.inkpdf.model.fitSizes
 import app.inkpdf.pdf.Priority
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -154,6 +155,20 @@ fun barFor(settings: Settings, tool: Tool = settings.tool): Bar {
     }
 }
 
+/** The styles of a drawing tool, by the name they are saved under. */
+@Composable
+fun barStyles(tool: Tool): List<Pair<String, String>> = when (tool) {
+    Tool.PEN -> listOf(
+        "BALL" to tr("Ballpoint", "جاف"), "FOUNTAIN" to tr("Fountain", "حبر"),
+        "CALLIGRAPHY" to tr("Calligraphy", "خط عربي"), "BRUSH" to tr("Brush", "فرشاة"),
+        "PENCIL" to tr("Pencil", "رصاص"),
+    )
+    Tool.HIGHLIGHT -> listOf(
+        "BALL" to tr("Highlighter", "تظليل"), "CHISEL" to tr("Chisel tip", "رأس مشطوف"), "TAPE" to tr("Tape", "شريط"),
+    )
+    else -> emptyList()
+}
+
 /** The floating pen bar shown while a drawing tool is chosen. */
 @Composable
 fun PenBar(
@@ -219,17 +234,9 @@ fun PenBar(
             // The bar shows the styles of the tool in hand, drawn as the line they make. Switching between
             // pen, highlighter and eraser is done on the toolbar, so the bar does not repeat those buttons.
             val sampleSize = Modifier.size(width = 30.dp, height = if (compact) 18.dp else 22.dp)
-            val styles = when (tool) {
-                Tool.PEN -> listOf(
-                    "BALL" to tr("Ballpoint", "جاف"), "FOUNTAIN" to tr("Fountain", "حبر"),
-                    "CALLIGRAPHY" to tr("Calligraphy", "خط عربي"), "BRUSH" to tr("Brush", "فرشاة"),
-                    "PENCIL" to tr("Pencil", "رصاص"),
-                )
-                Tool.HIGHLIGHT -> listOf(
-                    "BALL" to tr("Highlighter", "تظليل"), "CHISEL" to tr("Chisel tip", "رأس مشطوف"), "TAPE" to tr("Tape", "شريط"),
-                )
-                else -> emptyList()
-            }
+            val styles = barStyles(tool)
+            val chosen = (if (tool == Tool.PEN) settings.barPenStyles else settings.barHighlightStyles)
+                .split(",").filter { id -> styles.any { it.first == id } }
             val nibNow = if (tool == Tool.PEN) settings.penNib else settings.highlightNib
             fun useNib(nib: String) {
                 if (tool == Tool.PEN) settings.penNib = nib else settings.highlightNib = nib
@@ -253,6 +260,29 @@ fun PenBar(
                 // The eraser has no styles. These two are the way back to writing.
                 icon(InkIcons.Pen, tr("Use pen", "استخدام القلم")) { settings.tool = Tool.PEN }
                 icon(InkIcons.Highlight, tr("Use highlighter", "استخدام التمييز")) { settings.tool = Tool.HIGHLIGHT }
+            } else if (chosen.isNotEmpty()) {
+                // Your own set of styles, with the rest behind one more button.
+                styles.filter { it.first in chosen || it.first == nibNow }.forEach { (nib, label) ->
+                    button(label, nib == nibNow, click = { useNib(nib) }) { styleSample(nib) }
+                }
+                val rest = styles.filter { it.first !in chosen && it.first != nibNow }
+                if (rest.isNotEmpty()) {
+                    var menu by remember { mutableStateOf(false) }
+                    Box {
+                        button(tr("More pen styles", "أنماط أخرى"), click = { menu = true }) {
+                            Icon(InkIcons.Down, null, Modifier.size(18.dp), colors.onSurfaceVariant)
+                        }
+                        DropdownMenu(menu, { menu = false }) {
+                            rest.forEach { (nib, label) ->
+                                DropdownMenuItem(
+                                    text = { Text(label) },
+                                    leadingIcon = { styleSample(nib) },
+                                    onClick = { useNib(nib); menu = false },
+                                )
+                            }
+                        }
+                    }
+                }
             } else if (settings.shortPenBar) {
                 // One button for the style in use; the others are a tap away.
                 var menu by remember { mutableStateOf(false) }
@@ -347,7 +377,10 @@ fun PenBar(
     }
 }
 
-/** A straight edge: drag the middle handle to move it, the end handle to turn it. */
+/**
+ * A straight edge. A finger on its middle slides it, two fingers turn it, the blue handle aims it and
+ * the angle in the middle steps through flat, diagonal and upright. Lines started by an edge follow it.
+ */
 @Composable
 fun RulerOverlay(open: OpenBook) {
     val session = open.session
@@ -356,52 +389,70 @@ fun RulerOverlay(open: OpenBook) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val w = constraints.maxWidth.toFloat()
         val h = constraints.maxHeight.toFloat()
-        val ruler = session.ruler ?: Ruler(w / 2, h / 2, 0f, 30 * density).also { session.ruler = it }
-        val reach = w * 0.3f
+        val ruler = session.ruler ?: Ruler(w / 2, h / 2, 0f, 38 * density).also { session.ruler = it }
+        val reach = w * 0.32f
         fun along(by: Float) = Offset(ruler.x + by * cos(ruler.angle), ruler.y + by * sin(ruler.angle))
+        // How long the line being drawn is, in centimetres of this screen.
+        val length = session.live?.second?.points?.takeIf { it.size > 1 }?.let { points ->
+            val page = session.liveWidth
+            val a = points.first()
+            val b = points.last()
+            hypot(b.x - a.x, b.y - a.y) * page / (density * 160f) * 2.54f
+        }
 
         Canvas(Modifier.fillMaxSize()) {
             val normal = Offset(-sin(ruler.angle), cos(ruler.angle)) * ruler.half
             val a = along(-w * 2)
             val b = along(w * 2)
-            drawLine(Color(0x33808A9D), a, b, ruler.half * 2)
-            drawLine(Color(0xCC5B6478), a + normal, b + normal, density)
-            drawLine(Color(0xCC5B6478), a - normal, b - normal, density)
-            for (i in -60..60) {
-                val at = along(i * 8 * density)
-                val length = normal * (if (i % 5 == 0) 0.5f else 0.25f)
-                drawLine(Color(0xCC5B6478), at - normal, at - normal + length, density)
+            drawLine(Color(0x2E808A9D), a, b, ruler.half * 2)
+            // The middle band is where a finger takes hold.
+            drawLine(Color(0x1F808A9D), a, b, ruler.half * 2 * Ruler.GRIP)
+            drawLine(Color(0xE63B4252), a + normal, b + normal, 1.5f * density)
+            drawLine(Color(0xE63B4252), a - normal, b - normal, 1.5f * density)
+            val millimetre = density * 160f / 25.4f
+            val count = (w / millimetre).toInt()
+            for (i in -count..count) {
+                val at = along(i * millimetre)
+                val size = if (i % 10 == 0) 0.38f else if (i % 5 == 0) 0.28f else 0.18f
+                drawLine(Color(0xCC3B4252), at - normal, at - normal + normal * size, density)
+                drawLine(Color(0xCC3B4252), at + normal, at + normal - normal * size, density)
             }
         }
 
         @Composable
-        fun handle(at: Offset, label: String, text: String, drag: (Offset, Offset) -> Unit) {
-            val latest by rememberUpdatedState(drag)
-            val spot by rememberUpdatedState(at)
-            val radius = 20 * density
+        fun chip(at: Offset, label: String, text: String, width: Int, click: () -> Unit) {
             Box(
                 Modifier.align(AbsoluteAlignment.TopLeft)
-                    .absoluteOffset { IntOffset((spot.x - radius).roundToInt(), (spot.y - radius).roundToInt()) }
-                    .size(40.dp).clip(CircleShape).background(Color(0xEE3B82F6))
-                    .semantics { contentDescription = label }
-                    .pointerInput(Unit) {
-                        var finger = Offset.Zero
-                        detectDragGestures(onDragStart = { finger = spot }) { change, amount ->
-                            change.consume()
-                            finger += amount
-                            latest(finger, amount)
-                        }
-                    },
+                    .absoluteOffset { IntOffset((at.x - width / 2 * density).roundToInt(), (at.y - 16 * density).roundToInt()) }
+                    .size(width.dp, 32.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xF02B3140))
+                    .clickable(onClick = click).semantics { contentDescription = label },
                 contentAlignment = Alignment.Center,
-            ) { Text(text, color = Color.White, fontSize = 11.sp) }
+            ) { Text(text, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
         }
-        handle(Offset(ruler.x, ruler.y), tr("Move ruler", "تحريك المسطرة"), "") { _, by ->
-            session.ruler?.let { session.ruler = it.copy(x = (it.x + by.x).coerceIn(0f, w), y = (it.y + by.y).coerceIn(0f, h)) }
+        val reading = "${ruler.degrees}\u00B0" + (length?.let { "  %.1f cm".format(it) } ?: "")
+        chip(Offset(ruler.x, ruler.y), tr("Ruler angle", "زاوية المسطرة"), reading, if (length == null) 64 else 124) {
+            session.ruler?.let { session.ruler = it.nextPreset() }
         }
-        val degrees = ((Math.toDegrees(ruler.angle.toDouble()).roundToInt() % 180) + 180) % 180
-        handle(along(reach), tr("Turn ruler", "تدوير المسطرة"), "$degrees") { finger, _ ->
-            session.ruler?.let { session.ruler = it.aimedAt(finger.x, finger.y) }
-        }
+        chip(along(-reach), tr("Put the ruler away", "إخفاء المسطرة"), "\u2715", 32) { session.rulerOn = false }
+
+        val latest by rememberUpdatedState(along(reach))
+        val radius = 20 * density
+        val turn = tr("Turn ruler", "تدوير المسطرة")
+        Box(
+            Modifier.align(AbsoluteAlignment.TopLeft)
+                .absoluteOffset { IntOffset((latest.x - radius).roundToInt(), (latest.y - radius).roundToInt()) }
+                .size(40.dp).clip(CircleShape).background(Color(0xEE3B82F6))
+                .semantics { contentDescription = turn }
+                .pointerInput(Unit) {
+                    var finger = Offset.Zero
+                    detectDragGestures(onDragStart = { finger = latest }) { change, amount ->
+                        change.consume()
+                        finger += amount
+                        session.ruler?.let { session.ruler = it.aimedAt(finger.x, finger.y) }
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) { Icon(InkIcons.Rotate, null, Modifier.size(20.dp), Color.White) }
     }
 }
 

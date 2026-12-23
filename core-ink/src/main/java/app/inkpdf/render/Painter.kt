@@ -11,10 +11,17 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.Typeface
 import android.os.Build
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.BackgroundColorSpan
+import android.text.style.StrikethroughSpan
+import android.text.style.StyleSpan
+import android.text.style.UnderlineSpan
 import app.inkpdf.model.Area
 import app.inkpdf.model.Kind
 import app.inkpdf.model.Nib
@@ -22,6 +29,7 @@ import app.inkpdf.model.Note
 import app.inkpdf.model.NoteType
 import app.inkpdf.model.PageMarks
 import app.inkpdf.model.Stroke
+import app.inkpdf.model.TextStyleBits
 import app.inkpdf.model.isUniform
 import app.inkpdf.model.outline
 import app.inkpdf.model.tapeBase
@@ -115,13 +123,39 @@ object Painter {
         canvas.restore()
     }
 
+    /** The words with their bold, italic, underline, strike and highlight. */
+    private fun styled(n: Note): CharSequence {
+        if (n.runs.isEmpty()) return n.text
+        val out = SpannableString(n.text)
+        var at = 0
+        for (run in n.runs) {
+            val to = minOf(n.text.length, at + run.length)
+            fun mark(bit: Int, span: () -> Any) {
+                if (run.bits and bit != 0 && to > at) out.setSpan(span(), at, to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            mark(TextStyleBits.BOLD) { StyleSpan(Typeface.BOLD) }
+            mark(TextStyleBits.ITALIC) { StyleSpan(Typeface.ITALIC) }
+            mark(TextStyleBits.UNDERLINE) { UnderlineSpan() }
+            mark(TextStyleBits.STRIKE) { StrikethroughSpan() }
+            mark(TextStyleBits.MARK) { BackgroundColorSpan(0x99FFE94A.toInt()) }
+            at = to
+        }
+        return out
+    }
+
     private fun layout(n: Note): StaticLayout {
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG)
         paint.textSize = n.size * U
         paint.color = if (n.type == NoteType.STICKY) 0xFF161823.toInt() else 0xFF000000.toInt() or n.color
         val width = (n.w * U - 2 * pad(n)).toInt().coerceAtLeast(20)
-        return StaticLayout.Builder.obtain(n.text, 0, n.text.length, paint, width)
-            .setAlignment(Layout.Alignment.ALIGN_NORMAL).build()
+        return StaticLayout.Builder.obtain(styled(n), 0, n.text.length, paint, width)
+            .setAlignment(
+                when (n.align) {
+                    1 -> Layout.Alignment.ALIGN_CENTER
+                    2 -> Layout.Alignment.ALIGN_OPPOSITE
+                    else -> Layout.Alignment.ALIGN_NORMAL
+                }
+            ).build()
     }
 
     private fun pad(n: Note) = if (n.type == NoteType.STICKY) n.size * U * 0.5f else 0f

@@ -26,4 +26,4 @@ PDF tools: merge, compress (four levels, with size before and after), images to 
 See FEATURES.md. Manual tests are in TESTING.md, design in ARCHITECTURE.md.
 
 ## Privacy
-Files and ink stay on the device. The internet permission is used only when you tap "Check for updates", which asks GitHub for the newest release and sends nothing about you.
+Files and ink stay on the device. The update check asks GitHub for the newest release (by hand, or daily if you turn that on) and sends nothing about you. The document scanner and text reader are Google's ML Kit: pictures are processed on the phone, Google Play services downloads the models, and the libraries send Google usage and performance diagnostics.

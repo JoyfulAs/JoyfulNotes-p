@@ -156,4 +156,4 @@ jobs:
       - env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           VERSION=$(sed -n 's/^val appVersion = "\(.*\)"/\1/p' app/build.gradle.kts)
-          gh release create "v$VERSION-b$GITHUB_RUN_NUMBER" JoyfulNotes.apk JoyfulNotes-debug.apk --title "JoyfulNotes v$VERSION" --notes "JoyfulNotes.apk is the one to install. It is signed with the JoyfulNotes update key, so it installs over the previous release and keeps your notes. The debug APK is for finding faults and cannot update a normal install." --target "$GITHUB_SHA"
+          gh release create "v$VERSION-b$GITHUB_RUN_NUMBER" JoyfulNotes.apk JoyfulNotes-debug.apk --title "JoyfulNotes v$VERSION" --notes-file RELEASE_NOTES.md --target "$GITHUB_SHA"
