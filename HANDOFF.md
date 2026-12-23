@@ -25,3 +25,8 @@ Still unchecked by eye: Arabic typing box position, ruler icon at real size.
 
 ## Next
 Wait for the user's feedback on the APK from run 51433366707 (artifact expires after 1 day).
+
+## 2026-12-24
+Pages and Edit pages are full screens, 4 per row; the Notes tab is removed. The view zooms out while
+typing. Build and smoke test passed (run 51445576824). Not checked by eye, and not on a tablet.
+Merge and release only after the user approves.
