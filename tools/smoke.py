@@ -30,7 +30,16 @@ def find(label, wait=60, soft=False):
     end = time.time() + wait
     while time.time() < end:
         try:
-            for node in nodes():
+            seen = nodes()
+            # A slow emulator's home screen can raise "isn't responding" over the app under test.
+            if any("Pixel Launcher isn't responding" == n.get("text") for n in seen):
+                for n in seen:
+                    if n.get("text") == "Wait":
+                        x0, y0, x1, y1 = map(int, re.findall(r"\d+", n.get("bounds")))
+                        adb("shell", "input", "tap", str((x0 + x1) // 2), str((y0 + y1) // 2))
+                time.sleep(2)
+                continue
+            for node in seen:
                 if label in (node.get("text"), node.get("content-desc")):
                     x0, y0, x1, y1 = map(int, re.findall(r"\d+", node.get("bounds")))
                     return (x0 + x1) // 2, (y0 + y1) // 2
