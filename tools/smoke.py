@@ -492,7 +492,7 @@ find("/ 1")
 time.sleep(3)
 shot("10-dots-note")
 # Typing straight onto the page.
-tap("Type")
+tap("Write")
 adb("shell", "input", "tap", "300", "700")
 find("Finish writing")
 time.sleep(2)
@@ -515,62 +515,38 @@ find("Page 2")
 layout("11-pages")
 adb("shell", "input", "keyevent", "4")
 time.sleep(1)
-# The app's own scanner: a photo of a page on a dark table, from the picker to a saved PDF.
+# Scanning is reached from PDF tools only, and opens the camera at once.
 tap("Back")
-find("Scan document")
+find("PDF tools")
+expect(not find("Scan document", wait=3, soft=True), "the camera button is still on the home page")
 layout("12-home")
-from PIL import ImageDraw
-table = (60, 50, 45)
-photo = Image.new("RGB", (1200, 1600), table)
-pen = ImageDraw.Draw(photo)
-pen.polygon([(220, 240), (1000, 300), (960, 1340), (180, 1290)], fill=(244, 244, 240))
-for y in range(450, 1150, 70):
-    pen.line([(300, y), (860, y + 40)], fill=(20, 20, 20), width=9)
-photo.save("shots/page.jpg")
-adb("push", "shots/page.jpg", "/sdcard/Pictures/page.jpg")
-adb("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
-    "-d", "file:///sdcard/Pictures/page.jpg")
-time.sleep(5)
-tap("Scan document")
-tap("Photos")
-thumb = None
+tap("PDF tools")
+tap("Scan to PDF")
+# Work through whatever the emulator's camera app asks before and after the shutter.
 for _ in range(20):
-    for node in nodes():
-        if (node.get("content-desc") or "").startswith("Photo taken"):
-            x0, y0, x1, y1 = map(int, re.findall(r"\d+", node.get("bounds")))
-            thumb = (x0 + x1) // 2, (y0 + y1) // 2
-            break
-    if thumb:
+    if find("Save PDF", wait=2, soft=True):
         break
-    time.sleep(1)
-if thumb:
-    adb("shell", "input", "tap", str(thumb[0]), str(thumb[1]))
-    time.sleep(2)
-    for label in ("Add (1)", "Add", "Done"):
-        spot = find(label, wait=3, soft=True)
-        if spot and not find("Save PDF", wait=1, soft=True):
+    for label in ("While using the app", "NEXT", "Next", "Shutter", "Done"):
+        spot = find(label, wait=1, soft=True)
+        if spot:
             adb("shell", "input", "tap", str(spot[0]), str(spot[1]))
-    find("Save PDF")
-    time.sleep(4)
-    layout("13-scan-review")
-    shot("13-scan-review")
-    shown = Image.open("shots/13-scan-review.png").convert("RGB").crop((60, 300, 1020, 1300)).tobytes()
-    left = sum(1 for i in range(0, len(shown), 3)
-               if all(abs(shown[i + c] - table[c]) < 12 for c in range(3))) / (len(shown) / 3)
-    print(f"SCAN table still showing: {left:.3f}")
-    expect(left < 0.03, "the scanner did not cut the page out")
+            time.sleep(3)
+            break
+if find("Save PDF", wait=5, soft=True):
     tap("Crop")
-    find("Whole picture")
-    time.sleep(2)
-    shot("14-scan-crop")
+    done = find("Done")
+    height = int(re.findall(rb"\d+", adb("shell", "wm", "size"))[1])
+    print(f"SCAN crop confirm button at y={done[1]} of {height}")
+    expect(done[1] < height - 150, "the crop confirm button is under the system bar")
+    layout("14-scan-crop")
     tap("Done")
     tap("Save PDF")
     find("/ 1")
-    time.sleep(3)
-    shot("15-scan-saved")
     print("SCAN saved")
 else:
-    print("SCAN SKIPPED: the emulator's photo picker showed no picture")
+    print("SCAN SKIPPED: could not get a picture out of the emulator's camera app")
+    shot("13-camera")
+    print("ON SCREEN:", [n.get("text") or n.get("content-desc") for n in nodes() if n.get("text") or n.get("content-desc")])
     adb("shell", "input", "keyevent", "4")
 alive()
 print("SMOKE TEST PASSED")

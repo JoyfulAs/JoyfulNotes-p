@@ -8,6 +8,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -168,6 +169,7 @@ fun TypingBox(composing: Composing, state: ViewerState) {
         if (at > room * 0.45f || at < 0f) state.pan(Offset(0f, room * 0.25f - at), mayTurn = false)
     }
     val label = with(density) { tr("Writing on the page", "الكتابة على الصفحة") }
+    Box(Modifier.fillMaxSize(), contentAlignment = AbsoluteAlignment.TopLeft) {
     Box(Modifier.absoluteOffset { IntOffset(left.roundToInt(), top.roundToInt()) }) {
         val size = note.size * width
         BasicTextField(
@@ -176,7 +178,7 @@ fun TypingBox(composing: Composing, state: ViewerState) {
             modifier = Modifier
                 .width(with(density) { (note.w * width).toDp() })
                 .background(if (sticky) Color(0xFFFFE97A) else Color.Transparent, RoundedCornerShape(4.dp))
-                .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f), RoundedCornerShape(4.dp))
+                .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f), RoundedCornerShape(6.dp))
                 .padding(with(density) { pad.toDp() })
                 .focusRequester(focus)
                 .semantics { contentDescription = label },
@@ -227,6 +229,7 @@ fun TypingBox(composing: Composing, state: ViewerState) {
             val n = composing.note
             composing.note = n.copy(w = (n.w + by.x / scale).coerceIn(0.15f, 1f - n.x))
         }
+    }
     }
 }
 
@@ -312,9 +315,6 @@ fun TypingBar(model: AppViewModel, composing: Composing, modifier: Modifier = Mo
                     }
                 }
                 divider()
-                icon(InkIcons.Note, tr("Sticky note", "ورقة لاصقة"), note.type == NoteType.STICKY) {
-                    change(note.copy(type = if (note.type == NoteType.STICKY) NoteType.TEXT else NoteType.STICKY))
-                }
                 icon(InkIcons.Pen, tr("Signature", "توقيع")) { model.otherNote(NoteType.SIGNATURE) }
                 icon(InkIcons.Mic, tr("Voice note", "ملاحظة صوتية")) { model.otherNote(NoteType.VOICE) }
                 icon(InkIcons.Trash, tr("Delete this text", "حذف هذا النص")) { model.finishTyping(delete = true) }

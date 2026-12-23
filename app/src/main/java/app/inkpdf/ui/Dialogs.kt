@@ -92,11 +92,8 @@ private fun NoteDialog(model: AppViewModel, session: Session, draft: Draft) {
     }
     fun save() {
         finishRecording()
-        val usable = when (note.type) {
-            NoteType.TEXT, NoteType.STICKY -> note.text.isNotBlank()
-            NoteType.SIGNATURE -> note.lines.isNotEmpty()
-            NoteType.VOICE -> note.audio != null
-        }
+        // Typed writing is written on the page itself; this window holds only signatures and voice.
+        val usable = if (note.type == NoteType.VOICE) note.audio != null else note.lines.isNotEmpty()
         if (usable) {
             if (note.type == NoteType.SIGNATURE) settings.signature = encode(note)
             model.edit(draft.page) { marks ->
@@ -115,31 +112,12 @@ private fun NoteDialog(model: AppViewModel, session: Session, draft: Draft) {
                 close()
             }) { Text(if (draft.isNew) tr("Cancel", "إلغاء") else tr("Delete", "حذف")) }
         },
-        title = { Text(tr("Note", "ملاحظة")) },
+        title = {
+            Text(if (note.type == NoteType.VOICE) tr("Voice", "صوت") else tr("Signature", "توقيع"))
+        },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
-                Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        NoteType.TEXT to tr("Text", "نص"), NoteType.STICKY to tr("Sticky note", "ورقة لاصقة"),
-                        NoteType.SIGNATURE to tr("Signature", "توقيع"), NoteType.VOICE to tr("Voice", "صوت"),
-                    ).forEach { (type, label) ->
-                        FilterChip(note.type == type, { finishRecording(); note = note.copy(type = type) }, { Text(label) })
-                    }
-                }
                 when (note.type) {
-                    NoteType.TEXT, NoteType.STICKY -> {
-                        OutlinedTextField(
-                            note.text, { note = note.copy(text = it) }, Modifier.fillMaxWidth(),
-                            placeholder = { Text(tr("Type here…", "اكتب هنا…")) }, minLines = 3,
-                            textStyle = TextStyle(textDirection = TextDirection.Content),
-                        )
-                        if (note.type == NoteType.TEXT) {
-                            Swatches(PEN_COLORS, settings.customPen, { settings.customPen = it }, note.color) {
-                                note = note.copy(color = it)
-                            }
-                        }
-                        Amount(tr("Size", "الحجم"), note.size * 1000, 16f..70f) { note = note.copy(size = it / 1000) }
-                    }
                     NoteType.SIGNATURE -> {
                         SignaturePad(note.lines) { lines -> note = note.copy(lines = lines, ratio = 0.45f) }
                         Row {
@@ -166,6 +144,7 @@ private fun NoteDialog(model: AppViewModel, session: Session, draft: Draft) {
                             TextButton(onClick = { model.voice.play(file) }) { Text(tr("Play", "تشغيل")) }
                         }
                     }
+                    else -> Unit
                 }
             }
         },

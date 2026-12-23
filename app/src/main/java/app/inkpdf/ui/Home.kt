@@ -105,11 +105,6 @@ fun Home(model: AppViewModel, dark: Boolean, choose: () -> Unit, elsewhere: () -
         // Nothing is shown until the books are read, so the welcome page never flashes past.
         val books = model.recent ?: return@Column
         if (books.isEmpty()) {
-            val scan = rememberScanner(model)
-            androidx.compose.material3.OutlinedButton(onClick = scan, Modifier.align(Alignment.CenterHorizontally).padding(top = 12.dp)) {
-                Icon(InkIcons.Camera, null, Modifier.size(18.dp))
-                Text(tr("Scan document", "مسح مستند"), Modifier.padding(start = 8.dp))
-            }
             Welcome(model, choose, elsewhere) { newNoteOpen = true }
         } else {
             Shelf(model, books, choose, elsewhere, backUp) { newNoteOpen = true }
@@ -355,10 +350,6 @@ private fun Shelf(model: AppViewModel, books: List<Book>, choose: () -> Unit, el
             Modifier.align(Alignment.BottomEnd).padding(20.dp),
             Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally,
         ) {
-            val scan = rememberScanner(model)
-            FloatingActionButton(onClick = scan, containerColor = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.primary) {
-                Icon(InkIcons.Camera, tr("Scan document", "مسح مستند"))
-            }
             FloatingActionButton(onClick = choose, modifier = Modifier.size(64.dp), shape = CircleShape, containerColor = MaterialTheme.colorScheme.primary, contentColor = Color.White) {
                 Icon(InkIcons.Add, tr("Add a PDF", "إضافة PDF"), Modifier.size(30.dp))
             }
@@ -403,7 +394,7 @@ private fun NewNoteDialog(
     var customWidth by remember { mutableStateOf("210") }
     var customHeight by remember { mutableStateOf("297") }
     var background by remember { mutableIntStateOf(0xFFFFFF) }
-    var customHex by remember { mutableStateOf("FFF3D6") }
+    var picking by remember { mutableStateOf(false) }
     var customColor by remember { mutableStateOf(false) }
 
     val widthMm = when (pageSize) {
@@ -418,8 +409,6 @@ private fun NewNoteDialog(
     }
     val validSize = widthMm != null && heightMm != null &&
         widthMm in 80f..508f && heightMm in 80f..508f
-    val parsedHex = app.inkpdf.model.parseHexColor(customHex)
-    val validColor = !customColor || (parsedHex != null && parsedHex in 0..0xFFFFFF)
 
     AlertDialog(
         onDismissRequest = dismiss,
@@ -473,20 +462,20 @@ private fun NewNoteDialog(
                             customColor = false
                         }, { Text(label, fontSize = 11.sp) })
                     }
-                    FilterChip(customColor, { customColor = true }, { Text(tr("Custom", "مخصص")) })
-                }
-                if (customColor) {
-                    OutlinedTextField(
-                        customHex,
-                        {
-                            customHex = it.filter { ch -> ch.isDigit() || ch.lowercaseChar() in 'a'..'f' }.take(6)
-                            app.inkpdf.model.parseHexColor(customHex)?.let { background = it }
-                        },
-                        label = { Text(tr("Hex color", "رمز اللون")) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        isError = !validColor,
+                    FilterChip(
+                        customColor, { picking = true }, { Text(tr("Custom", "مخصص")) },
+                        leadingIcon = if (customColor) {
+                            { Box(Modifier.size(16.dp).background(rgb(background), CircleShape).border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)) }
+                        } else null,
                     )
+                }
+                // The same colour picker the pen uses.
+                if (picking) {
+                    AddColor(background, { picking = false }) {
+                        background = it
+                        customColor = true
+                        picking = false
+                    }
                 }
                 if (!validSize) Text(tr("Enter a page size between 80 and 508 mm.", "أدخل حجماً بين 80 و508 مم."), color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
             }
@@ -496,10 +485,9 @@ private fun NewNoteDialog(
                 onClick = {
                     val w = widthMm ?: return@TextButton
                     val h = heightMm ?: return@TextButton
-                    val chosenColor = if (customColor) parsedHex ?: background else background
-                    create(title, template, chosenColor, w / 25.4f * 72f, h / 25.4f * 72f)
+                    create(title, template, background, w / 25.4f * 72f, h / 25.4f * 72f)
                 },
-                enabled = title.isNotBlank() && validSize && validColor,
+                enabled = title.isNotBlank() && validSize,
             ) { Text(tr("Create", "إنشاء")) }
         },
         dismissButton = { TextButton(onClick = dismiss) { Text(tr("Cancel", "إلغاء")) } },

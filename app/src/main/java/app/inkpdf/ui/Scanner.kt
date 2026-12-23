@@ -2,14 +2,11 @@ package app.inkpdf.ui
 
 import android.net.Uri
 import androidx.activity.compose.BackHandler
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import app.inkpdf.model.Crop
 import java.io.File
@@ -73,47 +70,27 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Asks where the page comes from: the phone's camera app or a picture already on the phone.
- * The page is then found, cut out and cleaned up by the app itself, with no connection.
+ * Opens the phone's camera app straight away. The page is then found, cut out and cleaned up by
+ * the app itself, with no connection. Pictures already on the phone go through "Images to PDF".
  */
 @Composable
 fun rememberScanner(model: AppViewModel): () -> Unit {
     val context = LocalContext.current
-    var asking by remember { mutableStateOf(false) }
     var shot by rememberSaveable { mutableStateOf("") }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
         val file = File(shot)
         if (taken && file.length() > 0) model.scanned(listOf(Uri.fromFile(file)))
     }
-    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { model.scanned(it) }
-    val failed = "No camera app could be opened. Choose a photo instead." to
-        "تعذر فتح تطبيق الكاميرا. اختر صورة بدلاً من ذلك."
-    if (asking) {
-        AlertDialog(
-            onDismissRequest = { asking = false },
-            title = { Text(tr("Scan a page", "مسح صفحة")) },
-            text = { Text(tr("The pictures stay on this phone.", "تبقى الصور على هذا الهاتف.")) },
-            confirmButton = {
-                TextButton({
-                    asking = false
-                    runCatching {
-                        val file = File(context.cacheDir, "shared/scan-shot.jpg")
-                        file.parentFile?.mkdirs()
-                        file.delete()
-                        shot = file.path
-                        camera.launch(FileProvider.getUriForFile(context, context.packageName + ".shared", file))
-                    }.onFailure { model.message = failed }
-                }) { Text(tr("Camera", "الكاميرا")) }
-            },
-            dismissButton = {
-                TextButton({
-                    asking = false
-                    gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                }) { Text(tr("Photos", "الصور")) }
-            },
-        )
+    val failed = "No camera app could be opened." to "تعذر فتح تطبيق الكاميرا."
+    return {
+        runCatching {
+            val file = File(context.cacheDir, "shared/scan-shot.jpg")
+            file.parentFile?.mkdirs()
+            file.delete()
+            shot = file.path
+            camera.launch(FileProvider.getUriForFile(context, context.packageName + ".shared", file))
+        }.onFailure { model.message = failed }
     }
-    return { asking = true }
 }
 
 /** Dragging the four corners onto the edges of the page. */
@@ -124,53 +101,56 @@ private fun CropDialog(page: ScanPage, close: () -> Unit, done: (Crop) -> Unit) 
         value = withContext(Dispatchers.IO) { ScanImages.load(page.file, 1200, ScanLook.ORIGINAL, page.turn)?.asImageBitmap() }
     }
     val colors = MaterialTheme.colorScheme
-    Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = colors.background) {
-            Column(Modifier.safeDrawingPadding()) {
-                Box(Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                    picture?.let { image ->
-                        Box(Modifier.aspectRatio(image.width.toFloat() / image.height)) {
-                            Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
-                            Canvas(
-                                Modifier.fillMaxSize().pointerInput(page) {
-                                    var corner = 0
-                                    detectDragGestures(
-                                        onDragStart = { at ->
-                                            corner = (0..3).minBy { i ->
-                                                val (x, y) = Crop.turned(crop.x(i), crop.y(i), page.turn)
-                                                (Offset(x * size.width, y * size.height) - at).getDistanceSquared()
-                                            }
-                                        },
-                                    ) { change, amount ->
-                                        change.consume()
-                                        val (x, y) = Crop.turned(crop.x(corner), crop.y(corner), page.turn)
-                                        val (nx, ny) = Crop.turned(
-                                            (x + amount.x / size.width).coerceIn(0f, 1f),
-                                            (y + amount.y / size.height).coerceIn(0f, 1f),
-                                            -page.turn,
-                                        )
-                                        crop = crop.moved(corner, nx, ny)
-                                    }
-                                },
-                            ) {
-                                val points = (0..3).map { i ->
-                                    val (x, y) = Crop.turned(crop.x(i), crop.y(i), page.turn)
-                                    Offset(x * size.width, y * size.height)
+    // An ordinary full screen, not a dialog window, so the buttons stay above the system bar.
+    BackHandler(onBack = close)
+    Surface(Modifier.fillMaxSize(), color = colors.background) {
+        Column(Modifier.safeDrawingPadding()) {
+            Box(Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                picture?.let { image ->
+                    Box(Modifier.aspectRatio(image.width.toFloat() / image.height)) {
+                        Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+                        Canvas(
+                            Modifier.fillMaxSize().pointerInput(page) {
+                                var corner = 0
+                                detectDragGestures(
+                                    onDragStart = { at ->
+                                        corner = (0..3).minBy { i ->
+                                            val (x, y) = Crop.turned(crop.x(i), crop.y(i), page.turn)
+                                            (Offset(x * size.width, y * size.height) - at).getDistanceSquared()
+                                        }
+                                    },
+                                ) { change, amount ->
+                                    change.consume()
+                                    val (x, y) = Crop.turned(crop.x(corner), crop.y(corner), page.turn)
+                                    val (nx, ny) = Crop.turned(
+                                        (x + amount.x / size.width).coerceIn(0f, 1f),
+                                        (y + amount.y / size.height).coerceIn(0f, 1f),
+                                        -page.turn,
+                                    )
+                                    crop = crop.moved(corner, nx, ny)
                                 }
-                                points.indices.forEach { drawLine(colors.primary, points[it], points[(it + 1) % 4], 2.dp.toPx()) }
-                                points.forEach {
-                                    drawCircle(colors.primary, 12.dp.toPx(), it)
-                                    drawCircle(colors.onPrimary, 5.dp.toPx(), it)
-                                }
+                            },
+                        ) {
+                            val points = (0..3).map { i ->
+                                val (x, y) = Crop.turned(crop.x(i), crop.y(i), page.turn)
+                                Offset(x * size.width, y * size.height)
+                            }
+                            points.indices.forEach { drawLine(colors.primary, points[it], points[(it + 1) % 4], 2.dp.toPx()) }
+                            points.forEach {
+                                drawCircle(colors.primary, 12.dp.toPx(), it)
+                                drawCircle(colors.onPrimary, 5.dp.toPx(), it)
                             }
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(8.dp), Arrangement.SpaceBetween) {
-                    TextButton(close) { Text(tr("Cancel", "إلغاء")) }
-                    TextButton({ crop = Crop.WHOLE }) { Text(tr("Whole picture", "الصورة كلها")) }
-                    Button({ done(crop) }) { Text(tr("Done", "تم")) }
-                }
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 28.dp),
+                Arrangement.SpaceBetween, Alignment.CenterVertically,
+            ) {
+                TextButton(close) { Text(tr("Cancel", "إلغاء")) }
+                TextButton({ crop = Crop.WHOLE }) { Text(tr("Whole picture", "الصورة كلها")) }
+                Button({ done(crop) }) { Text(tr("Done", "تم")) }
             }
         }
     }
