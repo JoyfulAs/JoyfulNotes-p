@@ -14,8 +14,7 @@ User's requests after testing, and what was done:
    Check it draws above the scan screen.
 3. Camera button removed from the home page. Done.
 4. New note "Custom" colour uses the pen's colour picker (AddColor). Done.
-5. "Write" should show in PDFs instead of "note": only the English label "Type" became "Write".
-   The Arabic label was already "كتابة", so the place the user means may not be found. Check.
+5. The PDF tool is labelled "Type" (user asked for it back on 2026-12-23). Done.
 6. Old note window must go; mic and signature open only their own part. Done: sticky button removed,
    window holds only signature or voice. Unclear whether "Notes" tab in Pages and home "New note"
    should also go: ask the user.

@@ -407,7 +407,7 @@ private fun Toolbar(
         width = if (tape) 0f else settings.highlightWidth / 48,
     ) { choose(Tool.HIGHLIGHT) }
     item(InkIcons.Erase, tr("Erase", "ممحاة"), settings.tool == Tool.ERASE) { choose(Tool.ERASE) }
-    item(InkIcons.Text, tr("Write", "كتابة"), settings.tool == Tool.NOTE) { settings.tool = Tool.NOTE }
+    item(InkIcons.Text, tr("Type", "كتابة"), settings.tool == Tool.NOTE) { settings.tool = Tool.NOTE }
     item(InkIcons.Select, tr("Select", "تحديد"), settings.tool == Tool.SELECT) { settings.tool = Tool.SELECT }
     item(InkIcons.Undo, tr("Undo", "تراجع"), false, enabled = model.canUndo) { model.undo()?.let(showPage) }
     item(InkIcons.Redo, tr("Redo", "إعادة"), false, enabled = model.canRedo) { model.redo()?.let(showPage) }
@@ -516,7 +516,7 @@ private fun NoteList(model: AppViewModel, pick: (Int) -> Unit) {
     if (pages.isEmpty()) {
         Text(
             tr(
-                "Nothing yet. Pick Write and tap the page.",
+                "Nothing yet. Pick Type and tap the page.",
                 "لا شيء بعد. اختر أداة الكتابة واضغط على الصفحة.",
             ),
             Modifier.padding(vertical = 24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,

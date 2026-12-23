@@ -492,7 +492,7 @@ find("/ 1")
 time.sleep(3)
 shot("10-dots-note")
 # Typing straight onto the page.
-tap("Write")
+tap("Type")
 adb("shell", "input", "tap", "300", "700")
 find("Finish writing")
 time.sleep(2)
