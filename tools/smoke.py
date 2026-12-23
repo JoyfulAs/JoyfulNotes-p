@@ -438,7 +438,7 @@ alive()
 
 # The About page and its tutorial.
 tap("Menu")
-tap("Settings and about")
+tap("Settings")
 find("AlSayedAzzam")
 shot("8-about")
 tap("Close about")
@@ -459,7 +459,7 @@ time.sleep(1)
 layout("9a-default")
 find("Pen settings", wait=5)
 tap("Menu")
-tap("Settings and about")
+tap("Settings")
 for label in ("Hide the top bar (Back and Menu float in the corners)", "Short page bar (swipe and fit move to Menu)"):
     scroll_to(label)
     if label.startswith("Short page bar"):
