@@ -75,6 +75,9 @@ class Composing(val page: Int, note: Note) {
     var note by mutableStateOf(note)
     var selection by mutableStateOf(TextRange(note.text.length))
 
+    /** What the keyboard is still putting together; dropping it breaks suggestions and Arabic input. */
+    var composition by mutableStateOf<TextRange?>(null)
+
     /** The style the next typed letter takes. */
     var bits by mutableIntStateOf(0)
 
@@ -83,12 +86,14 @@ class Composing(val page: Int, note: Note) {
     fun take(w: Writing) {
         note = note.copy(text = w.text, runs = w.runs)
         selection = TextRange(w.start, w.end)
+        composition = null
     }
 
     fun typed(value: TextFieldValue) {
         val old = writing()
         val range = value.selection
         if (value.text == note.text) {
+            composition = value.composition
             if (range != selection) {
                 selection = range
                 bits = Typing.styleAt(writing())
@@ -96,7 +101,10 @@ class Composing(val page: Int, note: Note) {
             return
         }
         val runs = Typing.restyle(note.text, value.text, note.runs, bits, range.end)
-        take(Typing.carryOn(old, Writing(value.text, runs, range.start, range.end)))
+        val next = Typing.carryOn(old, Writing(value.text, runs, range.start, range.end))
+        take(next)
+        // Unless a list marker was added or removed, the keyboard may carry on where it was.
+        if (next.text == value.text) composition = value.composition
     }
 
     /** Bold and the like: on the selection, or for what is typed next. */
@@ -163,7 +171,7 @@ fun TypingBox(composing: Composing, state: ViewerState) {
     Box(Modifier.absoluteOffset { IntOffset(left.roundToInt(), top.roundToInt()) }) {
         val size = note.size * width
         BasicTextField(
-            value = TextFieldValue(note.text, composing.selection),
+            value = TextFieldValue(note.text, composing.selection, composing.composition),
             onValueChange = composing::typed,
             modifier = Modifier
                 .width(with(density) { (note.w * width).toDp() })

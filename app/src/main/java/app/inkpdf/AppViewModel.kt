@@ -33,6 +33,7 @@ import app.inkpdf.ui.Draft
 import app.inkpdf.ui.ScanDraft
 import app.inkpdf.ui.ScanPage
 import app.inkpdf.data.ScanImages
+import app.inkpdf.model.ScanLook
 import app.inkpdf.pdf.ScanPdf
 import app.inkpdf.pdf.ScanSheet
 import kotlinx.coroutines.CancellationException
@@ -304,7 +305,7 @@ class AppViewModel @Inject constructor(
                         val cleaned = File(scanFolder, "clean-$i.jpg")
                         cleaned.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it) }
                         bitmap.recycle()
-                        ScanSheet(cleaned, words)
+                        ScanSheet(cleaned, words, look == ScanLook.BLACK_WHITE)
                     }
                     val target = File(scanFolder, "scan.pdf")
                     ScanPdf.write(sheets, target, cards)

@@ -18,7 +18,7 @@ import java.io.File
 data class ScanWord(val text: String, val left: Float, val top: Float, val width: Float, val height: Float)
 
 /** One cleaned-up picture of a page and the words found on it. */
-class ScanSheet(val picture: File, val words: List<ScanWord> = emptyList())
+class ScanSheet(val picture: File, val words: List<ScanWord> = emptyList(), val blackAndWhite: Boolean = false)
 
 /** Makes a PDF of scanned pages. Found words are written invisibly, so the file can be searched. */
 object ScanPdf {
@@ -69,15 +69,19 @@ object ScanPdf {
         doc.addPage(page)
         PDPageContentStream(doc, page).use { out ->
             placed.forEach { p ->
-                out.drawImage(picture(doc, p.sheet.picture), p.x, p.y, p.w, p.h)
+                out.drawImage(picture(doc, p.sheet), p.x, p.y, p.w, p.h)
                 words(out, p)
             }
         }
     }
 
-    /** Black-and-white pages are stored at one bit per pixel; everything else as it is, in JPEG. */
-    private fun picture(doc: PDDocument, file: File): PDImageXObject {
-        val bitmap: Bitmap? = BitmapFactory.decodeFile(file.path)
+    /**
+     * Pages made black and white are stored at one bit per pixel. Everything else stays JPEG, so
+     * faint pencil and small photographs are never thresholded away.
+     */
+    private fun picture(doc: PDDocument, sheet: ScanSheet): PDImageXObject {
+        val file = sheet.picture
+        val bitmap: Bitmap? = if (sheet.blackAndWhite) BitmapFactory.decodeFile(file.path) else null
         val bits = bitmap?.let { PdfTools.oneBit(it) }
         if (bitmap != null && bits != null) {
             val image = PDImageXObject(
