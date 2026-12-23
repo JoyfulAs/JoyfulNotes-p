@@ -9,7 +9,7 @@ plugins {
 }
 
 // Every update adds 0.01.
-val appVersion = "0.908"
+val appVersion = "0.909"
 
 // Release signing is supplied by protected environment variables, never by a committed file.
 val signingKeystoreBase64 = providers.environmentVariable("ANDROID_SIGNING_KEYSTORE_BASE64").orNull
@@ -96,9 +96,6 @@ dependencies {
     implementation("com.google.dagger:hilt-android:2.52")
     ksp("com.google.dagger:hilt-android-compiler:2.52")
     implementation("androidx.graphics:graphics-core:1.0.2")
-    // The camera scanner and the text reader both run on the phone, inside Google Play services.
-    implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0")
-    implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.1")
     implementation(project(":core-ink"))
     implementation(project(":core-pdf"))
 }

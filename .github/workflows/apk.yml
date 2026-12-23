@@ -12,7 +12,7 @@ on:
         type: boolean
         default: false
       publish:
-        description: 'Also publish a GitHub release so the in-app "Check for updates" can find it (main only)'
+        description: 'Also publish a GitHub release for people to download (main only)'
         type: boolean
         default: false
 
@@ -98,6 +98,17 @@ jobs:
             cp app/build/outputs/apk/debug/app-debug.apk JoyfulNotes.apk
           fi
           cp app/build/outputs/apk/debug/app-debug.apk JoyfulNotes-debug.apk
+
+      - name: Make sure the app cannot reach the internet
+        run: |
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          for apk in JoyfulNotes.apk JoyfulNotes-debug.apk; do
+            listed=$("$AAPT" dump permissions "$apk")
+            echo "$listed"
+            if echo "$listed" | grep -q -E 'permission\.(INTERNET|ACCESS_NETWORK_STATE)'; then
+              echo "::error::$apk asks for network access"; exit 1
+            fi
+          done
 
       - uses: actions/upload-artifact@v4
         with: { name: JoyfulNotes-apk, path: '*.apk', retention-days: 1 }

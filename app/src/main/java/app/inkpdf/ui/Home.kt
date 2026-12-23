@@ -132,11 +132,6 @@ private fun Header(model: AppViewModel, dark: Boolean) {
     Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Image(painterResource(if (dark) R.drawable.logo_night else R.drawable.logo_day), "JoyfulNotes", Modifier.height(26.dp))
         Spacer(Modifier.weight(1f))
-        model.newerVersion?.let { newer ->
-            TextButton(onClick = { model.update = app.inkpdf.data.UpdateState.Newer(newer) }) {
-                Text(tr("Update ${newer.version}", "تحديث ${newer.version}"))
-            }
-        }
         IconButton(onClick = { model.showTools = true }) {
             Icon(InkIcons.Tools, tr("PDF tools", "أدوات PDF"))
         }
@@ -144,7 +139,6 @@ private fun Header(model: AppViewModel, dark: Boolean) {
             Icon(InkIcons.Sliders, tr("Settings", "الإعدادات"))
         }
     }
-    model.update?.let { UpdateDialog(model, it) }
 }
 
 @Composable

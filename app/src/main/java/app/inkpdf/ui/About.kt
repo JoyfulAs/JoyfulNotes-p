@@ -144,8 +144,16 @@ fun About(model: AppViewModel, dark: Boolean, close: () -> Unit) {
                         onClick = { loader.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
                         Modifier.fillMaxWidth(),
                     ) { Text(tr("Restore a backup", "استعادة نسخة احتياطية")) }
-                    OutlinedButton(onClick = { model.checkForUpdate() }, Modifier.fillMaxWidth()) {
-                        Text(tr("Check for updates", "البحث عن تحديث"))
+                    val context = androidx.compose.ui.platform.LocalContext.current
+                    // The app has no internet access, so new versions are fetched by the browser.
+                    OutlinedButton(
+                        onClick = {
+                            val page = android.net.Uri.parse("https://github.com/JoyfulAs/JoyfulNotes-p/releases/latest")
+                            runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, page)) }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(tr("Get new versions (opens browser)", "تنزيل الإصدارات الجديدة (يفتح المتصفح)"))
                     }
                 }
                 item {

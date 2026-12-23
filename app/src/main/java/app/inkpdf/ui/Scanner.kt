@@ -1,9 +1,19 @@
 package app.inkpdf.ui
 
-import android.app.Activity
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.FileProvider
+import app.inkpdf.model.Crop
+import java.io.File
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -59,36 +69,109 @@ import androidx.compose.ui.unit.sp
 import app.inkpdf.AppViewModel
 import app.inkpdf.data.ScanImages
 import app.inkpdf.model.ScanLook
-import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
-import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
-import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Opens the camera scanner of Google Play services: it finds the page's edges, takes the picture,
- * lets the corners be adjusted and takes pictures from the gallery too.
+ * Asks where the page comes from: the phone's camera app or a picture already on the phone.
+ * The page is then found, cut out and cleaned up by the app itself, with no connection.
  */
 @Composable
 fun rememberScanner(model: AppViewModel): () -> Unit {
-    val activity = LocalContext.current as? Activity
-    val result = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { done ->
-        if (done.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
-        val pages = GmsDocumentScanningResult.fromActivityResultIntent(done.data)?.pages.orEmpty()
-        model.scanned(pages.map { it.imageUri })
+    val context = LocalContext.current
+    var asking by remember { mutableStateOf(false) }
+    var shot by rememberSaveable { mutableStateOf("") }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
+        val file = File(shot)
+        if (taken && file.length() > 0) model.scanned(listOf(Uri.fromFile(file)))
     }
-    val failed = "The scanner could not start. It needs Google Play services, and an internet connection the first time." to
-        "تعذر تشغيل الماسح. يحتاج إلى خدمات Google Play، وإلى اتصال بالإنترنت في المرة الأولى."
-    return {
-        if (activity != null) {
-            val options = GmsDocumentScannerOptions.Builder()
-                .setGalleryImportAllowed(true)
-                .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
-                .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
-                .build()
-            GmsDocumentScanning.getClient(options).getStartScanIntent(activity)
-                .addOnSuccessListener { result.launch(IntentSenderRequest.Builder(it).build()) }
-                .addOnFailureListener { model.message = failed }
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { model.scanned(it) }
+    val failed = "No camera app could be opened. Choose a photo instead." to
+        "تعذر فتح تطبيق الكاميرا. اختر صورة بدلاً من ذلك."
+    if (asking) {
+        AlertDialog(
+            onDismissRequest = { asking = false },
+            title = { Text(tr("Scan a page", "مسح صفحة")) },
+            text = { Text(tr("The pictures stay on this phone.", "تبقى الصور على هذا الهاتف.")) },
+            confirmButton = {
+                TextButton({
+                    asking = false
+                    runCatching {
+                        val file = File(context.cacheDir, "shared/scan-shot.jpg")
+                        file.parentFile?.mkdirs()
+                        file.delete()
+                        shot = file.path
+                        camera.launch(FileProvider.getUriForFile(context, context.packageName + ".shared", file))
+                    }.onFailure { model.message = failed }
+                }) { Text(tr("Camera", "الكاميرا")) }
+            },
+            dismissButton = {
+                TextButton({
+                    asking = false
+                    gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }) { Text(tr("Photos", "الصور")) }
+            },
+        )
+    }
+    return { asking = true }
+}
+
+/** Dragging the four corners onto the edges of the page. */
+@Composable
+private fun CropDialog(page: ScanPage, close: () -> Unit, done: (Crop) -> Unit) {
+    var crop by remember { mutableStateOf(page.crop) }
+    val picture by produceState<ImageBitmap?>(null, page) {
+        value = withContext(Dispatchers.IO) { ScanImages.load(page.file, 1200, ScanLook.ORIGINAL, page.turn)?.asImageBitmap() }
+    }
+    val colors = MaterialTheme.colorScheme
+    Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize(), color = colors.background) {
+            Column(Modifier.safeDrawingPadding()) {
+                Box(Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                    picture?.let { image ->
+                        Box(Modifier.aspectRatio(image.width.toFloat() / image.height)) {
+                            Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+                            Canvas(
+                                Modifier.fillMaxSize().pointerInput(page) {
+                                    var corner = 0
+                                    detectDragGestures(
+                                        onDragStart = { at ->
+                                            corner = (0..3).minBy { i ->
+                                                val (x, y) = Crop.turned(crop.x(i), crop.y(i), page.turn)
+                                                (Offset(x * size.width, y * size.height) - at).getDistanceSquared()
+                                            }
+                                        },
+                                    ) { change, amount ->
+                                        change.consume()
+                                        val (x, y) = Crop.turned(crop.x(corner), crop.y(corner), page.turn)
+                                        val (nx, ny) = Crop.turned(
+                                            (x + amount.x / size.width).coerceIn(0f, 1f),
+                                            (y + amount.y / size.height).coerceIn(0f, 1f),
+                                            -page.turn,
+                                        )
+                                        crop = crop.moved(corner, nx, ny)
+                                    }
+                                },
+                            ) {
+                                val points = (0..3).map { i ->
+                                    val (x, y) = Crop.turned(crop.x(i), crop.y(i), page.turn)
+                                    Offset(x * size.width, y * size.height)
+                                }
+                                points.indices.forEach { drawLine(colors.primary, points[it], points[(it + 1) % 4], 2.dp.toPx()) }
+                                points.forEach {
+                                    drawCircle(colors.primary, 12.dp.toPx(), it)
+                                    drawCircle(colors.onPrimary, 5.dp.toPx(), it)
+                                }
+                            }
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(8.dp), Arrangement.SpaceBetween) {
+                    TextButton(close) { Text(tr("Cancel", "إلغاء")) }
+                    TextButton({ crop = Crop.WHOLE }) { Text(tr("Whole picture", "الصورة كلها")) }
+                    Button({ done(crop) }) { Text(tr("Done", "تم")) }
+                }
+            }
         }
     }
 }
@@ -99,6 +182,7 @@ fun ScanScreen(model: AppViewModel, draft: ScanDraft) {
     var at by remember { mutableIntStateOf(0) }
     val index = at.coerceIn(0, maxOf(0, draft.pages.lastIndex))
     var leaving by remember { mutableStateOf(false) }
+    var cropping by remember { mutableStateOf(false) }
     val more = rememberScanner(model)
     val colors = MaterialTheme.colorScheme
     BackHandler { leaving = true }
@@ -119,7 +203,7 @@ fun ScanScreen(model: AppViewModel, draft: ScanDraft) {
                 if (page != null) {
                     val picture by produceState<ImageBitmap?>(null, page, draft.look) {
                         value = withContext(Dispatchers.IO) {
-                            ScanImages.load(page.file, 1200, draft.look, page.turn)?.asImageBitmap()
+                            ScanImages.load(page.file, 1200, draft.look, page.turn, page.crop)?.asImageBitmap()
                         }
                     }
                     picture?.let { Image(it, null, Modifier.fillMaxSize().padding(12.dp), contentScale = ContentScale.Fit) }
@@ -129,7 +213,7 @@ fun ScanScreen(model: AppViewModel, draft: ScanDraft) {
             LazyRow(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 itemsIndexed(draft.pages) { i, item ->
                     val thumb by produceState<ImageBitmap?>(null, item) {
-                        value = withContext(Dispatchers.IO) { ScanImages.load(item.file, 200, ScanLook.ORIGINAL, item.turn)?.asImageBitmap() }
+                        value = withContext(Dispatchers.IO) { ScanImages.load(item.file, 200, ScanLook.ORIGINAL, item.turn, item.crop)?.asImageBitmap() }
                     }
                     val name = tr("Scanned page ", "الصفحة الممسوحة ") + (i + 1)
                     Box(
@@ -154,6 +238,7 @@ fun ScanScreen(model: AppViewModel, draft: ScanDraft) {
             }
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
                 action(InkIcons.Camera, tr("Add", "إضافة")) { more() }
+                action(InkIcons.Crop, tr("Crop", "قص"), page != null) { cropping = true }
                 action(InkIcons.Rotate, tr("Rotate", "تدوير"), page != null) { draft.turn(index) }
                 action(InkIcons.Left, tr("Earlier", "للأمام"), index > 0) { draft.move(index, index - 1); at = index - 1 }
                 action(InkIcons.Right, tr("Later", "للخلف"), index < draft.pages.lastIndex) { draft.move(index, index + 1); at = index + 1 }
@@ -177,14 +262,16 @@ fun ScanScreen(model: AppViewModel, draft: ScanDraft) {
                 Switch(on, change)
             }
             option(tr("ID card: two sides on one page", "بطاقة هوية: الوجهان في صفحة واحدة"), draft.cards) { draft.cards = it }
-            option(tr("Make text searchable (English letters)", "جعل النص قابلاً للبحث (الحروف الإنجليزية)"), draft.searchable) {
-                draft.searchable = it
-            }
             OutlinedTextField(
                 draft.name, { draft.name = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 singleLine = true, label = { Text(tr("Name", "الاسم")) },
             )
         }
+    }
+
+    val cut = draft.pages.getOrNull(index)
+    if (cropping && cut != null) {
+        CropDialog(cut, { cropping = false }) { draft.pages[index] = cut.copy(crop = it); cropping = false }
     }
 
     if (leaving) {

@@ -98,7 +98,6 @@ fun InkApp(model: AppViewModel, onDarkChange: (Boolean) -> Unit, onFullScreen: (
                     SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 84.dp))
 
                     model.passwordRequest?.let { PasswordDialog(model, it) }
-                    model.update?.let { UpdateDialog(model, it) }
 
                     if (model.busy) {
                         Box(

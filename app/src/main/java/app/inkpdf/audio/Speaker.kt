@@ -5,10 +5,11 @@ import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import app.inkpdf.model.isRtl
 import java.util.Locale
 
-/** Reads text aloud with the device's own voices. */
+/** Reads text aloud, only with voices that work on the phone without a connection. */
 class Speaker(context: Context) {
     private val main = Handler(Looper.getMainLooper())
     private var ready = false
@@ -37,11 +38,18 @@ class Speaker(context: Context) {
         })
     }
 
-    fun speak(text: String, onDone: () -> Unit) {
+    fun speak(text: String, onNoVoice: () -> Unit, onDone: () -> Unit) {
         done = onDone
-        val say = {
+        val say = say@{
             turn++
-            engine.language = if (isRtl(text)) Locale("ar") else Locale.ENGLISH
+            val wanted = if (isRtl(text)) Locale("ar") else Locale.ENGLISH
+            val voice = offlineVoice(wanted)
+            // Never fall back to a voice that would send the text away to be spoken.
+            if (voice == null || engine.setVoice(voice) != TextToSpeech.SUCCESS) {
+                onNoVoice()
+                onDone()
+                return@say
+            }
             val parts = text.chunked(TextToSpeech.getMaxSpeechInputLength() - 1)
             parts.forEachIndexed { i, part ->
                 val id = if (i == parts.lastIndex) "$turn-last" else "$turn-$i"
@@ -50,6 +58,15 @@ class Speaker(context: Context) {
         }
         if (ready) say() else waiting = say
     }
+
+    private fun offlineVoice(wanted: Locale): Voice? = runCatching {
+        val usable = engine.voices.orEmpty().filter {
+            it.locale.language == wanted.language && !it.isNetworkConnectionRequired &&
+                TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty()
+        }
+        val usual = engine.defaultVoice?.name
+        usable.firstOrNull { it.name == usual } ?: usable.maxByOrNull { it.quality }
+    }.getOrNull()
 
     fun stop() {
         turn++

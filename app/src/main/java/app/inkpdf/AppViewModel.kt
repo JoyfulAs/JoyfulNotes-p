@@ -126,11 +126,8 @@ class AppViewModel @Inject constructor(
     private val speaker get() = speech.value
     var about by mutableStateOf(false)
     /** The "Check for updates" dialog; null when it is closed. */
-    var update by mutableStateOf<app.inkpdf.data.UpdateState?>(null)
 
     /** A newer release found by the daily check, waiting behind the button on the home screen. */
-    var newerVersion by mutableStateOf<app.inkpdf.data.Updates.Release?>(null)
-    private var downloadJob: Job? = null
     var scan by mutableStateOf<ScanDraft?>(null)
     var passwordRequest by mutableStateOf<PasswordRequest?>(null)
     private var searchJob: Job? = null
@@ -186,7 +183,6 @@ class AppViewModel @Inject constructor(
     private var awake = false
 
     init {
-        checkQuietly()
         viewModelScope.launch { library.shelf().collect { recent = it } }
         viewModelScope.launch { library.studyDays().collect { studySeconds = it } }
         viewModelScope.launch { library.studyPages().collect { studyPages = it } }
@@ -213,47 +209,9 @@ class AppViewModel @Inject constructor(
         if (value) touched()
     }
 
-    /** The daily check, if it was turned on. Failures stay quiet. */
-    private fun checkQuietly() {
-        val today = today().toInt()
-        if (!settings.autoUpdates || settings.lastUpdateCheck == today) return
-        viewModelScope.launch {
-            val found = withContext(Dispatchers.IO) { app.inkpdf.data.Updates.check(BuildConfig.VERSION_NAME) }
-            if (found !is app.inkpdf.data.UpdateState.Failed) settings.lastUpdateCheck = today
-            newerVersion = (found as? app.inkpdf.data.UpdateState.Newer)?.release
-        }
-    }
-
-    fun downloadUpdate(release: app.inkpdf.data.Updates.Release) {
-        downloadJob?.cancel()
-        update = app.inkpdf.data.UpdateState.Downloading(release, 0f)
-        downloadJob = viewModelScope.launch {
-            val file = File(getApplication<Application>().cacheDir, "shared/JoyfulNotes-update.apk")
-            update = try {
-                withContext(Dispatchers.IO) {
-                    val job = coroutineContext
-                    app.inkpdf.data.Updates.download(release, file) { done ->
-                        job.ensureActive()
-                        update = app.inkpdf.data.UpdateState.Downloading(release, done)
-                    }
-                }
-                app.inkpdf.data.UpdateState.Ready(release, file)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                app.inkpdf.data.UpdateState.Failed(e.message ?: e.javaClass.simpleName)
-            }
-        }
-    }
-
-    fun closeUpdate() {
-        downloadJob?.cancel()
-        update = null
-    }
-
     private val scanFolder get() = File(getApplication<Application>().cacheDir, "scan")
 
-    /** Keeps copies of what the scanner took; its own files do not last. */
+    /** Keeps copies of the pictures and looks for the page in each. */
     fun scanned(pictures: List<Uri>) {
         if (pictures.isEmpty()) return
         viewModelScope.launch {
@@ -267,11 +225,11 @@ class AppViewModel @Inject constructor(
                         getApplication<Application>().contentResolver.openInputStream(uri)!!.use { input ->
                             file.outputStream().use { input.copyTo(it) }
                         }
-                        file
+                        ScanPage(file, crop = ScanImages.findPage(file))
                     }
                 }
                 val draft = scan ?: ScanDraft("Scan " + LocalDate.now())
-                draft.pages.addAll(files.map { ScanPage(it) })
+                draft.pages.addAll(files)
                 scan = draft
             } catch (e: Exception) {
                 message = "The scanned pictures could not be read." to "تعذرت قراءة الصور الممسوحة."
@@ -291,21 +249,17 @@ class AppViewModel @Inject constructor(
         val pages = draft.pages.toList()
         val look = draft.look
         val cards = draft.cards
-        val searchable = draft.searchable
         val name = draft.name
         busy = true
         viewModelScope.launch {
             try {
-                var unread = false
                 val book = withContext(Dispatchers.IO) {
                     val sheets = pages.mapIndexed { i, page ->
-                        val bitmap = ScanImages.load(page.file, 2200, look, page.turn) ?: error("Unreadable picture")
-                        val words = if (searchable) runCatching { ScanImages.read(bitmap) }.getOrElse { unread = true; emptyList() }
-                        else emptyList()
+                        val bitmap = ScanImages.load(page.file, 2200, look, page.turn, page.crop) ?: error("Unreadable picture")
                         val cleaned = File(scanFolder, "clean-$i.jpg")
                         cleaned.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it) }
                         bitmap.recycle()
-                        ScanSheet(cleaned, words, look == ScanLook.BLACK_WHITE)
+                        ScanSheet(cleaned, emptyList(), look == ScanLook.BLACK_WHITE)
                     }
                     val target = File(scanFolder, "scan.pdf")
                     ScanPdf.write(sheets, target, cards)
@@ -313,23 +267,11 @@ class AppViewModel @Inject constructor(
                 }
                 busy = false
                 dropScan()
-                if (unread) {
-                    message = "Saved. The text reader is not downloaded yet, so this file cannot be searched." to
-                        "تم الحفظ. قارئ النص لم يُنزَّل بعد، لذا لا يمكن البحث في هذا الملف."
-                }
                 load { book }
             } catch (e: Throwable) {
                 busy = false
                 message = "Could not save the scan." to "تعذر حفظ المسح."
             }
-        }
-    }
-
-    /** Asks GitHub for the newest release, only when the person taps the menu item. */
-    fun checkForUpdate() {
-        update = app.inkpdf.data.UpdateState.Checking
-        viewModelScope.launch {
-            update = withContext(Dispatchers.IO) { app.inkpdf.data.Updates.check(BuildConfig.VERSION_NAME) }
         }
     }
 
@@ -1030,7 +972,7 @@ class AppViewModel @Inject constructor(
                 if (!words.isEmpty) {
                     if (!current.session.speaking || open?.session !== current.session) return@launch
                     show(index)
-                    speaker.speak(words.text()) { if (current.session.speaking) speakFrom(index + 1, show) }
+                    speaker.speak(words.text(), ::noVoice) { if (current.session.speaking) speakFrom(index + 1, show) }
                     return@launch
                 }
                 index++
@@ -1045,7 +987,13 @@ class AppViewModel @Inject constructor(
     fun speak(text: String) {
         val session = open?.session ?: return
         session.speaking = true
-        speaker.speak(text) { session.speaking = false }
+        speaker.speak(text, ::noVoice) { session.speaking = false }
+    }
+
+    private fun noVoice() {
+        open?.session?.speaking = false
+        message = "No offline voice for this language. Add one in the phone's text-to-speech settings." to
+            "لا يوجد صوت يعمل دون اتصال لهذه اللغة. أضف صوتاً من إعدادات تحويل النص إلى كلام."
     }
 
     fun stopSpeaking() {

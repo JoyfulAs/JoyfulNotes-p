@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <!-- Used by the update check (by hand, or daily if turned on) and by Google's scanner libraries. -->
-    <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Lets a downloaded update be handed to Android's installer, which still asks the person. -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- The app works offline. These are stripped even if a library asks for them. -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
     <!-- Lists the PDFs on the device. -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <!-- Lets the Images to PDF tool show your photos in a grid. -->
@@ -25,10 +25,9 @@
         android:supportsRtl="true"
         android:largeHeap="true"
         android:requestLegacyExternalStorage="true"
+        android:allowBackup="false"
         android:dataExtractionRules="@xml/backup_rules"
         android:theme="@style/Theme.InkPDF">
-        <!-- Fetches the text reader early, so the first scan can be made searchable. -->
-        <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="ocr" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -45,6 +44,14 @@
                 <data android:mimeType="application/pdf" />
             </intent-filter>
         </activity>
+        <!-- Stops the emoji library asking Google Play services for a font. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data android:name="androidx.emoji2.text.EmojiCompatInitializer" tools:node="remove" />
+        </provider>
         <!-- Lends a copied picture to the app you share it with. -->
         <provider
             android:name="androidx.core.content.FileProvider"
