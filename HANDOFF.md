@@ -7,7 +7,7 @@ and said it is not release ready. Do not merge or publish until they ask.
 Offline app (no INTERNET permission, no Google libraries, no cloud backup), own scanner,
 "Scan to PDF" in PDF tools. Run 51302927033 passed.
 
-## Changed in the last commit: NOT compiled, NOT tested
+## Changes after testing: built and tested (run 51433366707, smoke test passed)
 User's requests after testing, and what was done:
 1. Scan opens the camera at once (no chooser). Done.
 2. Crop confirm button out of reach: crop is now a full screen, not a dialog, with bottom padding.
@@ -21,8 +21,7 @@ User's requests after testing, and what was done:
 7. Typing box too far right in Arabic: now positioned from the left edge. Verify.
 8. Better ruler icon: now a set square (ui/Icons.kt). Looks crowded at small size; consider another.
 
-tools/smoke.py scanner section was rewritten and has never run.
+Still unchecked by eye: Arabic typing box position, ruler icon at real size.
 
 ## Next
-Run the PR unit tests and `apk.yml` on this branch, fix failures, check items above, then give
-the user the APK link (the session could not download build artifacts).
+Wait for the user's feedback on the APK from run 51433366707 (artifact expires after 1 day).
