@@ -1,5 +1,8 @@
 package app.inkpdf.ui
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.layout.height
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -14,10 +17,7 @@ import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ModalBottomSheetProperties
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.key
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.semantics.Role
@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
@@ -44,12 +43,9 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -100,15 +96,13 @@ import kotlinx.coroutines.launch
  * PDF page manager. Original/imported pages are protected; only pages created here can be deleted
  * or have their paper template changed.
  */
-@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun PageEditor(model: AppViewModel, open: OpenBook, close: () -> Unit, pickPage: (Int) -> Unit) {
     val count = open.doc.pageCount.coerceAtLeast(1)
     val selected = model.page.coerceIn(0, count - 1)
     var confirmDelete by remember(open) { mutableStateOf<Int?>(null) }
     var paperEditor by remember(open) { mutableStateOf(false) }
-    // Keep Arrange mode active while a successful edit replaces the OpenBook instance.
-    var arranging by rememberSaveable { mutableStateOf(false) }
     val plan = remember(open.book.plan, count) {
         open.book.plan.takeIf { it.isNotEmpty() }?.let(Pages::decode) ?: Pages.original(count)
     }
@@ -125,158 +119,52 @@ fun PageEditor(model: AppViewModel, open: OpenBook, close: () -> Unit, pickPage:
         } else PageRef(source, backgroundArgb = 0xFFFFFF)
     }
 
-    // The sheet is its own window: Back has to be handled inside it.
-    ModalBottomSheet(
-        onDismissRequest = close,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !arranging),
-    ) {
-        BackHandler(enabled = arranging) { arranging = false }
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(tr("Edit pages", "تحرير الصفحات"), fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
-                    Text(tr("Page ", "صفحة ") + "${selected + 1} / $count",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
-                }
+    BackHandler(onBack = close)
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.safeDrawingPadding()) {
+            Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = close) { Icon(InkIcons.Close, tr("Close page controls", "إغلاق أدوات الصفحات")) }
+                Text(tr("Edit pages", "تحرير الصفحات"), Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
+                Text(
+                    tr("Page ", "صفحة ") + "${selected + 1} / $count", Modifier.padding(end = 16.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp,
+                )
             }
             Text(
-                tr(
-                    "Original PDF pages are protected. Only pages added in JoyfulNotes can be restyled or deleted.",
-                    "صفحات PDF الأصلية محمية. يمكن تغيير شكل الصفحات المضافة في JoyfulNotes أو حذفها فقط.",
-                ),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 12.sp,
-                lineHeight = 17.sp,
+                tr("Tap to select. Hold and drag to move.", "اضغط للاختيار. اضغط مطولًا واسحب للنقل."),
+                Modifier.padding(horizontal = 16.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp,
             )
-            if (arranging) {
-                Thumbnails(
-                    Modifier.weight(1f, fill = false),
-                    model, open, selected, confirmDelete,
-                    { pickPage(it) },
-                    { index -> if (Pages.canDelete(plan, index)) confirmDelete = index },
-                    { from, to ->
-                    model.editPages(PageOp.Move(from, to))
-                }, { index, right -> model.editPages(PageOp.Rotate(index, right)) })
-                Text(tr("Hold and drag a page to move it. Tap a page to select it.",
-                    "اضغط مطولًا واسحب الصفحة لنقلها. اضغط على صفحة لاختيارها."),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                FilledTonalButton(onClick = { arranging = false }) { Text(tr("Done", "تم")) }
-            } else {
-                Column(
-                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f),
-                    ) {
+            Thumbnails(
+                Modifier.weight(1f), model, open, selected, confirmDelete,
+                { pickPage(it) },
+                { index -> if (Pages.canDelete(plan, index)) confirmDelete = index },
+                { from, to -> model.editPages(PageOp.Move(from, to)) },
+            )
+            Surface(color = MaterialTheme.colorScheme.surfaceVariant) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    val free = !model.busy
+                    @Composable
+                    fun action(icon: ImageVector, name: String, click: () -> Unit) {
+                        val tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (free) 1f else 0.38f)
                         Column(
-                            Modifier.fillMaxWidth().padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            Modifier.weight(1f).clickable(free, onClick = click).padding(vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            SectionLabel(tr("Pages", "الصفحات"))
-                            Text(
-                                tr("Manage the document", "إدارة صفحات المستند"),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 12.sp,
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                PageActionTile(
-                                    InkIcons.Pages,
-                                    tr("Arrange", "ترتيب"),
-                                    tr("Move and manage pages", "نقل الصفحات وإدارتها"),
-                                    Modifier.weight(1f),
-                                    enabled = !model.busy,
-                                ) { arranging = true }
-                                PageActionTile(
-                                    InkIcons.Add,
-                                    tr("Add blank page", "إضافة صفحة فارغة"),
-                                    tr("Add after this page", "بعد الصفحة الحالية"),
-                                    Modifier.weight(1f),
-                                    enabled = !model.busy,
-                                ) {
-                                    model.editPages(PageOp.Add(selected + 1, listOf(templateFor(selected))))
-                                }
-                            }
-                            PageActionTile(
-                                InkIcons.File,
-                                tr("Insert PDF", "إدراج PDF"),
-                                tr("Add pages from another PDF", "إضافة صفحات من ملف PDF آخر"),
-                                Modifier.fillMaxWidth(),
-                                enabled = !model.busy,
-                            ) { adder.launch(arrayOf("application/pdf")) }
+                            Icon(icon, null, Modifier.size(24.dp), tint)
+                            Text(name, color = tint, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 2, lineHeight = 13.sp)
                         }
                     }
-
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f),
-                    ) {
-                        Column(
-                            Modifier.fillMaxWidth().padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            SectionLabel(tr("This page", "هذه الصفحة"))
-                            Text(
-                                tr("Page ", "صفحة ") + "${selected + 1} / $count",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 12.sp,
-                            )
-                            // Rotation is available for every PDF page, including original pages.
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                PageActionTile(
-                                    InkIcons.Undo,
-                                    tr("Turn left", "تدوير لليسار"),
-                                    tr("90° counterclockwise", "٩٠° عكس عقارب الساعة"),
-                                    Modifier.weight(1f),
-                                    enabled = !model.busy,
-                                ) { model.editPages(PageOp.Rotate(selected, false)) }
-                                PageActionTile(
-                                    InkIcons.Redo,
-                                    tr("Turn right", "تدوير لليمين"),
-                                    tr("90° clockwise", "٩٠° مع عقارب الساعة"),
-                                    Modifier.weight(1f),
-                                    enabled = !model.busy,
-                                ) { model.editPages(PageOp.Rotate(selected, true)) }
-                            }
-                            if (selectedCanStyle || selectedCanDelete) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    if (selectedCanStyle) {
-                                        PageActionTile(
-                                            InkIcons.Note,
-                                            tr("Paper", "الورق"),
-                                            tr("Change style and color", "تغيير شكل الورق ولونه"),
-                                            Modifier.weight(1f),
-                                            enabled = !model.busy,
-                                        ) { paperEditor = true }
-                                    }
-                                    if (selectedCanDelete) {
-                                        PageActionTile(
-                                            InkIcons.Close,
-                                            tr("Delete added page", "حذف الصفحة المضافة"),
-                                            tr("Only pages added here", "للصفحات المضافة فقط"),
-                                            Modifier.weight(1f),
-                                            enabled = !model.busy,
-                                            danger = true,
-                                        ) { confirmDelete = selected }
-                                    }
-                                }
-                            }
-                        }
+                    action(InkIcons.Undo, tr("Turn left", "تدوير لليسار")) { model.editPages(PageOp.Rotate(selected, false)) }
+                    action(InkIcons.Redo, tr("Turn right", "تدوير لليمين")) { model.editPages(PageOp.Rotate(selected, true)) }
+                    action(InkIcons.Add, tr("Add page", "إضافة صفحة")) {
+                        model.editPages(PageOp.Add(selected + 1, listOf(templateFor(selected))))
                     }
-
-                    if (model.busy) {
-                        Text(
-                            tr("Saving changes…", "جارٍ حفظ التغييرات…"),
-                            color = MaterialTheme.colorScheme.primary,
-                            fontSize = 13.sp,
-                        )
-                    }
+                    action(InkIcons.File, tr("Insert PDF", "إدراج PDF")) { adder.launch(arrayOf("application/pdf")) }
+                    // Only for pages added here: pages of the original PDF are protected.
+                    if (selectedCanStyle) action(InkIcons.Note, tr("Paper", "الورق")) { paperEditor = true }
+                    if (selectedCanDelete) action(InkIcons.Trash, tr("Delete", "حذف")) { confirmDelete = selected }
                 }
             }
         }
@@ -368,62 +256,6 @@ fun PageEditor(model: AppViewModel, open: OpenBook, close: () -> Unit, pickPage:
     }
 }
 
-@Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text, Modifier.padding(start = 4.dp, top = 4.dp), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-}
-
-/** A compact, touch-friendly tile for one page-management action. */
-@Composable
-private fun PageActionTile(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    detail: String,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    danger: Boolean = false,
-    click: () -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    val tint = if (danger) colors.error else colors.primary
-    Surface(
-        modifier = modifier.heightIn(min = 112.dp).clip(RoundedCornerShape(16.dp))
-            .clickable(enabled = enabled, onClick = click),
-        shape = RoundedCornerShape(16.dp),
-        color = if (danger) colors.errorContainer.copy(alpha = 0.52f)
-            else colors.surface.copy(alpha = if (enabled) 1f else 0.58f),
-        tonalElevation = if (enabled) 1.dp else 0.dp,
-    ) {
-        Column(
-            Modifier.fillMaxWidth().padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp),
-        ) {
-            Box(
-                Modifier.size(34.dp).clip(RoundedCornerShape(11.dp))
-                    .background((if (danger) colors.error else colors.primary).copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(icon, null, tint = tint.copy(alpha = if (enabled) 1f else 0.38f))
-            }
-            Text(
-                title,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = (if (danger) colors.error else colors.onSurface).copy(alpha = if (enabled) 1f else 0.38f),
-            )
-            Text(
-                detail,
-                fontSize = 11.sp,
-                lineHeight = 14.sp,
-                color = colors.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.38f),
-            )
-        }
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ColorPicker(selected: Int, onColorSelected: (Int) -> Unit) {
@@ -459,7 +291,6 @@ private fun Thumbnails(
     pick: (Int) -> Unit,
     longPress: (Int) -> Unit,
     move: (Int, Int) -> Unit,
-    rotate: (Int, Boolean) -> Unit,
 ) {
     val grid = rememberLazyGridState(selected)
     val scope = rememberCoroutineScope()
@@ -484,7 +315,7 @@ private fun Thumbnails(
 
     LazyVerticalGrid(
         pageColumns(),
-        modifier.fillMaxWidth().heightIn(max = 420.dp).onGloballyPositioned {
+        modifier.fillMaxWidth().onGloballyPositioned {
             origin = it.boundsInRoot().topLeft
             viewport = Offset(it.size.width.toFloat(), it.size.height.toFloat())
         }.pointerInput(open) {
@@ -576,14 +407,6 @@ private fun Thumbnails(
                     image?.let { Image(it, null, Modifier.fillMaxWidth()) }
                 }
                 Text((index + 1).toString(), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { rotate(index, false) }, modifier = Modifier.size(28.dp)) {
-                        Icon(InkIcons.Left, tr("Turn page left", "تدوير الصفحة يسارًا"), Modifier.size(16.dp))
-                    }
-                    IconButton(onClick = { rotate(index, true) }, modifier = Modifier.size(28.dp)) {
-                        Icon(InkIcons.Right, tr("Turn page right", "تدوير الصفحة يمينًا"), Modifier.size(16.dp))
-                    }
-                }
             }
         }
     }

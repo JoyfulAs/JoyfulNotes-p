@@ -311,14 +311,7 @@ before_count, before_span = red_ink("7a-before-edit")
 tap("Menu")
 tap("Bookmark")
 editor()
-tap("Arrange")
-# Rotating from a thumbnail must not close Arrange mode.
-tap("Turn page right")
-find("Page 1")
-tap("Turn page left")
-find("Page 1")
 tap("Page 1")
-tap("Done")
 tap("Turn right")
 time.sleep(4)
 tap("Turn left")
@@ -329,10 +322,8 @@ expect(after_count > before_count * 0.8, "rotating and rotating back lost the in
 expect(after_span and all(abs(a - b) < 15 for a, b in zip(after_span, before_span)), "the ink moved after rotating back")
 
 editor()
-tap("Arrange")
 tap("Page 1")
-tap("Done")
-tap("Add after this page")
+tap("Add page")
 find("Page 1 / 6")
 time.sleep(2)
 leave_editor()
@@ -341,20 +332,16 @@ expect(red_ink("7c-blank-added")[0] > before_count * 0.8, "adding a page lost th
 
 editor()
 # The new page is second. Select the original first page and confirm it cannot be deleted.
-tap("Arrange")
 tap("Page 1")
-tap("Done")
-delete_action = [n for n in nodes() if n.get("text") == "Delete added page"]
+delete_action = [n for n in nodes() if n.get("text") == "Delete"]
 expect(not delete_action or all(n.get("enabled") == "false" for n in delete_action),
        "an original PDF page was incorrectly enabled for deletion")
 # Select the second page (the one JoyfulNotes added) and delete it.
-tap("Arrange")
 tap("Page 2")
-tap("Done")
-delete_action = [n for n in nodes() if n.get("text") == "Delete added page"]
+delete_action = [n for n in nodes() if n.get("text") == "Delete"]
 expect(bool(delete_action) and any(n.get("enabled") != "false" for n in delete_action),
        "a JoyfulNotes-added page was not enabled for deletion")
-tap("Delete added page")
+tap("Delete")
 tap("Delete page")
 find("Page 2 / 5")
 time.sleep(4)
@@ -368,7 +355,6 @@ expect(red_ink("7d-deleted")[0] > before_count * 0.8, "deleting a page lost the 
 
 # Hold page 1 and drop it on page 3: the page with the ink is now third and the view follows it.
 editor()
-tap("Arrange")
 x0, y0 = find("Page 1")
 x1, y1 = find("Page 3")
 adb("shell", "input", "draganddrop", str(x0), str(y0), str(x1), str(y1), "1500")

@@ -1,5 +1,7 @@
 package app.inkpdf.ui
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.PaddingValues
 import kotlinx.coroutines.delay
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.tween
@@ -242,22 +244,23 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
         }
     } else page(Modifier.safeDrawingPadding())
 
-    sheet?.let { which ->
+    sheet?.takeIf { it != Sheet.PAGES }?.let { which ->
         ModalBottomSheet(
             onDismissRequest = { sheet = null },
-            // The pages need the height to show several rows.
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = which == Sheet.PAGES),
         ) {
             when (which) {
                 Sheet.TOOL -> ToolSettings(settings)
-                Sheet.PAGES -> Pages(model, open, state.current, {
-                    sheet = null
-                    model.editingPages = true
-                }) {
-                    state.jump(it, "pages")
-                    sheet = null
-                }
+                Sheet.PAGES -> Unit
             }
+        }
+    }
+    if (sheet == Sheet.PAGES) {
+        PagesScreen(model, open, state.current, { sheet = null }, {
+            sheet = null
+            model.editingPages = true
+        }) {
+            state.jump(it, "pages")
+            sheet = null
         }
     }
     Dialogs(model, open, state)
@@ -425,126 +428,92 @@ private fun Toolbar(
     }
 }
 
+/** Everything for finding a page, on a screen of its own. */
 @Composable
-private fun Pages(model: AppViewModel, open: OpenBook, current: Int, edit: () -> Unit, pick: (Int) -> Unit) {
+private fun PagesScreen(
+    model: AppViewModel, open: OpenBook, current: Int, close: () -> Unit, edit: () -> Unit, pick: (Int) -> Unit,
+) {
     var tab by remember(open) { mutableStateOf("pages") }
     val colors = MaterialTheme.colorScheme
     val pageCount = open.doc.pageCount
+    BackHandler(onBack = close)
 
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-            FilterChip(tab == "pages", { tab = "pages" }, { Text(tr("Pages", "الصفحات")) })
-            FilterChip(tab == "contents", { tab = "contents" }, { Text(tr("Contents", "المحتويات")) })
-            FilterChip(tab == "bookmarks", { tab = "bookmarks" }, { Text(tr("Bookmarks", "العلامات")) })
-            FilterChip(tab == "notes", { tab = "notes" }, { Text(tr("Notes", "الملاحظات")) })
-        }
-        when (tab) {
-            "notes" -> {
-                NoteList(model, pick)
-                return@Column
-            }
-            "contents" -> {
-                ContentsList(open, pick)
-                return@Column
-            }
-            "bookmarks" -> {
-                BookmarkList(model, current, pick)
-                return@Column
-            }
-        }
-
-        Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            if (!open.locked) {
-                FilledTonalButton(onClick = edit) {
-                    Icon(InkIcons.Pages, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(tr("Edit pages", "تحرير الصفحات"))
-                }
-            }
-            FilterChip(!model.rtl, { model.setDirection(false) }, { Text(tr("Left to right", "من اليسار إلى اليمين")) })
-            FilterChip(model.rtl, { model.setDirection(true) }, { Text(tr("Right to left", "من اليمين إلى اليسار")) })
-        }
-
-        LazyVerticalGrid(
-            pageColumns(),
-            state = rememberLazyGridState(current),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-        ) {
-            items((0 until pageCount).toList(), key = { it }) { i ->
-                val image by produceState<ImageBitmap?>(null, open, i) {
-                    value = open.doc.render(i, 280, Priority.THUMBNAIL)?.asImageBitmap()
-                }
-                val selected = i == current
-                val label = tr("Page ", "صفحة ") + (i + 1)
-                Column(
-                    Modifier.fillMaxWidth().clickable { pick(i) }.semantics(mergeDescendants = true) { contentDescription = label },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Box(
-                        Modifier.fillMaxWidth().aspectRatio(1f / open.doc.aspects[i])
-                            .border(
-                                if (selected) 2.dp else 1.dp,
-                                if (selected) colors.primary else colors.outline.copy(alpha = 0.6f),
-                                RoundedCornerShape(6.dp),
-                            )
-                            .padding(2.dp).clip(RoundedCornerShape(5.dp)).background(Color.White)
-                            .withMarks { model.marks[i] },
-                    ) {
-                        image?.let { Image(it, null, Modifier.fillMaxWidth()) }
-                    }
-                    Text(
-                        (i + 1).toString(), fontSize = 12.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (selected) colors.primary else colors.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun NoteList(model: AppViewModel, pick: (Int) -> Unit) {
-    val pages = model.marks.toMap().filter { (_, m) -> m.notes.isNotEmpty() || m.strokes.any { it.kind == Kind.HIGHLIGHT } }
-        .toSortedMap()
-    if (pages.isEmpty()) {
-        Text(
-            tr(
-                "Nothing yet. Pick Type and tap the page.",
-                "لا شيء بعد. اختر أداة الكتابة واضغط على الصفحة.",
-            ),
-            Modifier.padding(vertical = 24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        return
-    }
-    LazyColumn(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-        pages.forEach { (page, marks) ->
-            item {
-                val count = marks.strokes.count { it.kind == Kind.HIGHLIGHT }
+    Surface(Modifier.fillMaxSize(), color = colors.background) {
+        Column(Modifier.safeDrawingPadding()) {
+            Row(Modifier.fillMaxWidth().height(56.dp).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = close) { Icon(InkIcons.Close, tr("Close pages", "إغلاق الصفحات")) }
                 Text(
-                    tr("Page ", "صفحة ") + (page + 1) +
-                        if (count > 0) "  ·  " + tr("Highlights ×", "تظليلات ×") + count else "",
-                    Modifier.fillMaxWidth().clickable { pick(page) }.padding(vertical = 10.dp),
-                    fontWeight = FontWeight.SemiBold,
+                    tr("Pages", "الصفحات") + "  " + pageCount, Modifier.weight(1f),
+                    fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
+                )
+                if (!open.locked) {
+                    FilledTonalButton(onClick = edit) {
+                        Icon(InkIcons.Pages, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(tr("Edit pages", "تحرير الصفحات"))
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    "pages" to tr("Pages", "الصفحات"), "contents" to tr("Contents", "المحتويات"),
+                    "bookmarks" to tr("Bookmarks", "العلامات"),
+                ).forEach { (id, name) ->
+                    FilterChip(tab == id, { tab = id }, {
+                        Text(name, Modifier.fillMaxWidth(), textAlign = TextAlign.Center, maxLines = 1)
+                    }, Modifier.weight(1f))
+                }
+            }
+            if (tab != "pages") {
+                Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp)) {
+                    if (tab == "contents") ContentsList(open, pick) else BookmarkList(model, current, pick)
+                }
+                return@Column
+            }
+            // One button for the reading direction: it says what is set, a tap changes it.
+            TextButton({ model.setDirection(!model.rtl) }, Modifier.align(Alignment.End).padding(horizontal = 8.dp)) {
+                Text(
+                    if (model.rtl) tr("Right to left  ⇄", "من اليمين إلى اليسار  ⇄")
+                    else tr("Left to right  ⇄", "من اليسار إلى اليمين  ⇄"),
                 )
             }
-            marks.notes.forEach { note ->
-                item {
-                    val label = when (note.type) {
-                        NoteType.SIGNATURE -> tr("Signature", "توقيع")
-                        NoteType.VOICE -> tr("Voice", "صوت")
-                        else -> note.text
+            LazyVerticalGrid(
+                pageColumns(),
+                Modifier.weight(1f).fillMaxWidth(),
+                state = rememberLazyGridState(current),
+                contentPadding = PaddingValues(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items((0 until pageCount).toList(), key = { it }) { i ->
+                    val image by produceState<ImageBitmap?>(null, open, i) {
+                        value = open.doc.render(i, 280, Priority.THUMBNAIL)?.asImageBitmap()
                     }
-                    Text(
-                        label, Modifier.fillMaxWidth().clickable { pick(page) }.padding(start = 16.dp, top = 6.dp, bottom = 6.dp),
-                        maxLines = 3, overflow = TextOverflow.Ellipsis,
-                    )
+                    val selected = i == current
+                    val label = tr("Page ", "صفحة ") + (i + 1)
+                    Column(
+                        Modifier.fillMaxWidth().clickable { pick(i) }.semantics(mergeDescendants = true) { contentDescription = label },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Box(
+                            Modifier.fillMaxWidth().aspectRatio(1f / open.doc.aspects[i])
+                                .border(
+                                    if (selected) 3.dp else 1.dp,
+                                    if (selected) colors.primary else colors.outline.copy(alpha = 0.6f),
+                                    RoundedCornerShape(6.dp),
+                                )
+                                .padding(2.dp).clip(RoundedCornerShape(5.dp)).background(Color.White)
+                                .withMarks { model.marks[i] },
+                        ) {
+                            image?.let { Image(it, null, Modifier.fillMaxWidth()) }
+                        }
+                        Text(
+                            (i + 1).toString(), fontSize = 13.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) colors.primary else colors.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }

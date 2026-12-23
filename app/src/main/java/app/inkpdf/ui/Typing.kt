@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -162,12 +163,12 @@ fun TypingBox(composing: Composing, state: ViewerState) {
     val focus = remember(composing) { FocusRequester() }
     val scale by rememberUpdatedState(width)
     LaunchedEffect(composing) { focus.requestFocus() }
-    // The keyboard takes the lower half: bring what is being written above it.
-    LaunchedEffect(composing, state.size) {
-        val at = state.y + box.top * state.scale + composing.note.y * width
-        val room = state.size.height.toFloat()
-        if (at > room * 0.45f || at < 0f) state.pan(Offset(0f, room * 0.25f - at), mayTurn = false)
+    // Zoom out so the page stays in sight above the keyboard; pinching still works.
+    val covered = with(density) { 64.dp.toPx() }
+    LaunchedEffect(composing, state.size, state.boxes) {
+        state.fitForTyping(composing.page, composing.note.y, covered)
     }
+    DisposableEffect(composing) { onDispose { state.endTyping() } }
     val label = with(density) { tr("Writing on the page", "الكتابة على الصفحة") }
     Box(Modifier.fillMaxSize(), contentAlignment = AbsoluteAlignment.TopLeft) {
     Box(Modifier.absoluteOffset { IntOffset(left.roundToInt(), top.roundToInt()) }) {

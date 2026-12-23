@@ -23,6 +23,7 @@ import kotlin.math.abs
 
 const val MAX_ZOOM = 8f
 const val BACK = "back"
+private const val MIN_TYPING_ZOOM = 0.3f
 
 /** The camera over the laid-out pages: screen = world * scale + (x, y). */
 class ViewerState(private val scope: CoroutineScope, startPage: Int) {
@@ -56,9 +57,12 @@ class ViewerState(private val scope: CoroutineScope, startPage: Int) {
     var zoomLock = false
 
     val zoomed get() = abs(scale - 1f) > 0.01f
-    private val locked get() = zoomLock && zoomed
+    private val locked get() = zoomLock && zoomed && !typing
+    private var typing = false
+    private var zoomFloor = 1f
 
     private var minZoom = 1f
+    private val floor get() = if (typing) minOf(minZoom, zoomFloor) else minZoom
     private var rtl = false
     private var motion: Job? = null
 
@@ -90,6 +94,32 @@ class ViewerState(private val scope: CoroutineScope, startPage: Int) {
     /** Zooming out past the page is only allowed where asked for. */
     fun allowZoomOut(on: Boolean) {
         minZoom = if (on) 0.5f else 1f
+        if (scale < minZoom && boxes.isNotEmpty()) {
+            scale = 1f
+            clamp()
+        }
+    }
+
+    /**
+     * Zooms out while writing, so the whole page is seen above the keyboard. [covered] is the height
+     * of the formatting bar. A very tall page stops at a readable size, with [at] (page units) in view.
+     */
+    fun fitForTyping(page: Int, at: Float, covered: Float) {
+        val b = boxes.getOrNull(page) ?: return
+        val view = size.height - covered
+        if (view <= 0f) return
+        stop()
+        typing = true
+        scale = (view / b.height).coerceIn(MIN_TYPING_ZOOM, 1f)
+        zoomFloor = scale
+        x = size.width / 2f - (b.left + b.width / 2) * scale
+        y = if (b.height * scale <= view + 1f) (view - b.height * scale) / 2 - b.top * scale
+        else (view / 3 - (b.top + at * b.width) * scale).coerceIn(view - b.bottom * scale, -b.top * scale)
+    }
+
+    fun endTyping() {
+        if (!typing) return
+        typing = false
         if (scale < minZoom && boxes.isNotEmpty()) {
             scale = 1f
             clamp()
@@ -162,7 +192,7 @@ class ViewerState(private val scope: CoroutineScope, startPage: Int) {
             clamp()
             return
         }
-        val next = (scale * factor).coerceIn(minZoom, MAX_ZOOM)
+        val next = (scale * factor).coerceIn(floor, MAX_ZOOM)
         val f = next / scale
         x = centre.x - (centre.x - x) * f + pan.x
         y = centre.y - (centre.y - y) * f + pan.y
