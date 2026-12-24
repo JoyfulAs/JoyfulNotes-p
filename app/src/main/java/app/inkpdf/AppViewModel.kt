@@ -1,5 +1,6 @@
 package app.inkpdf
 
+import app.inkpdf.ui.CalcState
 import app.inkpdf.model.Crop
 import android.app.Application
 import android.net.Uri
@@ -165,7 +166,7 @@ class AppViewModel @Inject constructor(
     private val speaker get() = speech.value
     var about by mutableStateOf(false)
     var calculator by mutableStateOf(false)
-    val calc = app.inkpdf.ui.CalcState() // kept while the calculator is closed
+    val calc = CalcState() // kept while the calculator is closed
     /** The "Check for updates" dialog; null when it is closed. */
 
     /** A newer release found by the daily check, waiting behind the button on the home screen. */

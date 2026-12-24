@@ -112,7 +112,7 @@ class CalcState {
         error = null
     }
 
-    fun equals(unit: AngleUnit): Complex? {
+    fun work(unit: AngleUnit): Complex? {
         if (typed.isBlank()) return null
         return try {
             val made = Calc.evaluate(typed, unit, values())
@@ -186,7 +186,7 @@ private fun KeysPage(model: AppViewModel) {
 
     fun f(name: String) = Key(name, "$name(")
     fun memory(sign: Double) {
-        val made = state.equals(unit) ?: return
+        val made = state.work(unit) ?: return
         state.memory += made * Complex(sign)
     }
 
@@ -209,7 +209,7 @@ private fun KeysPage(model: AppViewModel) {
         listOf(Key("7"), Key("8"), Key("9"), Key("⌫") { state.back() }, Key("AC") { state.clear() }),
         listOf(Key("4"), Key("5"), Key("6"), Key("×"), Key("÷")),
         listOf(Key("1"), Key("2"), Key("3"), Key("+"), Key("−")),
-        listOf(Key("0"), Key("."), Key("E"), Key("Ans"), Key("=", strong = true) { state.equals(unit) }),
+        listOf(Key("0"), Key("."), Key("E"), Key("Ans"), Key("=", strong = true) { state.work(unit) }),
     )
 
     // Mathematics is written left to right in both languages.
