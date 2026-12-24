@@ -156,6 +156,7 @@ private val LESSONS = listOf(
             f(I.Search, "Search", "بحث", "Find every match in the document", "اعثر على كل النتائج في الملف"),
             f(I.Select, "Copy and listen", "نسخ واستماع", "Select text to copy it or hear it read", "حدد النص لتنسخه أو تستمع إليه"),
             f(I.Up, "Read aloud", "قراءة بصوت", "Listen to the page", "استمع إلى الصفحة"),
+            f(I.Search, "Read scanned pages", "قراءة الصفحات الممسوحة", "In Text view, a scanned page can be read into words you can copy. Arabic and English", "في العرض النصي يمكن تحويل الصفحة الممسوحة إلى كلمات قابلة للنسخ، بالعربية والإنجليزية"),
             f(I.ListAll, "Text view", "عرض نصي", "Read a page as clean, plain text", "اقرأ الصفحة كنص نظيف"),
             f(I.Swipe, "Reading line", "سطر القراءة", "A guide that keeps your eyes on the right line", "دليل يبقي عينك على السطر الصحيح"),
             f(I.Full, "Pin and capture", "تثبيت والتقاط", "Pin part of a page, or copy an area as an image", "ثبّت جزءاً من الصفحة، أو انسخ منطقة كصورة"),
