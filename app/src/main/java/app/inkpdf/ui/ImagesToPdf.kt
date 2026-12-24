@@ -1,5 +1,10 @@
 package app.inkpdf.ui
 
+import kotlinx.coroutines.launch
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.HorizontalPager
 import android.graphics.Matrix
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -109,9 +114,11 @@ fun ImagesToPdfScreen(model: AppViewModel, addMore: () -> Unit) {
     val pages = model.imagePages
     var leaving by remember { mutableStateOf(false) }
     var cutting by remember { mutableStateOf<Int?>(null) }
+    var viewing by remember { mutableStateOf<Int?>(null) }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     BackHandler { leaving = true }
 
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { leaving = true }) { Icon(InkIcons.Back, tr("Back", "رجوع")) }
@@ -125,8 +132,8 @@ fun ImagesToPdfScreen(model: AppViewModel, addMore: () -> Unit) {
         }
         Text(
             tr(
-                "Each picture becomes one page. Move, cut or turn them before you create the PDF.",
-                "كل صورة تصبح صفحة. حرّكها أو قصّها أو دوّرها قبل إنشاء الملف.",
+                "Tap a page to see it large and swipe through all of them before you create the PDF.",
+                "اضغط صفحة لتراها كبيرة وتقلّب بينها كلها قبل إنشاء الملف.",
             ),
             Modifier.padding(horizontal = 20.dp, vertical = 4.dp), fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -140,6 +147,7 @@ fun ImagesToPdfScreen(model: AppViewModel, addMore: () -> Unit) {
                 PageCard(
                     model, page, index, pages.size, rtl,
                     cut = { cutting = index },
+                    open = { viewing = index },
                 )
             }
         }
@@ -157,10 +165,17 @@ fun ImagesToPdfScreen(model: AppViewModel, addMore: () -> Unit) {
         }
     }
 
+    viewing?.let { start ->
+        if (pages.isEmpty()) viewing = null
+        else PagePager(model, start.coerceIn(0, pages.lastIndex), cut = { cutting = it }) { viewing = null }
+    }
+
     cutting?.let { index ->
         val page = pages.getOrNull(index)
         if (page == null) cutting = null
         else CropDialog(page.uri, page.edit, { model.editImage(index, it); cutting = null }) { cutting = null }
+    }
+
     }
 
     if (leaving) {
@@ -181,32 +196,17 @@ fun ImagesToPdfScreen(model: AppViewModel, addMore: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PageCard(model: AppViewModel, page: ImagePage, index: Int, count: Int, rtl: Boolean, cut: () -> Unit) {
+private fun PageCard(
+    model: AppViewModel, page: ImagePage, index: Int, count: Int, rtl: Boolean, cut: () -> Unit, open: () -> Unit,
+) {
     val picture by rememberPicture(page.uri, page.edit.turns, 600)
     val colors = MaterialTheme.colorScheme
     Column(
         Modifier.clip(RoundedCornerShape(16.dp)).background(colors.surfaceVariant).padding(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Box(Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(10.dp)).background(Color.White)) {
-            val shown = picture
-            val e = page.edit
-            if (shown != null) {
-                Canvas(Modifier.fillMaxSize()) {
-                    val sx = (e.left * shown.width).roundToInt().coerceIn(0, shown.width - 1)
-                    val sy = (e.top * shown.height).roundToInt().coerceIn(0, shown.height - 1)
-                    val sw = ((e.right - e.left) * shown.width).roundToInt().coerceIn(1, shown.width - sx)
-                    val sh = ((e.bottom - e.top) * shown.height).roundToInt().coerceIn(1, shown.height - sy)
-                    val scale = min(size.width / sw, size.height / sh)
-                    val dw = (sw * scale).roundToInt().coerceAtLeast(1)
-                    val dh = (sh * scale).roundToInt().coerceAtLeast(1)
-                    drawImage(
-                        shown, IntOffset(sx, sy), IntSize(sw, sh),
-                        IntOffset(((size.width - dw) / 2).roundToInt(), ((size.height - dh) / 2).roundToInt()),
-                        IntSize(dw, dh),
-                    )
-                }
-            }
+        Box(Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(10.dp)).background(Color.White).clickable(onClick = open)) {
+            picture?.let { CutPicture(it, page.edit, Modifier.fillMaxSize()) }
             Box(
                 Modifier.padding(6.dp).size(24.dp).clip(CircleShape).background(colors.primary),
                 contentAlignment = Alignment.Center,
@@ -231,6 +231,78 @@ private fun PageCard(model: AppViewModel, page: ImagePage, index: Int, count: In
                 model.editImage(index, page.edit.turnedClockwise())
             }
             action(InkIcons.Close, tr("Remove", "إزالة")) { model.removeImage(index) }
+        }
+    }
+}
+
+/** The part of a picture that will become the page. */
+@Composable
+private fun CutPicture(shown: ImageBitmap, e: ImageEdit, modifier: Modifier) {
+    Canvas(modifier) {
+        val sx = (e.left * shown.width).roundToInt().coerceIn(0, shown.width - 1)
+        val sy = (e.top * shown.height).roundToInt().coerceIn(0, shown.height - 1)
+        val sw = ((e.right - e.left) * shown.width).roundToInt().coerceIn(1, shown.width - sx)
+        val sh = ((e.bottom - e.top) * shown.height).roundToInt().coerceIn(1, shown.height - sy)
+        val scale = min(size.width / sw, size.height / sh)
+        val dw = (sw * scale).roundToInt().coerceAtLeast(1)
+        val dh = (sh * scale).roundToInt().coerceAtLeast(1)
+        drawImage(
+            shown, IntOffset(sx, sy), IntSize(sw, sh),
+            IntOffset(((size.width - dw) / 2).roundToInt(), ((size.height - dh) / 2).roundToInt()),
+            IntSize(dw, dh),
+        )
+    }
+}
+
+/** One page at a time, large: swipe to look through them all and fix any before creating the PDF. */
+@Composable
+private fun PagePager(model: AppViewModel, start: Int, cut: (Int) -> Unit, close: () -> Unit) {
+    val pages = model.imagePages
+    val pager = rememberPagerState(start) { model.imagePages.size }
+    val scope = rememberCoroutineScope()
+    val at = pager.currentPage.coerceIn(0, maxOf(0, pages.lastIndex))
+    BackHandler(onBack = close)
+
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.safeDrawingPadding()) {
+            Row(Modifier.fillMaxWidth().padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = close) { Icon(InkIcons.Back, tr("Back to all pages", "العودة لكل الصفحات")) }
+                Text("${at + 1} / ${pages.size}", Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Button(onClick = { close(); model.runTool("") }, enabled = !model.busy) { Text(tr("Create PDF", "إنشاء PDF")) }
+            }
+            HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { i ->
+                val page = model.imagePages.getOrNull(i) ?: return@HorizontalPager
+                val picture by rememberPicture(page.uri, page.edit.turns, 1400)
+                Box(Modifier.fillMaxSize().padding(16.dp)) {
+                    picture?.let { CutPicture(it, page.edit, Modifier.fillMaxSize()) }
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                val free = !model.busy && pages.isNotEmpty()
+                @Composable
+                fun action(icon: ImageVector, name: String, enabled: Boolean = true, click: () -> Unit) {
+                    val tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (free && enabled) 1f else 0.3f)
+                    Column(
+                        Modifier.weight(1f).clickable(free && enabled, onClick = click).padding(vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Icon(icon, null, Modifier.size(24.dp), tint)
+                        Text(name, color = tint, fontSize = 11.sp, maxLines = 1)
+                    }
+                }
+                val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+                action(InkIcons.Select, tr("Cut", "قص")) { cut(at) }
+                action(InkIcons.Redo, tr("Turn", "تدوير")) { model.editImage(at, pages[at].edit.turnedClockwise()) }
+                action(if (rtl) InkIcons.Right else InkIcons.Left, tr("Earlier", "تقديم"), at > 0) {
+                    model.moveImage(at, -1)
+                    scope.launch { pager.scrollToPage(at - 1) }
+                }
+                action(if (rtl) InkIcons.Left else InkIcons.Right, tr("Later", "تأخير"), at < pages.lastIndex) {
+                    model.moveImage(at, 1)
+                    scope.launch { pager.scrollToPage(at + 1) }
+                }
+                action(InkIcons.Close, tr("Remove", "إزالة")) { model.removeImage(at) }
+            }
         }
     }
 }

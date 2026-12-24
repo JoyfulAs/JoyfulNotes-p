@@ -141,8 +141,6 @@ class Settings @Inject constructor(private val store: DataStore<Preferences>) {
 
     // Days counted from 1970.
     var lastBackup by Saved("lastBackup", 0)
-    var autoUpdates by Saved("autoUpdates", false)
-    var lastUpdateCheck by Saved("lastUpdateCheck", 0)
     var remindAfter by Saved("remindAfter", 0)
 
     var tool by mutableStateOf(Tool.READ)

@@ -10,6 +10,8 @@ object Codec {
     private const val VERSION = 1
     /** Notes with styled or aligned writing. Plain ones are still written as version 1. */
     private const val STYLED = 2
+    /** Notes in another typeface. */
+    private const val FONTED = 3
 
     fun strokes(list: List<Stroke>): ByteArray = write {
         writeInt(list.size)
@@ -35,7 +37,11 @@ object Codec {
     }
 
     fun notes(list: List<Note>): ByteArray = write(
-        if (list.any { it.runs.isNotEmpty() || it.align != 0 }) STYLED else VERSION
+        when {
+            list.any { it.font != 0 } -> FONTED
+            list.any { it.runs.isNotEmpty() || it.align != 0 } -> STYLED
+            else -> VERSION
+        }
     ) { version ->
         writeInt(list.size)
         list.forEach {
@@ -51,10 +57,13 @@ object Codec {
             it.lines.forEach { line -> points(line) }
             writeFloat(it.ratio)
             text(it.audio ?: "")
-            if (version == STYLED) {
+            if (version >= STYLED) {
                 writeInt(it.align)
                 writeInt(it.runs.size)
                 it.runs.forEach { run -> writeInt(run.length); writeInt(run.bits) }
+            }
+            if (version == FONTED) {
+                writeInt(it.font)
             }
         }
     }
@@ -65,9 +74,10 @@ object Codec {
                 readLong(), NoteType.valueOf(readUTF()), readFloat(), readFloat(), readFloat(), text(),
                 readInt(), readFloat(), List(readInt()) { points() }, readFloat(), text().ifEmpty { null },
             )
-            if (version != STYLED) note else {
+            if (version < STYLED) note else {
                 val align = readInt()
-                note.copy(align = align, runs = List(readInt()) { Run(readInt(), readInt()) })
+                val styled = note.copy(align = align, runs = List(readInt()) { Run(readInt(), readInt()) })
+                if (version == FONTED) styled.copy(font = readInt()) else styled
             }
         }
     }
@@ -84,7 +94,7 @@ object Codec {
     private fun <T> read(bytes: ByteArray, body: DataInputStream.(Int) -> T): T {
         val input = DataInputStream(ByteArrayInputStream(bytes))
         val version = input.readByte().toInt()
-        require(version == VERSION || version == STYLED) { "Unknown ink format" }
+        require(version in VERSION..FONTED) { "Unknown ink format" }
         return input.body(version)
     }
 

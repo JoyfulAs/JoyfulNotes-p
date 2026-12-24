@@ -23,6 +23,7 @@ import kotlin.math.abs
 
 const val MAX_ZOOM = 8f
 const val BACK = "back"
+private const val MAX_TYPING_ZOOM = 2.5f
 
 /** The camera over the laid-out pages: screen = world * scale + (x, y). */
 class ViewerState(private val scope: CoroutineScope, startPage: Int) {
@@ -56,7 +57,8 @@ class ViewerState(private val scope: CoroutineScope, startPage: Int) {
     var zoomLock = false
 
     val zoomed get() = abs(scale - 1f) > 0.01f
-    private val locked get() = zoomLock && zoomed
+    private val locked get() = zoomLock && zoomed && !typing
+    private var typing = false
 
     private var minZoom = 1f
     private var rtl = false
@@ -92,6 +94,42 @@ class ViewerState(private val scope: CoroutineScope, startPage: Int) {
         minZoom = if (on) 0.5f else 1f
         if (scale < minZoom && boxes.isNotEmpty()) {
             scale = 1f
+            clamp()
+        }
+    }
+
+    /**
+     * Zooms in on the box being written in and keeps it above the keyboard. [left], [top] and [width]
+     * are in page widths; [tall] is the box height on screen now; [covered] is the formatting bar.
+     */
+    fun focusTyping(page: Int, left: Float, top: Float, width: Float, tall: Float, covered: Float) {
+        val b = boxes.getOrNull(page) ?: return
+        val view = size.height - covered
+        if (view <= 0f) return
+        stop()
+        typing = true
+        val next = (size.width * 0.92f / (width * b.width)).coerceIn(1f, MAX_TYPING_ZOOM)
+        val height = if (scale > 0f) tall * next / scale else tall
+        scale = next
+        x = size.width / 2f - (b.left + (left + width / 2) * b.width) * scale
+        x = x.coerceIn(minOf(size.width - b.right * scale, -b.left * scale), maxOf(size.width - b.right * scale, -b.left * scale))
+        // Not clamped to the page: a box near the bottom edge must still clear the keyboard.
+        val at = minOf(view * 0.3f, view - height - view * 0.08f)
+        y = at - (b.top + top * b.width) * scale
+    }
+
+    /** Moves up when what is being written has grown down behind the keyboard. */
+    fun lift(by: Float) {
+        if (typing && by > 0f) y -= by
+    }
+
+    fun endTyping() {
+        if (!typing) return
+        typing = false
+        if (boxes.isNotEmpty()) {
+            val middle = (size.height / 3f - y) / scale
+            scale = 1f
+            y = size.height / 3f - middle
             clamp()
         }
     }

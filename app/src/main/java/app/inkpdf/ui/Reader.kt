@@ -1,5 +1,7 @@
 package app.inkpdf.ui
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.PaddingValues
 import kotlinx.coroutines.delay
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.tween
@@ -244,9 +246,8 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
 
     sheet?.let { which ->
         ModalBottomSheet(
-            onDismissRequest = { sheet = null },
-            // The pages need the height to show several rows.
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = which == Sheet.PAGES),
+            onDismissRequest = { sheet = null },
         ) {
             when (which) {
                 Sheet.TOOL -> ToolSettings(settings)
@@ -425,129 +426,85 @@ private fun Toolbar(
     }
 }
 
+/** Everything for finding a page, in a pop-up. */
 @Composable
 private fun Pages(model: AppViewModel, open: OpenBook, current: Int, edit: () -> Unit, pick: (Int) -> Unit) {
     var tab by remember(open) { mutableStateOf("pages") }
     val colors = MaterialTheme.colorScheme
     val pageCount = open.doc.pageCount
-
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-            FilterChip(tab == "pages", { tab = "pages" }, { Text(tr("Pages", "الصفحات")) })
-            FilterChip(tab == "contents", { tab = "contents" }, { Text(tr("Contents", "المحتويات")) })
-            FilterChip(tab == "bookmarks", { tab = "bookmarks" }, { Text(tr("Bookmarks", "العلامات")) })
-            FilterChip(tab == "notes", { tab = "notes" }, { Text(tr("Notes", "الملاحظات")) })
-        }
-        when (tab) {
-            "notes" -> {
-                NoteList(model, pick)
-                return@Column
-            }
-            "contents" -> {
-                ContentsList(open, pick)
-                return@Column
-            }
-            "bookmarks" -> {
-                BookmarkList(model, current, pick)
-                return@Column
-            }
-        }
-
-        Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            if (!open.locked) {
-                FilledTonalButton(onClick = edit) {
-                    Icon(InkIcons.Pages, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(tr("Edit pages", "تحرير الصفحات"))
-                }
-            }
-            FilterChip(!model.rtl, { model.setDirection(false) }, { Text(tr("Left to right", "من اليسار إلى اليمين")) })
-            FilterChip(model.rtl, { model.setDirection(true) }, { Text(tr("Right to left", "من اليمين إلى اليسار")) })
-        }
-
-        LazyVerticalGrid(
-            pageColumns(),
-            state = rememberLazyGridState(current),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-        ) {
-            items((0 until pageCount).toList(), key = { it }) { i ->
-                val image by produceState<ImageBitmap?>(null, open, i) {
-                    value = open.doc.render(i, 280, Priority.THUMBNAIL)?.asImageBitmap()
-                }
-                val selected = i == current
-                val label = tr("Page ", "صفحة ") + (i + 1)
-                Column(
-                    Modifier.fillMaxWidth().clickable { pick(i) }.semantics(mergeDescendants = true) { contentDescription = label },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Box(
-                        Modifier.fillMaxWidth().aspectRatio(1f / open.doc.aspects[i])
-                            .border(
-                                if (selected) 2.dp else 1.dp,
-                                if (selected) colors.primary else colors.outline.copy(alpha = 0.6f),
-                                RoundedCornerShape(6.dp),
-                            )
-                            .padding(2.dp).clip(RoundedCornerShape(5.dp)).background(Color.White)
-                            .withMarks { model.marks[i] },
-                    ) {
-                        image?.let { Image(it, null, Modifier.fillMaxWidth()) }
-                    }
-                    Text(
-                        (i + 1).toString(), fontSize = 12.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (selected) colors.primary else colors.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun NoteList(model: AppViewModel, pick: (Int) -> Unit) {
-    val pages = model.marks.toMap().filter { (_, m) -> m.notes.isNotEmpty() || m.strokes.any { it.kind == Kind.HIGHLIGHT } }
-        .toSortedMap()
-    if (pages.isEmpty()) {
-        Text(
-            tr(
-                "Nothing yet. Pick the Note tool and tap the page to add text or a sticky note.",
-                "لا شيء بعد. اختر أداة الملاحظة واضغط على الصفحة لإضافة نص أو ورقة لاصقة.",
-            ),
-            Modifier.padding(vertical = 24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        return
-    }
-    LazyColumn(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-        pages.forEach { (page, marks) ->
-            item {
-                val count = marks.strokes.count { it.kind == Kind.HIGHLIGHT }
+    Column(Modifier.fillMaxWidth().fillMaxHeight(0.72f)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    tr("Page ", "صفحة ") + (page + 1) +
-                        if (count > 0) "  ·  " + tr("Highlights ×", "تظليلات ×") + count else "",
-                    Modifier.fillMaxWidth().clickable { pick(page) }.padding(vertical = 10.dp),
-                    fontWeight = FontWeight.SemiBold,
+                    tr("Page ", "صفحة ") + "${current + 1} / $pageCount", Modifier.weight(1f),
+                    fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
                 )
-            }
-            marks.notes.forEach { note ->
-                item {
-                    val label = when (note.type) {
-                        NoteType.SIGNATURE -> tr("Signature", "توقيع")
-                        NoteType.VOICE -> tr("Voice", "صوت")
-                        else -> note.text
+                // Says which way the book reads; a tap changes it.
+                TextButton({ model.setDirection(!model.rtl) }) {
+                    Text(if (model.rtl) tr("RTL ⇄", "يمين ⇄") else tr("LTR ⇄", "يسار ⇄"))
+                }
+                if (!open.locked) {
+                    FilledTonalButton(onClick = edit) {
+                        Icon(InkIcons.Pages, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(tr("Edit pages", "تحرير الصفحات"))
                     }
-                    Text(
-                        label, Modifier.fillMaxWidth().clickable { pick(page) }.padding(start = 16.dp, top = 6.dp, bottom = 6.dp),
-                        maxLines = 3, overflow = TextOverflow.Ellipsis,
-                    )
                 }
             }
-        }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    "pages" to tr("Pages", "الصفحات"), "contents" to tr("Contents", "المحتويات"),
+                    "bookmarks" to tr("Bookmarks", "العلامات"),
+                ).forEach { (id, name) ->
+                    FilterChip(tab == id, { tab = id }, {
+                        Text(name, Modifier.fillMaxWidth(), textAlign = TextAlign.Center, maxLines = 1)
+                    }, Modifier.weight(1f))
+                }
+            }
+            if (tab != "pages") {
+                Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp)) {
+                    if (tab == "contents") ContentsList(open, pick) else BookmarkList(model, current, pick)
+                }
+                return@Column
+            }
+            LazyVerticalGrid(
+                pageColumns(),
+                Modifier.weight(1f).fillMaxWidth(),
+                state = rememberLazyGridState(current),
+                contentPadding = PaddingValues(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items((0 until pageCount).toList(), key = { it }) { i ->
+                    val image by produceState<ImageBitmap?>(null, open, i) {
+                        value = open.doc.render(i, 280, Priority.THUMBNAIL)?.asImageBitmap()
+                    }
+                    val selected = i == current
+                    val label = tr("Page ", "صفحة ") + (i + 1)
+                    Column(
+                        Modifier.fillMaxWidth().clickable { pick(i) }.semantics(mergeDescendants = true) { contentDescription = label },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Box(
+                            Modifier.fillMaxWidth().aspectRatio(1f / open.doc.aspects[i])
+                                .border(
+                                    if (selected) 3.dp else 1.dp,
+                                    if (selected) colors.primary else colors.outline.copy(alpha = 0.6f),
+                                    RoundedCornerShape(6.dp),
+                                )
+                                .padding(2.dp).clip(RoundedCornerShape(5.dp)).background(Color.White)
+                                .withMarks { model.marks[i] },
+                        ) {
+                            image?.let { Image(it, null, Modifier.fillMaxWidth()) }
+                        }
+                        Text(
+                            (i + 1).toString(), fontSize = 13.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) colors.primary else colors.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
     }
 }
 

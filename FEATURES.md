@@ -1,8 +1,10 @@
 # Ink PDF features
 
-Version 0.908. Each update adds 0.001. (The list below was written at v0.873.)
+Version 0.909. Each update adds 0.001. (The list below was written at v0.873.)
 
 Added in 0.908: typed writing on the page with styles and lists; document scanner to PDF with filters, ID card layout and searchable text; ruler moved and turned by fingers; icon menu; four pages to a row with ink; page number pad; chosen pen styles on the bar; in-app update download and daily check.
+
+Changed in 0.909: live page outline in the scanner, swipe-through editing in Images to PDF, zoom while typing, redesigned Pages screens. Fully offline. The in-app update, Google scanner, searchable scan text and word look-up are removed; the scanner is now built in, and is reached from PDF tools. The sticky note button and text note window are gone; typed writing replaces them.
 
 Rule: every slice adds its lessons to the in-app tutorial (app/src/main/java/app/inkpdf/ui/Tutorial.kt).
 
@@ -47,7 +49,7 @@ Rule: every slice adds its lessons to the in-app tutorial (app/src/main/java/app
 31. Search in document
 32. Select and copy text
 33. Read aloud
-34. Look up a word (needs internet)
+34. Look up a word (removed in 0.909: the app is offline)
 35. Text view of a page
 36. Snap highlights to text
 37. Underline and strikethrough

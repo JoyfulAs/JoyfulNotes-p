@@ -2,21 +2,20 @@ package app.inkpdf.data
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Matrix
+import android.graphics.Paint
+import android.media.ExifInterface
+import app.inkpdf.model.Crop
 import app.inkpdf.model.ScanLook
 import app.inkpdf.model.Scans
-import app.inkpdf.pdf.ScanWord
-import com.google.android.gms.tasks.Tasks
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.io.File
-import java.util.concurrent.TimeUnit
+import kotlin.math.hypot
 
-/** Reading, cleaning up and recognising scanned pictures. All of it blocks. */
+/** Reading and cleaning up scanned pictures, all on the phone. All of it blocks. */
 object ScanImages {
-    /** The picture no larger than [maxSide], turned and cleaned up. */
-    fun load(file: File, maxSide: Int, look: ScanLook, turn: Int): Bitmap? {
+    /** The picture no larger than [maxSide], cut to its page, turned and cleaned up. */
+    fun load(file: File, maxSide: Int, look: ScanLook, turn: Int, crop: Crop = Crop.WHOLE): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.path, bounds)
         var sample = 1
@@ -24,11 +23,17 @@ object ScanImages {
         val decoded = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
             ?: return null
         val scale = minOf(1f, maxSide.toFloat() / maxOf(decoded.width, decoded.height))
-        val matrix = Matrix().apply {
+        // Cameras often store the picture sideways and say so in the file.
+        val upright = Matrix().apply {
             postScale(scale, scale)
-            postRotate(90f * turn)
+            postRotate(cameraTurn(file))
         }
-        val shaped = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+        var shaped = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, upright, true)
+        if (!crop.isWhole) shaped = flattened(shaped, crop)
+        if (turn % 4 != 0) {
+            val matrix = Matrix().apply { postRotate(90f * turn) }
+            shaped = Bitmap.createBitmap(shaped, 0, 0, shaped.width, shaped.height, matrix, true)
+        }
         if (look == ScanLook.ORIGINAL) return shaped
         val pixels = IntArray(shaped.width * shaped.height)
         shaped.getPixels(pixels, 0, shaped.width, 0, 0, shaped.width, shaped.height)
@@ -36,19 +41,35 @@ object ScanImages {
         return Bitmap.createBitmap(done, shaped.width, shaped.height, Bitmap.Config.ARGB_8888)
     }
 
-    /** The words on a picture with where they are. Throws while the reader is still downloading. */
-    fun read(bitmap: Bitmap): List<ScanWord> {
-        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-        try {
-            val found = Tasks.await(recognizer.process(InputImage.fromBitmap(bitmap, 0)), 30, TimeUnit.SECONDS)
-            val width = bitmap.width.toFloat()
-            val height = bitmap.height.toFloat()
-            return found.textBlocks.flatMap { it.lines }.flatMap { it.elements }.mapNotNull { element ->
-                val box = element.boundingBox ?: return@mapNotNull null
-                ScanWord(element.text, box.left / width, box.top / height, box.width() / width, box.height() / height)
-            }
-        } finally {
-            recognizer.close()
+    /** Where the page seems to be, or the whole picture. */
+    fun findPage(file: File): Crop {
+        val small = load(file, 500, ScanLook.ORIGINAL, 0) ?: return Crop.WHOLE
+        val pixels = IntArray(small.width * small.height)
+        small.getPixels(pixels, 0, small.width, 0, 0, small.width, small.height)
+        return Crop.find(pixels, small.width, small.height)
+    }
+
+    private fun cameraTurn(file: File): Float = runCatching {
+        when (ExifInterface(file.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, 0)) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+            else -> 0f
         }
+    }.getOrDefault(0f)
+
+    /** Pulls the four corners out to a straight rectangle. */
+    private fun flattened(source: Bitmap, crop: Crop): Bitmap {
+        val from = FloatArray(8) { crop.points[it] * if (it % 2 == 0) source.width else source.height }
+        fun side(a: Int, b: Int) = hypot(from[a * 2] - from[b * 2], from[a * 2 + 1] - from[b * 2 + 1])
+        val width = maxOf(side(0, 1), side(3, 2)).toInt().coerceAtLeast(1)
+        val height = maxOf(side(0, 3), side(1, 2)).toInt().coerceAtLeast(1)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val matrix = Matrix()
+        if (!matrix.setPolyToPoly(from, 0, floatArrayOf(0f, 0f, w, 0f, w, h, 0f, h), 0, 4)) return source
+        val out = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        Canvas(out).drawBitmap(source, matrix, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
+        return out
     }
 }

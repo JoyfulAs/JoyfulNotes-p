@@ -5,8 +5,6 @@ import app.inkpdf.model.Selection
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -150,10 +148,6 @@ fun PickBar(model: AppViewModel, open: OpenBook) {
                     val last = session.text.ready[text.page]?.words?.lastIndex ?: 0
                     session.textSelection = text.copy(from = 0, to = last)
                 }) { Text(tr("Whole page", "الصفحة كلها")) }
-                TextButton(onClick = {
-                    val url = "https://www.google.com/search?q=" + Uri.encode("define " + picked().take(200))
-                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-                }) { Text(tr("Look up", "بحث عن معنى")) }
                 TextButton(onClick = { model.speak(picked()) }) { Text(tr("Read aloud", "قراءة")) }
                 TextButton(onClick = { session.textSelection = null }) { Text(tr("Done", "تم")) }
             }

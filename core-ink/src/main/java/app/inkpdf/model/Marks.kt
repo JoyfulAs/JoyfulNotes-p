@@ -22,7 +22,18 @@ data class Note(
     val runs: List<Run> = emptyList(),
     /** 0 starts at the edge the writing starts from, 1 is centred, 2 the other edge. */
     val align: Int = 0,
+    /** Which typeface typed writing uses; 0 is the phone's own. See [NoteFont]. */
+    val font: Int = 0,
 )
+
+/** The typefaces offered for typed writing. The order is stored, so only add at the end. */
+enum class NoteFont(val title: String, val file: String?) {
+    DEFAULT("Default", null),
+    CAIRO("Cairo", "cairo"),
+    KUFI("Kufi", "kufi"),
+    EDU("Edu AU VIC WA NT Hand", "edu"),
+    PLAYFAIR("Playfair Display", "playfair"),
+}
 
 data class PageMarks(val strokes: List<Stroke> = emptyList(), val notes: List<Note> = emptyList()) {
     val isEmpty get() = strokes.isEmpty() && notes.isEmpty()

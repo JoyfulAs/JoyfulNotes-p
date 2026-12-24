@@ -100,6 +100,7 @@ fun ToolsScreen(model: AppViewModel) {
         }
     }
     val chosen = model.tool
+    val scan = rememberScanner(model)
     if (picking && chosen != null) {
         val elsewhere = { if (chosen.several) many.launch(arrayOf(chosen.input)) else one.launch(arrayOf(chosen.input)) }
         if (chosen == PdfTool.IMAGES_TO_PDF) {
@@ -148,27 +149,14 @@ fun ToolsScreen(model: AppViewModel) {
                 contentPadding = PaddingValues(16.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                // Scanning starts from the camera, not from a file, so it has its own tile.
+                item {
+                    ToolTile(InkIcons.Camera, tr("Scan to PDF", "مسح إلى PDF"), !model.busy) { scan() }
+                }
                 items(PdfTool.entries) { tool ->
-                    val touch = remember { MutableInteractionSource() }
-                    val pressed by touch.collectIsPressedAsState()
-                    // Presses in quickly and springs back: 4% smaller, 120 ms, ease-out.
-                    val scale by animateFloatAsState(if (pressed) 0.96f else 1f, tween(120), label = "tile")
-                    Column(
-                        Modifier.graphicsLayer { scaleX = scale; scaleY = scale }
-                            .heightIn(min = 124.dp).clip(RoundedCornerShape(18.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .clickable(interactionSource = touch, indication = LocalIndication.current, enabled = !model.busy) {
-                                model.tool = tool
-                                picking = true
-                            }
-                            .padding(12.dp),
-                        Arrangement.Center, Alignment.CenterHorizontally,
-                    ) {
-                        Icon(tool.icon, null, Modifier.size(36.dp), MaterialTheme.colorScheme.primary)
-                        Text(
-                            tr(tool.english, tool.arabic), Modifier.padding(top = 10.dp),
-                            fontSize = 14.sp, textAlign = TextAlign.Center, lineHeight = 18.sp,
-                        )
+                    ToolTile(tool.icon, tr(tool.english, tool.arabic), !model.busy) {
+                        model.tool = tool
+                        picking = true
                     }
                 }
             }
@@ -176,6 +164,25 @@ fun ToolsScreen(model: AppViewModel) {
     }
     ToolOptions(model)
     ToolSaver(model)
+}
+
+@Composable
+private fun ToolTile(icon: ImageVector, label: String, enabled: Boolean, click: () -> Unit) {
+    val touch = remember { MutableInteractionSource() }
+    val pressed by touch.collectIsPressedAsState()
+    // Presses in quickly and springs back: 4% smaller, 120 ms, ease-out.
+    val scale by animateFloatAsState(if (pressed) 0.96f else 1f, tween(120), label = "tile")
+    Column(
+        Modifier.graphicsLayer { scaleX = scale; scaleY = scale }
+            .heightIn(min = 124.dp).clip(RoundedCornerShape(18.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(interactionSource = touch, indication = LocalIndication.current, enabled = enabled, onClick = click)
+            .padding(12.dp),
+        Arrangement.Center, Alignment.CenterHorizontally,
+    ) {
+        Icon(icon, null, Modifier.size(36.dp), MaterialTheme.colorScheme.primary)
+        Text(label, Modifier.padding(top = 10.dp), fontSize = 14.sp, textAlign = TextAlign.Center, lineHeight = 18.sp)
+    }
 }
 
 /** Asks for whatever the chosen tool needs besides its files. */

@@ -83,7 +83,8 @@ fun InkApp(model: AppViewModel, onDarkChange: (Boolean) -> Unit, onFullScreen: (
                         else -> Home(model, dark, { browsing = true }, elsewhere)
                     }
 
-                    if (open == null) model.scan?.let { ScanScreen(model, it) }
+                    if (open == null && !model.scanning) model.scan?.let { ScanScreen(model, it) }
+                    if (open == null && model.scanning) ScanCamera(model)
 
                     if (model.about && !showTutorial) About(model, dark) { model.about = false }
 
@@ -98,7 +99,6 @@ fun InkApp(model: AppViewModel, onDarkChange: (Boolean) -> Unit, onFullScreen: (
                     SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 84.dp))
 
                     model.passwordRequest?.let { PasswordDialog(model, it) }
-                    model.update?.let { UpdateDialog(model, it) }
 
                     if (model.busy) {
                         Box(

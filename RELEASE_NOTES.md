@@ -1,11 +1,19 @@
-## New in 0.908
-- Type straight onto the page: bold, italic, underline, strike, highlight, bullet, numbered and check lists, alignment, size and colour.
-- Scan documents with the camera, clean them up and save them as a PDF. Needs Google Play services.
-- A better ruler: a finger on its middle moves it, two fingers turn it, lengths in centimetres.
-- Menu redrawn as icons. Zoom lock moved to the top bar.
-- Pages show four to a row, with your writing on them.
-- A number pad for going to a page.
-- Choose which pen styles sit on the pen bar.
-- Updates download and install from inside the app, and can be checked daily.
+## New in 0.909: fully offline
+- The app no longer has internet access at all. Android blocks it from sending anything.
+- Google's scanner and text reader are gone. The new scanner has its own camera: it outlines the page as you aim, takes the picture when you hold still, and lets you drag the corners. Android asks you to allow the camera.
+- Scanned PDFs are no longer text-searchable.
+- "Look up" (a Google search) is removed.
+- Read aloud uses only voices that work offline.
+- Notes are no longer backed up to Google Drive. Use "Back up everything" in Settings to keep your own copy.
+- "Scan to PDF" is in PDF tools and opens the scanner camera at once. For photos already taken, use "Images to PDF".
+- Images to PDF: tap a page to see it large and swipe through them all while editing.
+- Typing zooms in on your text box above the keyboard.
+- Pages and Edit pages are pop-ups with four pages to a row. The notes list is removed.
+- Fonts for typing: Cairo, Kufi, Edu AU VIC WA NT Hand and Playfair Display.
+- New ruler icon.
+- The writing box sits where the text is in Arabic.
+- The old note window now holds only signatures and voice notes.
+- A new note's custom colour uses the same picker as the pen.
+- The app cannot update itself now. "Get new versions" in Settings opens the download page in your browser.
 
 JoyfulNotes.apk is the one to install; it installs over the previous release and keeps your notes. The debug APK is for finding faults.

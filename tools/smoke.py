@@ -153,7 +153,8 @@ def walk_tutorial():
     """Goes through every page of the first-run tour, so a broken page fails the build."""
     titles = ["Meet JoyfulNotes", "Every book in its place", "Read your way", "Write like on paper",
               "Highlight and self-test", "Change your mind", "More than ink", "Work with the words",
-              "Never lose a page", "Shape the document", "Your work stays yours", "You're ready"]
+              "Never lose a page", "Shape the document", "Paper to PDF",
+              "Your work stays yours", "You're ready"]
     for i, title in enumerate(titles):
         find(title)
         time.sleep(1)
@@ -311,14 +312,7 @@ before_count, before_span = red_ink("7a-before-edit")
 tap("Menu")
 tap("Bookmark")
 editor()
-tap("Arrange")
-# Rotating from a thumbnail must not close Arrange mode.
-tap("Turn page right")
-find("Page 1")
-tap("Turn page left")
-find("Page 1")
 tap("Page 1")
-tap("Done")
 tap("Turn right")
 time.sleep(4)
 tap("Turn left")
@@ -329,10 +323,8 @@ expect(after_count > before_count * 0.8, "rotating and rotating back lost the in
 expect(after_span and all(abs(a - b) < 15 for a, b in zip(after_span, before_span)), "the ink moved after rotating back")
 
 editor()
-tap("Arrange")
 tap("Page 1")
-tap("Done")
-tap("Add after this page")
+tap("Add page")
 find("Page 1 / 6")
 time.sleep(2)
 leave_editor()
@@ -341,20 +333,16 @@ expect(red_ink("7c-blank-added")[0] > before_count * 0.8, "adding a page lost th
 
 editor()
 # The new page is second. Select the original first page and confirm it cannot be deleted.
-tap("Arrange")
 tap("Page 1")
-tap("Done")
-delete_action = [n for n in nodes() if n.get("text") == "Delete added page"]
+delete_action = [n for n in nodes() if n.get("text") == "Delete"]
 expect(not delete_action or all(n.get("enabled") == "false" for n in delete_action),
        "an original PDF page was incorrectly enabled for deletion")
 # Select the second page (the one JoyfulNotes added) and delete it.
-tap("Arrange")
 tap("Page 2")
-tap("Done")
-delete_action = [n for n in nodes() if n.get("text") == "Delete added page"]
+delete_action = [n for n in nodes() if n.get("text") == "Delete"]
 expect(bool(delete_action) and any(n.get("enabled") != "false" for n in delete_action),
        "a JoyfulNotes-added page was not enabled for deletion")
-tap("Delete added page")
+tap("Delete")
 tap("Delete page")
 find("Page 2 / 5")
 time.sleep(4)
@@ -368,7 +356,6 @@ expect(red_ink("7d-deleted")[0] > before_count * 0.8, "deleting a page lost the 
 
 # Hold page 1 and drop it on page 3: the page with the ink is now third and the view follows it.
 editor()
-tap("Arrange")
 x0, y0 = find("Page 1")
 x1, y1 = find("Page 3")
 adb("shell", "input", "draganddrop", str(x0), str(y0), str(x1), str(y1), "1500")
@@ -515,9 +502,35 @@ find("Page 2")
 layout("11-pages")
 adb("shell", "input", "keyevent", "4")
 time.sleep(1)
-# The scanner belongs to Google Play services, so only its button is checked here.
+# Scanning is reached from PDF tools only, and opens the app's own camera.
 tap("Back")
-find("Scan document")
+find("PDF tools")
+expect(not find("Scan document", wait=3, soft=True), "the camera button is still on the home page")
 layout("12-home")
+tap("PDF tools")
+tap("Scan to PDF")
+allow = find("While using the app", wait=15, soft=True)
+if allow:
+    adb("shell", "input", "tap", str(allow[0]), str(allow[1]))
+find("Take picture")
+time.sleep(4)
+shot("13-camera")
+# The camera may already have taken a picture by itself.
+if not find("Done", wait=3, soft=True):
+    tap("Take picture")
+tap("Done")
+if find("Save PDF", wait=5, soft=True):
+    tap("Crop")
+    done = find("Done")
+    height = int(re.findall(rb"\d+", adb("shell", "wm", "size"))[1])
+    print(f"SCAN crop confirm button at y={done[1]} of {height}")
+    expect(done[1] < height - 150, "the crop confirm button is under the system bar")
+    layout("14-scan-crop")
+    tap("Done")
+    tap("Save PDF")
+    find("/ 1")
+    print("SCAN saved")
+else:
+    fail("the scanner did not reach the review screen")
 alive()
 print("SMOKE TEST PASSED")

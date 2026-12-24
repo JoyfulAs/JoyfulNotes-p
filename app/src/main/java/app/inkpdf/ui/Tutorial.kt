@@ -134,12 +134,13 @@ private val LESSONS = listOf(
     ),
     Lesson(
         "NOTES" to "الملاحظات", "More than ink" to "أكثر من حبر",
-        "Tap Note, then tap the page where it belongs." to "اضغط ملاحظة، ثم اضغط مكانها على الصفحة.",
+        "Tap Type, then tap the page where the words belong." to "اضغط كتابة، ثم اضغط مكان الكلام على الصفحة.",
         listOf(I.ListAll, I.Note, I.Check),
         listOf(
-            f(I.File, "Text boxes", "مربعات نص", "Type straight onto the page", "اكتب بلوحة المفاتيح على الصفحة"),
+            f(I.File, "Text boxes", "مربعات نص", "Type straight onto the page, with lists and styles", "اكتب على الصفحة مباشرة بقوائم وتنسيقات"),
             f(I.Add, "More paper", "ورق أكثر", "At the end of a note, tap New page. Choose blank, lined, grid or dots", "في آخر الملاحظة اضغط صفحة جديدة. اختر فارغة أو مسطرة أو مربعات أو نقاط"),
-            f(I.Note, "Type and sticky notes", "الكتابة والأوراق اللاصقة", "Type on the page with lists and styles", "اكتب على الصفحة بقوائم وتنسيقات"),
+            f(I.ListAll, "Fonts", "الخطوط", "While typing, tap Fonts: Cairo, Kufi, Edu hand or Playfair", "أثناء الكتابة اضغط الخطوط: القاهرة أو كوفي أو خط اليد أو Playfair"),
+            f(I.FitWidth, "Close-up while typing", "تكبير أثناء الكتابة", "The view zooms to your text box and keeps it above the keyboard", "تقترب الشاشة من مربع الكتابة وتبقيه فوق لوحة المفاتيح"),
             f(I.Pen, "Signatures", "توقيعات", "Sign once and reuse it", "وقّع مرة واستخدمه دائماً"),
             f(I.Up, "Voice notes", "ملاحظات صوتية", "Record an explanation and play it back", "سجّل شرحاً واسمعه لاحقاً"),
             f(I.Check, "PDF forms", "نماذج PDF", "Tap a field to fill it in or tick it", "اضغط الخانة لتملأها أو تحددها"),
@@ -152,7 +153,7 @@ private val LESSONS = listOf(
         listOf(I.File, I.Search, I.ListAll),
         listOf(
             f(I.Search, "Search", "بحث", "Find every match in the document", "اعثر على كل النتائج في الملف"),
-            f(I.Select, "Copy and look up", "نسخ ومعنى", "Select text to copy it or look up a word", "حدد النص لتنسخه أو تبحث عن معناه"),
+            f(I.Select, "Copy and listen", "نسخ واستماع", "Select text to copy it or hear it read", "حدد النص لتنسخه أو تستمع إليه"),
             f(I.Up, "Read aloud", "قراءة بصوت", "Listen to the page", "استمع إلى الصفحة"),
             f(I.ListAll, "Text view", "عرض نصي", "Read a page as clean, plain text", "اقرأ الصفحة كنص نظيف"),
             f(I.Swipe, "Reading line", "سطر القراءة", "A guide that keeps your eyes on the right line", "دليل يبقي عينك على السطر الصحيح"),
@@ -165,10 +166,10 @@ private val LESSONS = listOf(
             "اضغط الصفحات في شريط الأدوات لترى الكتاب كله.",
         listOf(I.ListAll, I.Pages, I.Star),
         listOf(
-            f(I.Grid, "Thumbnails", "مصغرات", "Jump to any page by sight", "انتقل لأي صفحة بالنظر"),
+            f(I.Grid, "Thumbnails", "مصغرات", "Four to a row. Tap one to go there", "أربع صفحات في الصف. اضغط واحدة للانتقال"),
             f(I.ListAll, "Contents", "المحتويات", "Open chapters from the PDF's own contents", "افتح الفصول من فهرس الملف"),
             f(I.Star, "Bookmarks", "العلامات", "Mark pages and give them names", "علّم الصفحات وسمّها"),
-            f(I.Note, "Notes list", "قائمة الملاحظات", "All your notes and highlights, page by page", "كل ملاحظاتك وتظليلاتك صفحة بصفحة"),
+            f(I.Swipe, "Reading direction", "اتجاه القراءة", "One button: left to right or right to left", "زر واحد: من اليسار أو من اليمين"),
         ),
     ),
     Lesson(
@@ -178,9 +179,21 @@ private val LESSONS = listOf(
         listOf(I.Add, I.Pages, I.Redo),
         listOf(
             f(I.Add, "Add pages", "إضافة صفحات", "Blank, lined, or pages from another PDF", "فارغة أو مسطرة أو من ملف PDF آخر"),
-            f(I.Redo, "Rotate", "تدوير", "Turn a page left or right", "لف الصفحة يميناً أو يساراً"),
+            f(I.Redo, "Tap, then act", "اضغط ثم نفّذ", "Select a page and use the buttons along the bottom to turn or add", "اختر صفحة واستخدم الأزرار بالأسفل للتدوير أو الإضافة"),
             f(I.Swipe, "Reorder", "إعادة ترتيب", "Hold a page and drag it to a new spot", "اضغط مطولاً على صفحة واسحبها لمكان جديد"),
             f(I.Lock, "Safe delete", "حذف آمن", "Delete pages you added. Original pages are protected", "احذف الصفحات التي أضفتها. الصفحات الأصلية محمية"),
+        ),
+    ),
+    Lesson(
+        "SCAN" to "المسح", "Paper to PDF" to "من الورق إلى PDF",
+        "Open PDF tools to scan paper or turn pictures into a PDF. It all happens on your phone." to
+            "افتح أدوات PDF لمسح الورق أو تحويل الصور إلى ملف. كل ذلك يتم على هاتفك.",
+        listOf(I.Crop, I.Camera, I.File),
+        listOf(
+            f(I.Camera, "Live page outline", "تحديد مباشر للصفحة", "Scan to PDF outlines the page as you aim. Hold still and it takes the picture", "المسح إلى PDF يحدد الصفحة وأنت توجّه الكاميرا. ثبّت الهاتف ليلتقطها"),
+            f(I.Add, "Many pages", "صفحات كثيرة", "Keep turning pages, then tap Done", "تابع تقليب الصفحات ثم اضغط تم"),
+            f(I.Crop, "Fix the corners", "ضبط الأركان", "Drag the four corners, turn, reorder and pick a look", "اسحب الأركان الأربعة ودوّر ورتّب واختر المظهر"),
+            f(I.Swipe, "Images to PDF", "صور إلى PDF", "Tap a page to see it large, swipe through them all, and fix any before creating", "اضغط صفحة لتكبيرها وقلّب بينها وعدّل ما تشاء قبل الإنشاء"),
         ),
     ),
     Lesson(
@@ -192,7 +205,7 @@ private val LESSONS = listOf(
             f(I.Export, "Export with ink", "تصدير مع الحبر", "All pages or only the ones you marked", "كل الصفحات أو المكتوب عليها فقط"),
             f(I.Upload, "Share or save", "مشاركة أو حفظ", "Send it to an app or save it to a folder", "أرسله لتطبيق أو احفظه في مجلد"),
             f(I.File, "Original untouched", "الأصل لا يتغير", "Your source PDF is never modified", "ملفك الأصلي لا يُعدّل أبداً"),
-            f(I.File, "PDF tools", "أدوات PDF", "Pick files from the app's own list. Images to PDF shows your photos in a grid, then lets you move, cut and turn pages. Compress shows the size before and after and never changes your text", "اختر الملفات من قائمة التطبيق. صور إلى PDF يعرض صورك في شبكة ثم يتيح ترتيب الصفحات وقصها وتدويرها. الضغط يعرض الحجم قبل وبعد ولا يغيّر نصك"),
+            f(I.File, "PDF tools", "أدوات PDF", "Pick files from the app's own list. Compress shows the size before and after and never changes your text", "اختر الملفات من قائمة التطبيق. الضغط يعرض الحجم قبل وبعد ولا يغيّر نصك"),
             f(I.Export, "Kept on your phone", "محفوظ على هاتفك", "A PDF from the cloud, mail or chat is saved with your ink in Documents/JoyfulNotes on Android 10+, or the app’s Documents folder on older versions", "ملف PDF من السحابة أو البريد أو المحادثات يُحفظ بكتابتك في Documents/JoyfulNotes على Android 10 أو أحدث، أو في مجلد Documents الخاص بالتطبيق على الإصدارات الأقدم"),
             f(I.Lock, "Backup and restore", "نسخ واستعادة", "In Settings. PDFs are not inside the backup, so keep those too", "من الإعدادات. الملفات نفسها ليست داخل النسخة، فاحتفظ بها"),
         ),
