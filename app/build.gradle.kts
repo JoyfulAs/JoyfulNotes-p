@@ -49,6 +49,16 @@ android {
         versionCode = appVersion.replace(".", "").toInt()
         versionName = appVersion
     }
+    // One APK per processor, so a phone only carries its own native code. Phones take arm64; the
+    // x86_64 one is for the emulator that tests each build.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "x86_64")
+            isUniversalApk = false
+        }
+    }
     signingConfigs {
         if (releaseKeystoreFile != null) {
             create("release") {

@@ -24,4 +24,4 @@
 - A new note's custom colour uses the same picker as the pen.
 - The app cannot update itself now. "Get new versions" in Settings opens the download page in your browser.
 
-JoyfulNotes.apk is the one to install; it installs over the previous release and keeps your notes. The debug APK is for finding faults.
+JoyfulNotes.apk installs over the previous release and keeps your notes. It is built for 64-bit ARM phones and tablets.
