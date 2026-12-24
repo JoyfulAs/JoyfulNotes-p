@@ -32,3 +32,5 @@ typing. Build and smoke test passed (run 51445576824). Not checked by eye, and n
 Merge and release only after the user approves.
 
 Later on 2026-12-24: live scanner camera (CameraX, CAMERA permission), better page detection, swipe-through editor in Images to PDF, typing zooms in, new tutorial slide. Run 51452335053 passed. Not checked by eye; the image pager has no automated test. Waiting for approval.
+
+Later: edge-based page finding (Edges.kt), stillness/focus before auto capture, fonts for typing (assets in core-ink), Pages and Edit pages are bottom sheets again. Run 51532183412 passed. Scanner not tried on real paper. Waiting for approval.
