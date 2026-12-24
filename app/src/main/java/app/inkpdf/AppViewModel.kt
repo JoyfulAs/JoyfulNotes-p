@@ -80,6 +80,11 @@ import java.io.File
 
 class OpenBook(val book: Book, val doc: PdfDoc, val session: Session, val locked: Boolean = false)
 
+/** The second PDF, shown for reading beside the open one. */
+class SideBook(val id: String, val name: String, val doc: PdfDoc, val marks: Map<Int, PageMarks>) {
+    val view = app.inkpdf.ui.SideView()
+}
+
 /** One picture on its way to becoming a page, with how it is to be cut and turned. */
 data class ImagePage(val uri: Uri, val edit: ImageEdit = ImageEdit())
 
@@ -657,6 +662,35 @@ class AppViewModel @Inject constructor(
         open?.book?.takeIf { it.id == id } ?: recent?.firstOrNull { it.id == id }
     }
 
+    var side by mutableStateOf<SideBook?>(null)
+        private set
+
+    fun openSide(book: Book) {
+        val shown = open ?: return
+        viewModelScope.launch {
+            try {
+                val found = withContext(Dispatchers.IO) {
+                    val doc = PdfDoc.open(getApplication<Application>(), library.current(book.id, book.plan), null)
+                    SideBook(book.id, book.name, doc, library.loadMarks(book.id))
+                }
+                // The first book may have been closed while this one was opening.
+                if (open !== shown) return@launch found.doc.close()
+                closeSide()
+                side = found
+            } catch (e: PasswordRequired) {
+                message = "A locked PDF cannot be opened beside another." to "لا يمكن فتح ملف محمي بجانب آخر."
+            } catch (e: Exception) {
+                message = "Could not open that file. Is it a valid PDF?" to "تعذّرت قراءة هذا الملف."
+            }
+        }
+    }
+
+    fun closeSide() {
+        val old = side ?: return
+        side = null
+        viewModelScope.launch { old.doc.close() }
+    }
+
     fun openTab(book: Book) = load { book }
 
     fun closeTab(book: Book) {
@@ -685,6 +719,7 @@ class AppViewModel @Inject constructor(
         searchJob?.cancel()
         stopSpeaking()
         voice.release()
+        closeSide()
         open = null
         marks.clear()
         history.clear()

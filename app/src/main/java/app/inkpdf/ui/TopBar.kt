@@ -129,6 +129,8 @@ private fun BookMenu(
     val session = open.session
     var menu by remember { mutableStateOf(false) }
     Box { button { menu = true } }
+    var choosing by remember { mutableStateOf(false) }
+    if (choosing) SideChooser(model) { choosing = false }
     if (!menu) return
 
     val bookmarked = model.bookmarked(state.current)
@@ -140,6 +142,9 @@ private fun BookMenu(
         },
         Tile(InkIcons.Export, tr("Export PDF", "تصدير الملف"), action = export),
         Tile(InkIcons.Full, tr("Full screen", "ملء الشاشة")) { session.focus = true },
+        Tile(InkIcons.Pages, tr("Side PDF", "ملف جانبي"), model.side != null) {
+            if (model.side != null) model.closeSide() else choosing = true
+        },
     )
     val grid = when (settings.grid) {
         "LINES" -> tr("Lines", "سطور")

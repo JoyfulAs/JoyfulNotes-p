@@ -169,7 +169,7 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
             }
         }
 
-        Box(Modifier.weight(1f).fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+        WithSide(model, Modifier.weight(1f).fillMaxWidth()) { area -> Box(area.background(MaterialTheme.colorScheme.surface)) {
             PageView(model, open, state)
             if (session.readingLine) ReadingLine()
             RulerOverlay(open)
@@ -237,7 +237,7 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
                     Pill(model, open, state, Modifier, compactLandscape) { peek = !peek }
                 }
             }
-        }
+        } }
 
         if (!focused && !compactLandscape && composing == null) {
             Toolbar(model, openSheet = { sheet = it }, showPage = { if (it != state.current) state.goTo(it) })
