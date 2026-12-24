@@ -151,7 +151,6 @@ class AppViewModel @Inject constructor(
             if (total > 0) report(start + (end - start) * done / total)
         }
     }
-        private set
     var message by mutableStateOf<Pair<String, String>?>(null) // English, Arabic
     var hint by mutableStateOf<Hint?>(null)
         private set
