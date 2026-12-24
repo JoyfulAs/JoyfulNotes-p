@@ -167,6 +167,7 @@ private val LESSONS = listOf(
             "اضغط الصفحات في شريط الأدوات لترى الكتاب كله.",
         listOf(I.ListAll, I.Pages, I.Star),
         listOf(
+            f(I.File, "Tabs", "تبويبات", "Open a second book and switch between them along the top", "افتح كتابًا ثانيًا وتنقل بينهما من الأعلى"),
             f(I.Grid, "Thumbnails", "مصغرات", "Four to a row. Tap one to go there", "أربع صفحات في الصف. اضغط واحدة للانتقال"),
             f(I.ListAll, "Contents", "المحتويات", "Open chapters from the PDF's own contents", "افتح الفصول من فهرس الملف"),
             f(I.Star, "Bookmarks", "العلامات", "Mark pages and give them names", "علّم الصفحات وسمّها"),

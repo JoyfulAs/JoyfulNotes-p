@@ -159,6 +159,7 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
 
     val composing = session.composing
     val page: @Composable (Modifier) -> Unit = { outer -> Column(outer) {
+        if (!focused && !compactLandscape && composing == null && !session.finding) TabStrip(model, open)
         if (focused) Unit
         else if (session.finding) {
             FindBar(model, open, state)

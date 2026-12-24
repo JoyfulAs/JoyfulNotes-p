@@ -100,6 +100,8 @@ private const val COPY_BUFFER = 256 * 1024
 /** Seconds between two entries of the study log. */
 private const val TICK = 5
 
+private const val MAX_TABS = 8
+
 @HiltViewModel
 class AppViewModel @Inject constructor(
     app: Application,
@@ -628,6 +630,7 @@ class AppViewModel @Inject constructor(
                 book.swipe?.let { settings.swipe = it }
                 book.fitPage?.let { settings.fitPage = it }
                 open = OpenBook(counted, doc, session, locked = password != null)
+                keepTab(book.id)
                 editingPages = editPagesAfter && password == null
             } catch (e: PasswordRequired) {
                 passwordRequest = found?.let { PasswordRequest(it, e.wrong) }
@@ -637,6 +640,29 @@ class AppViewModel @Inject constructor(
                 busy = false
             }
         }
+    }
+
+    private fun tabIds() = settings.tabs.split(',').filter { it.isNotEmpty() }
+
+    private fun keepTab(id: String) {
+        val ids = tabIds()
+        if (id !in ids) settings.tabs = (ids + id).takeLast(MAX_TABS).joinToString(",")
+    }
+
+    /** The open books that are still on the shelf. */
+    fun tabs(): List<Book> = tabIds().mapNotNull { id ->
+        open?.book?.takeIf { it.id == id } ?: recent?.firstOrNull { it.id == id }
+    }
+
+    fun openTab(book: Book) = load { book }
+
+    fun closeTab(book: Book) {
+        val shown = tabs()
+        val at = shown.indexOfFirst { it.id == book.id }
+        settings.tabs = tabIds().filter { it != book.id }.joinToString(",")
+        if (open?.book?.id != book.id) return
+        val next = shown.getOrNull(at + 1) ?: shown.getOrNull(at - 1)
+        if (next != null) openTab(next) else close()
     }
 
     fun close() {
