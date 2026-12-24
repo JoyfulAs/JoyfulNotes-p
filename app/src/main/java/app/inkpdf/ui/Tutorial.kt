@@ -127,8 +127,9 @@ private val LESSONS = listOf(
         listOf(
             f(I.Erase, "Eraser", "الممحاة", "Remove a whole line or only the part you rub", "امسح الخط كاملاً أو الجزء الذي تلمسه فقط"),
             f(I.Undo, "Undo and redo", "تراجع وإعادة", "Use the buttons, or tap with two fingers to undo and three to redo. A pen's side button erases", "بالأزرار، أو انقر بإصبعين للتراجع وبثلاثة للإعادة"),
-            f(I.Select, "Select", "تحديد", "Move, resize, recolour or delete ink", "حرّك الحبر أو غيّر حجمه أو لونه أو احذفه"),
+            f(I.Select, "Select", "تحديد", "Move, resize, turn, recolour or delete ink and typed text. Turn with two fingers or the handle on top", "حرّك الحبر والنص المكتوب أو غيّر حجمه أو أدره أو لوّنه أو احذفه. أدره بإصبعين أو بالمقبض العلوي"),
             f(I.Eye, "Show or hide ink", "إظهار وإخفاء", "See the clean page, your ink, or highlights only", "شاهد الصفحة نظيفة أو حبرك أو التظليل فقط"),
+            f(I.Check, "Short hints", "تلميحات قصيرة", "The hidden gestures are explained once, when you first need them", "تُشرح الإيماءات المخفية مرة واحدة عند أول حاجة إليها"),
             f(I.Read, "Palm guard", "حماية راحة اليد", "Rest your hand on the screen while you write", "أرح يدك على الشاشة وأنت تكتب"),
         ),
     ),
@@ -190,10 +191,10 @@ private val LESSONS = listOf(
             "افتح أدوات PDF لمسح الورق أو تحويل الصور إلى ملف. كل ذلك يتم على هاتفك.",
         listOf(I.Crop, I.Camera, I.File),
         listOf(
-            f(I.Camera, "Live page outline", "تحديد مباشر للصفحة", "Scan to PDF outlines the page as you aim. Hold still and it takes the picture", "المسح إلى PDF يحدد الصفحة وأنت توجّه الكاميرا. ثبّت الهاتف ليلتقطها"),
+            f(I.Camera, "Live page outline", "تحديد مباشر للصفحة", "Scan to PDF outlines the page as you aim. Hold still and it takes the picture; a blurred one is taken again", "المسح إلى PDF يحدد الصفحة وأنت توجّه الكاميرا. ثبّت الهاتف ليلتقطها، وتُعاد الصورة غير الواضحة"),
             f(I.Add, "Many pages", "صفحات كثيرة", "Keep turning pages, then tap Done", "تابع تقليب الصفحات ثم اضغط تم"),
             f(I.Crop, "Fix the corners", "ضبط الأركان", "Drag the four corners, turn, reorder and pick a look", "اسحب الأركان الأربعة ودوّر ورتّب واختر المظهر"),
-            f(I.Swipe, "Images to PDF", "صور إلى PDF", "Tap a page to see it large, swipe through them all, and fix any before creating", "اضغط صفحة لتكبيرها وقلّب بينها وعدّل ما تشاء قبل الإنشاء"),
+            f(I.Swipe, "Images to PDF", "صور إلى PDF", "Tap a page to see it large, swipe through them all, and cut or turn any right there", "اضغط صفحة لتكبيرها وقلّب بينها وعدّل ما تشاء قبل الإنشاء"),
         ),
     ),
     Lesson(

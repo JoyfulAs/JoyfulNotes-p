@@ -49,6 +49,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import app.inkpdf.data.ScanImages
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,6 +78,7 @@ import kotlin.math.abs
 
 /** How long the phone and the page must be still before a picture is taken. */
 private const val STILL_MS = 1400L
+private const val GIVE_UP_MS = 3500L
 private const val MOVING = 6f
 
 /** The furthest any corner moved between two outlines. */
@@ -90,7 +96,7 @@ private fun difference(a: IntArray, b: IntArray): Float {
 private fun outline(frame: ImageProxy): Seen {
     val plane = frame.planes[0]
     val buffer = plane.buffer
-    val step = maxOf(1, maxOf(frame.width, frame.height) / 320)
+    val step = maxOf(1, maxOf(frame.width, frame.height) / 640)
     val width = frame.width / step
     val height = frame.height / step
     val pixels = IntArray(width * height) {
@@ -129,9 +135,11 @@ fun ScanCamera(model: AppViewModel) {
     var light by remember { mutableStateOf(false) }
     var taking by remember { mutableStateOf(false) }
     var ready by remember { mutableStateOf(false) }
-    val motion = remember { object { var glance: IntArray? = null; var since = 0L; var focused = false } }
+    val motion = remember { object { var glance: IntArray? = null; var since = 0L; var focused = false; var sharp = false; var asked = 0L; var blurred = 0 } }
     // The page just taken: not taken again until the phone has moved on.
     var taken by remember { mutableStateOf<Crop?>(null) }
+    var blurry by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     var camera by remember { mutableStateOf<Camera?>(null) }
 
     val view = remember { PreviewView(context).apply {
@@ -168,9 +176,31 @@ fun ScanCamera(model: AppViewModel) {
             ContextCompat.getMainExecutor(context),
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(results: ImageCapture.OutputFileResults) {
-                    model.scanned(listOf(Uri.fromFile(file)), seen) {
-                        file.delete()
-                        taking = false
+                    scope.launch {
+                        val soft = withContext(Dispatchers.IO) {
+                            val found = ScanImages.findPage(file).takeUnless { it.isWhole } ?: seen
+                            ScanImages.isBlurred(file, found)
+                        }
+                        // Twice is enough: a page that is soft by nature must not be impossible to scan.
+                        if (soft && motion.blurred < 2) {
+                            motion.blurred++
+                            blurry = true
+                            file.delete()
+                            taken = null
+                            motion.focused = false
+                            motion.sharp = false
+                            motion.since = SystemClock.elapsedRealtime()
+                            taking = false
+                        } else {
+                            motion.blurred = 0
+                            blurry = false
+                            if (soft) model.message = "Kept, but it looks blurred. Check it before saving." to
+                                "حُفظت، لكنها تبدو غير واضحة. راجعها قبل الحفظ."
+                            model.scanned(listOf(Uri.fromFile(file)), seen) {
+                                file.delete()
+                                taking = false
+                            }
+                        }
                     }
                 }
 
@@ -207,6 +237,7 @@ fun ScanCamera(model: AppViewModel) {
                             if (!held) {
                                 motion.since = time
                                 motion.focused = false
+                                motion.sharp = false
                             }
                             // Focus on the page as soon as it settles, so it is sharp when the time is up.
                             if (held && !motion.focused && time - motion.since > 250) {
@@ -216,9 +247,14 @@ fun ScanCamera(model: AppViewModel) {
                                 val w = minOf(view.width.toFloat(), view.height * now.shape)
                                 val h = w / now.shape
                                 val point = view.meteringPointFactory.createPoint((view.width - w) / 2 + x * w, (view.height - h) / 2 + y * h)
-                                camera?.cameraControl?.startFocusAndMetering(FocusMeteringAction.Builder(point).build())
+                                motion.asked = time
+                                val asked = time
+                                val focusing = camera?.cameraControl?.startFocusAndMetering(FocusMeteringAction.Builder(point).build())
+                                // A later request cancels this one, so only the latest one counts.
+                                focusing?.addListener({ if (motion.asked == asked) motion.sharp = true }, main)
                             }
-                            ready = held && time - motion.since >= STILL_MS
+                            // The picture waits for the lens; a phone that never answers is not waited for for ever.
+                            ready = held && time - motion.since >= STILL_MS && (motion.sharp || time - motion.since >= GIVE_UP_MS)
                             page = next
                             shape = now.shape
                             // Another page is expected once something has moved.
@@ -292,6 +328,7 @@ fun ScanCamera(model: AppViewModel) {
             Text(
                 when {
                     taking -> tr("Saving…", "جارٍ الحفظ…")
+                    blurry -> tr("That one was blurred. Hold steadier.", "كانت الصورة غير واضحة. ثبّت الهاتف أكثر.")
                     page.isWhole -> tr("Looking for the page…", "جارٍ البحث عن الصفحة…")
                     auto && taken == null -> tr("Hold still…", "ثبّت الهاتف…")
                     auto -> tr("Turn to the next page", "انتقل للصفحة التالية")

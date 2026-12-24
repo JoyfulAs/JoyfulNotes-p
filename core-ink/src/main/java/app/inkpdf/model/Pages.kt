@@ -158,6 +158,8 @@ object Pages {
                     y = (middle.y - h / 2).coerceAtLeast(0f),
                     w = w,
                     size = size,
+                    // Writing already turned by hand keeps its angle to the page.
+                    angle = if (n.angle == 0f) 0f else settledAngle(n.angle + if (right) 90f else -90f),
                 )
             },
         )

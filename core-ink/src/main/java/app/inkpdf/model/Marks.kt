@@ -24,6 +24,8 @@ data class Note(
     val align: Int = 0,
     /** Which typeface typed writing uses; 0 is the phone's own. See [NoteFont]. */
     val font: Int = 0,
+    /** How far typed writing is turned, in degrees clockwise about the middle of its box. */
+    val angle: Float = 0f,
 )
 
 /** The typefaces offered for typed writing. The order is stored, so only add at the end. */

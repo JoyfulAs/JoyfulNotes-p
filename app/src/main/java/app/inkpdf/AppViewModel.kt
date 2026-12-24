@@ -29,6 +29,7 @@ import app.inkpdf.model.Area
 import app.inkpdf.model.PageMarks
 import app.inkpdf.model.Note
 import app.inkpdf.model.NoteType
+import app.inkpdf.ui.Hint
 import app.inkpdf.ui.Composing
 import app.inkpdf.ui.Draft
 import app.inkpdf.ui.ScanDraft
@@ -116,6 +117,8 @@ class AppViewModel @Inject constructor(
     var busy by mutableStateOf(false)
         private set
     var message by mutableStateOf<Pair<String, String>?>(null) // English, Arabic
+    var hint by mutableStateOf<Hint?>(null)
+        private set
     var rtl by mutableStateOf(false)
         private set
     var page by mutableIntStateOf(0)
@@ -703,6 +706,19 @@ class AppViewModel @Inject constructor(
     fun edit(pageIndex: Int, change: (PageMarks) -> PageMarks) {
         val before = marksOf(pageIndex)
         commit(pageIndex, before, change(before))
+    }
+
+    /** Shows [which] if it never has been and no other hint is up; returns whether it did. */
+    fun offerHint(which: Hint): Boolean {
+        val seen = settings.hintsSeen.split(',')
+        if (hint != null || which.name in seen) return false
+        settings.hintsSeen = (seen + which.name).filter { it.isNotEmpty() }.joinToString(",")
+        hint = which
+        return true
+    }
+
+    fun closeHint() {
+        hint = null
     }
 
     fun undo(): Int? = finishTyping().let { history.undo() }?.let { restore(it.page, it.before) }

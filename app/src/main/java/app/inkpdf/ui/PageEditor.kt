@@ -123,7 +123,10 @@ fun PageEditor(model: AppViewModel, open: OpenBook, close: () -> Unit, pickPage:
         } else PageRef(source, backgroundArgb = 0xFFFFFF)
     }
 
-    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(
+        onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetMaxWidth = PAGES_WIDTH,
+    ) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.82f)) {
             Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = close) { Icon(InkIcons.Close, tr("Close page controls", "إغلاق أدوات الصفحات")) }
@@ -381,7 +384,7 @@ private fun Thumbnails(
             // Keyed on the book: after an edit the same slot shows a different page.
             val image by key(open) { produceState<ImageBitmap?>(null, index) {
                 if (value == null) {
-                    value = open.doc.render(index, 160, Priority.THUMBNAIL)?.asImageBitmap()
+                    value = open.doc.render(index, 360, Priority.THUMBNAIL)?.asImageBitmap()
                     value?.let { images[index] = it }
                     while (images.size > 48) {
                         val oldest = images.keys.firstOrNull { it != index } ?: break

@@ -43,6 +43,8 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -194,6 +196,7 @@ fun TypingBox(composing: Composing, state: ViewerState) {
             modifier = Modifier
                 .width(with(density) { (note.w * width).toDp() })
                 .onSizeChanged { tall = it.height }
+                .graphicsLayer { rotationZ = note.angle }
                 .background(if (sticky) Color(0xFFFFE97A) else Color.Transparent, RoundedCornerShape(4.dp))
                 .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f), RoundedCornerShape(6.dp))
                 .padding(with(density) { pad.toDp() })
@@ -216,10 +219,10 @@ fun TypingBox(composing: Composing, state: ViewerState) {
         )
 
         @Composable
-        fun grip(where: Modifier, name: String, drag: (Offset) -> Unit) {
+        fun grip(where: Modifier, image: ImageVector, name: String, drag: (Offset) -> Unit) {
             val latest by rememberUpdatedState(drag)
             Box(
-                where.size(32.dp)
+                where.size(48.dp)
                     .semantics { contentDescription = name }
                     .pointerInput(composing) {
                         detectDragGestures { change, amount ->
@@ -228,11 +231,17 @@ fun TypingBox(composing: Composing, state: ViewerState) {
                         }
                     },
                 contentAlignment = Alignment.Center,
-            ) { Box(Modifier.size(14.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)) }
+            ) {
+                Box(
+                    Modifier.size(30.dp).shadow(3.dp, CircleShape).background(MaterialTheme.colorScheme.primary, CircleShape)
+                        .border(2.dp, Color.White, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(image, null, Modifier.size(18.dp), Color.White) }
+            }
         }
         grip(
-            Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset((-24).dp, (-24).dp),
-            tr("Move the text box", "تحريك مربع الكتابة"),
+            Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset((-34).dp, (-34).dp),
+            InkIcons.Move, tr("Move the text box", "تحريك مربع الكتابة"),
         ) { by ->
             val n = composing.note
             composing.note = n.copy(
@@ -241,11 +250,14 @@ fun TypingBox(composing: Composing, state: ViewerState) {
             )
         }
         grip(
-            Modifier.align(AbsoluteAlignment.BottomRight).absoluteOffset(24.dp, 24.dp),
-            tr("Make the text box wider", "توسيع مربع الكتابة"),
+            Modifier.align(AbsoluteAlignment.BottomRight).absoluteOffset(30.dp, 30.dp),
+            InkIcons.Widen, tr("Make the text box wider", "توسيع مربع الكتابة"),
         ) { by ->
             val n = composing.note
-            composing.note = n.copy(w = (n.w + by.x / scale).coerceIn(0.15f, 1f - n.x))
+            // Pull along the writing, whichever way it has been turned.
+            val radians = Math.toRadians(n.angle.toDouble())
+            val along = by.x * kotlin.math.cos(radians).toFloat() + by.y * kotlin.math.sin(radians).toFloat()
+            composing.note = n.copy(w = (n.w + along / scale).coerceIn(0.15f, 1f - n.x))
         }
     }
     }

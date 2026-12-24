@@ -107,6 +107,7 @@ class Settings @Inject constructor(private val store: DataStore<Preferences>) {
     // First-run visual onboarding and explicit replay request.
     var tutorialCompleted by Saved("tutorialCompleted", false)
     var replayTutorial by Saved("replayTutorial", false)
+    var hintsSeen by Saved("hintsSeen", "") // names of the gesture hints already shown
 
     var spread by Saved("spread", false)
     var zoomOut by Saved("zoomOut", true)

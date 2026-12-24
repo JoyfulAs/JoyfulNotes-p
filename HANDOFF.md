@@ -3,6 +3,11 @@
 PR #4 (`fully-offline`) is merged into `main` at the user's request. **0.909 is NOT released.**
 Latest release is v0.908. Do not publish until the user asks.
 
+## Next mission
+After the user approves that the scanner is good: build a fully functional basic calculator in the
+app that does everything a 12th year (final school year) student needs. Do not start it before that
+approval. Keep it offline.
+
 ## State
 Last full build with emulator smoke test: run 51532183412, passed. It covers all code in the merge.
 Not tried on real paper or checked by eye by us: scanner accuracy, typing fonts, Pages pop-up on a

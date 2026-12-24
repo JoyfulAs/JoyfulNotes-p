@@ -16,6 +16,9 @@ val READABLE_WIDTH = 720.dp
 /** Widest a page of tiles or cards gets. */
 val BROWSE_WIDTH = 960.dp
 
+/** Widest the pages pop-ups get on a tablet. */
+val PAGES_WIDTH = 840.dp
+
 /**
  * Keeps [content] no wider than [maxWidth] and centres it. On a phone nothing changes, because the
  * screen is already narrower; on a tablet the page stops stretching edge to edge.

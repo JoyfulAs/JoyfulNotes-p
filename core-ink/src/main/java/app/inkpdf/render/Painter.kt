@@ -27,6 +27,9 @@ import app.inkpdf.model.Kind
 import app.inkpdf.model.Nib
 import app.inkpdf.model.Note
 import app.inkpdf.model.NoteType
+import kotlin.math.sin
+import kotlin.math.cos
+import kotlin.math.abs
 import app.inkpdf.model.PageMarks
 import app.inkpdf.model.Stroke
 import app.inkpdf.model.TextStyleBits
@@ -161,8 +164,22 @@ object Painter {
 
     private fun pad(n: Note) = if (n.type == NoteType.STICKY) n.size * U * 0.5f else 0f
 
-    /** The space a note takes, in page units. */
+    /** The level area that covers a note, turned or not. */
     fun area(n: Note): Area {
+        val a = box(n)
+        if (n.angle == 0f) return a
+        val radians = Math.toRadians(n.angle.toDouble())
+        val c = abs(cos(radians)).toFloat()
+        val s = abs(sin(radians)).toFloat()
+        val halfWide = (a.width * c + a.height * s) / 2
+        val halfTall = (a.width * s + a.height * c) / 2
+        val x = (a.left + a.right) / 2
+        val y = (a.top + a.bottom) / 2
+        return Area(x - halfWide, y - halfTall, x + halfWide, y + halfTall)
+    }
+
+    /** The space a note takes before it is turned, in page units. */
+    private fun box(n: Note): Area {
         val height = when (n.type) {
             NoteType.SIGNATURE -> n.w * n.ratio
             NoteType.VOICE -> n.size * 2.4f
@@ -173,11 +190,12 @@ object Painter {
     }
 
     fun note(canvas: Canvas, n: Note, pageWidth: Float) {
-        val a = area(n)
+        val a = box(n)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         canvas.save()
         canvas.scale(pageWidth / U, pageWidth / U)
         val box = RectF(a.left * U, a.top * U, a.right * U, a.bottom * U)
+        if (n.angle != 0f) canvas.rotate(n.angle, box.centerX(), box.centerY())
         when (n.type) {
             NoteType.TEXT, NoteType.STICKY -> {
                 if (n.type == NoteType.STICKY) {

@@ -425,6 +425,15 @@ fun PageView(model: AppViewModel, open: OpenBook, state: ViewerState, modifier: 
                         val from = topLeft + Offset(a.left * page.width, a.top * page.width)
                         val extent = Size(a.width * page.width, a.height * page.width)
                         drawRect(Color(0xFF3B82F6), from, extent, style = Stroke(2 * density))
+                        // The handle that turns it, on a short stem.
+                        val handle = topLeft + Offset(
+                            (a.left + a.right) / 2 * page.width,
+                            turnHandle(a, density / page.width) * page.width,
+                        )
+                        val edge = if (handle.y < from.y) from.y else from.y + extent.height
+                        drawLine(Color(0xFF3B82F6), Offset(handle.x, edge), handle, 2 * density)
+                        drawCircle(Color(0xFF3B82F6), 11 * density, handle)
+                        drawCircle(Color.White, 4 * density, handle)
                         drawCircle(Color(0xFF3B82F6), 9 * density, from + Offset(extent.width, extent.height))
                     }
                 }

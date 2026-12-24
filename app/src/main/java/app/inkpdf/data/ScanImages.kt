@@ -9,6 +9,7 @@ import android.media.ExifInterface
 import app.inkpdf.model.Crop
 import app.inkpdf.model.ScanLook
 import app.inkpdf.model.Scans
+import app.inkpdf.model.Sharpness
 import java.io.File
 import kotlin.math.hypot
 
@@ -47,6 +48,16 @@ object ScanImages {
         val pixels = IntArray(small.width * small.height)
         small.getPixels(pixels, 0, small.width, 0, 0, small.width, small.height)
         return Crop.find(pixels, small.width, small.height)
+    }
+
+    /** True when the page in the picture is too smeared to keep. A picture with nothing to judge passes. */
+    fun isBlurred(file: File, crop: Crop): Boolean {
+        val page = load(file, 2000, ScanLook.ORIGINAL, 0, crop) ?: return false
+        val grey = IntArray(page.width * page.height)
+        page.getPixels(grey, 0, page.width, 0, 0, page.width, page.height)
+        for (i in grey.indices) grey[i] = grey[i] shr 8 and 255 // green stands in for brightness
+        val sharpness = Sharpness.of(grey, page.width, page.height)
+        return sharpness != null && sharpness < Sharpness.BLURRED
     }
 
     private fun cameraTurn(file: File): Float = runCatching {

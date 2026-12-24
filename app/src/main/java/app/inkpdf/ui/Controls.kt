@@ -360,7 +360,7 @@ fun PenBar(
                 shown.forEach { choice ->
                     val on = choice == bar.color
                     val label = tr("Bar color ", "لون الشريط ") + Integer.toHexString(choice)
-                    button(label, hold = { changing = choice }, click = { bar.pickColor(choice) }) {
+                    button(label, hold = { changing = choice }, click = { bar.pickColor(choice); model.offerHint(Hint.COLOUR) }) {
                         Box(
                             Modifier.size(if (compact) 29.dp else 34.dp).border(2.dp, if (on) colors.primary else Color.Transparent, CircleShape)
                                 .padding(4.dp).background(rgb(choice), CircleShape).border(1.dp, colors.outline, CircleShape)

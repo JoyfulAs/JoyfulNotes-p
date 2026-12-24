@@ -65,6 +65,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -209,6 +210,10 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
                         tight = floatingTop,
                     )
                 }
+                model.hint?.let {
+                    // Under the pen bar, clear of the writing below.
+                    HintCard(it, Modifier.align(Alignment.TopCenter).padding(top = if (compactLandscape) 56.dp else 68.dp), model::closeHint)
+                }
                 Column(
                     Modifier.align(Alignment.BottomCenter).padding(bottom = if (compactLandscape) 4.dp else 8.dp).then(steppedBack),
                     Arrangement.spacedBy(if (compactLandscape) 4.dp else 8.dp), Alignment.CenterHorizontally,
@@ -247,6 +252,8 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
     sheet?.let { which ->
         ModalBottomSheet(
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = which == Sheet.PAGES),
+            // Four pages to a row need more width on a tablet than a sheet takes by itself.
+            sheetMaxWidth = if (which == Sheet.PAGES) PAGES_WIDTH else BottomSheetDefaults.SheetMaxWidth,
             onDismissRequest = { sheet = null },
         ) {
             when (which) {
@@ -476,7 +483,7 @@ private fun Pages(model: AppViewModel, open: OpenBook, current: Int, edit: () ->
             ) {
                 items((0 until pageCount).toList(), key = { it }) { i ->
                     val image by produceState<ImageBitmap?>(null, open, i) {
-                        value = open.doc.render(i, 280, Priority.THUMBNAIL)?.asImageBitmap()
+                        value = open.doc.render(i, 360, Priority.THUMBNAIL)?.asImageBitmap()
                     }
                     val selected = i == current
                     val label = tr("Page ", "صفحة ") + (i + 1)

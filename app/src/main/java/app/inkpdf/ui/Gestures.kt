@@ -28,6 +28,8 @@ import app.inkpdf.model.selectionArea
 import app.inkpdf.model.smooth
 import app.inkpdf.model.straighten
 import app.inkpdf.model.transform
+import app.inkpdf.model.turnSelection
+import app.inkpdf.model.settledAngle
 import app.inkpdf.render.Painter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -79,6 +81,7 @@ class Editor(
             session.inkView = 0
             return Erase(page, down.position)
         }
+        if (down.type == PointerType.Stylus && (tool == Tool.PEN || tool == Tool.HIGHLIGHT)) model.offerHint(Hint.PEN_BUTTON)
         // A finger on the middle of the ruler moves it; near an edge it draws along it.
         val ruler = session.ruler
         if (session.rulerOn && ruler != null && down.type == PointerType.Touch && ruler.grips(down.position.x, down.position.y)) {
@@ -387,6 +390,12 @@ class Editor(
             val sliver = tape && (abs(last.x - first.x) < 0.01f || abs(last.y - first.y) < 0.01f)
             if (!sliver) model.edit(page) { it.copy(strokes = it.strokes + shape) }
             session.live = null
+            // After a line, one thing at a time: first how to take it back, later how to straighten one.
+            if (!sliver && !tape) {
+                if (!(settings.fingerUndo && model.offerHint(Hint.UNDO)) && settings.holdToSnap && snapped == null) {
+                    model.offerHint(Hint.SNAP)
+                }
+            }
         }
 
         private fun band(a: Area, style: String, color: Int, alpha: Float): Stroke {
@@ -495,6 +504,9 @@ class Editor(
         val area = selection?.let { selectionArea(marks, it, Painter::area) }
         if (selection != null && area != null) {
             val reach = dp(page, 24f)
+            if (hypot(p.x - (area.left + area.right) / 2, p.y - turnHandle(area, dp(page, 1f))) < reach) {
+                return Change(page, selection, area, p, false, turning = true)
+            }
             if (hypot(p.x - area.right, p.y - area.bottom) < reach) return Change(page, selection, area, p, true)
             if (area.grow(dp(page, 8f)).contains(p)) return Change(page, selection, area, p, false)
         }
@@ -508,12 +520,36 @@ class Editor(
         private val area: Area,
         private val start: Pt,
         private val resize: Boolean,
+        private val turning: Boolean = false,
     ) : Drag() {
         private val before = model.marksOf(page)
         private var after: PageMarks? = null
 
+        private val cx = (area.left + area.right) / 2
+        private val cy = (area.top + area.bottom) / 2
+
+        /** Set once two fingers have turned it; the finger left behind must not drag it off. */
+        private var degrees: Float? = null
+
+        private fun turn(by: Float) {
+            after = turnSelection(before, selection, cx, cy, settledAngle(by), Painter::area)
+            model.marks[page] = after!!
+        }
+
+        /** Two fingers turn the selection, the way they turn the ruler. */
+        override fun twist(pan: Offset, rotation: Float): Boolean {
+            val total = (degrees ?: 0f) + rotation
+            degrees = total
+            turn(total)
+            return true
+        }
+
+        private fun angleOf(p: Pt) = Math.toDegrees(kotlin.math.atan2(p.y - cy, p.x - cx).toDouble()).toFloat()
+
         override fun move(change: PointerInputChange) {
+            if (degrees != null) return
             val p = toPage(page, change.position)
+            if (turning) return turn(angleOf(p) - angleOf(start))
             after = if (resize) {
                 val from = hypot(start.x - area.left, start.y - area.top).coerceAtLeast(0.001f)
                 val k = (hypot(p.x - area.left, p.y - area.top) / from).coerceIn(0.2f, 5f)
@@ -590,3 +626,6 @@ class Editor(
         }
     }
 }
+
+/** Where the turning handle sits: just above the selection, or below it at the top of a page. */
+fun turnHandle(area: Area, dp: Float) = if (area.top > 40 * dp) area.top - 28 * dp else area.bottom + 28 * dp
