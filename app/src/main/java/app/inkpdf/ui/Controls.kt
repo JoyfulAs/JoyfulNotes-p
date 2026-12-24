@@ -69,6 +69,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -458,13 +459,13 @@ fun RulerOverlay(open: OpenBook) {
 
 /** A handle on the right edge for running through a long book. */
 @Composable
-fun BoxScope.ScrubBar(state: ViewerState, pages: Int) {
+fun BoxScope.ScrubBar(state: ViewerState, pages: Int, top: Dp = 72.dp) {
     if (pages <= 4) return
     val density = LocalDensity.current.density
     var dragging by remember { mutableStateOf(false) }
     var from = remember { 0 }
     BoxWithConstraints(
-        Modifier.align(AbsoluteAlignment.CenterRight).fillMaxSize().padding(top = 72.dp, bottom = 88.dp),
+        Modifier.align(AbsoluteAlignment.CenterRight).fillMaxSize().padding(top = top, bottom = 88.dp),
     ) {
         val travel = constraints.maxHeight - 48 * density
         var finger by remember { mutableStateOf(0f) }

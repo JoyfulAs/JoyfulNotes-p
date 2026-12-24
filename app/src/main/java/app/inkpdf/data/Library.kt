@@ -118,10 +118,12 @@ class Library @Inject constructor(
     fun file(id: String) = File(books, "$id.pdf")
 
     /** Copies the PDF in. The id comes from the content, so reopening a file finds its ink. */
-    suspend fun import(uri: Uri): Book {
+    suspend fun import(uri: Uri, progress: (Float) -> Unit = {}): Book {
         val digest = MessageDigest.getInstance("SHA-256")
         val temp = File.createTempFile("import", ".pdf", context.cacheDir)
         try {
+            val size = runCatching { context.contentResolver.openFileDescriptor(uri, "r")!!.use { it.statSize } }.getOrDefault(-1L)
+            var done = 0L
             context.contentResolver.openInputStream(uri)!!.use { input ->
                 temp.outputStream().use { out ->
                     val buffer = ByteArray(64 * 1024)
@@ -130,6 +132,8 @@ class Library @Inject constructor(
                         if (n < 0) break
                         digest.update(buffer, 0, n)
                         out.write(buffer, 0, n)
+                        done += n
+                        if (size > 0) progress(done.toFloat() / size)
                     }
                 }
             }

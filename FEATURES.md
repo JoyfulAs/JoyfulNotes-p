@@ -1,10 +1,12 @@
 # Ink PDF features
 
-Version 0.910. Each update adds 0.001. (The list below was written at v0.873.)
+Version 0.911. Each update adds 0.001. (The list below was written at v0.873.)
 
 Added in 0.908: typed writing on the page with styles and lists; document scanner to PDF with filters, ID card layout and searchable text; ruler moved and turned by fingers; icon menu; four pages to a row with ink; page number pad; chosen pen styles on the bar; in-app update download and daily check.
 
 Changed in 0.909: live page outline in the scanner, swipe-through editing in Images to PDF, zoom while typing, redesigned Pages screens. Fully offline. The in-app update, Google scanner, searchable scan text and word look-up are removed; the scanner is now built in, and is reached from PDF tools. The sticky note button and text note window are gone; typed writing replaces them.
+
+Added in 0.911: scientific calculator with graphs, equations, matrices and statistics; menu buttons kept outside (at most 3); night pages; accent colour; bottom bar order; progress bar for long jobs; one smaller arm64 download.
 
 Added in 0.910: tabs (70), side PDF (73-76), one-time hints (96), text reading from scanned pages, turning selected ink and typed text.
 

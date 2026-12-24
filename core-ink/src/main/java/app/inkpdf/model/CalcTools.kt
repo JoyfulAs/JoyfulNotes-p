@@ -159,4 +159,68 @@ object CalcTools {
         val b = xy / xx
         return Line(my - b * mx, b, if (yy == 0.0) 0.0 else xy / sqrt(xx * yy))
     }
+
+    /** Where the curve meets zero between [a] and [b]: sign changes, narrowed down by halving. */
+    fun zeros(formula: Formula, a: Double, b: Double, most: Int = 12): List<Double> = zeros({ value(formula, it) }, a, b, most)
+
+    fun zeros(f: (Double) -> Double, a: Double, b: Double, most: Int = 12): List<Double> {
+        val steps = 2000
+        val h = (b - a) / steps
+        val found = ArrayList<Double>()
+        fun keep(x: Double) {
+            val clean = if (abs(x) < 1e-9) 0.0 else x
+            if (found.none { abs(it - clean) < abs(h) }) found.add(clean)
+        }
+        var x = a
+        var y = f(x)
+        for (i in 1..steps) {
+            if (found.size >= most) break
+            val next = a + i * h
+            val value = f(next)
+            if (y == 0.0) keep(x)
+            else if (value != 0.0 && y * value < 0) {
+                var low = x
+                var high = next
+                repeat(60) {
+                    val middle = (low + high) / 2
+                    if (f(low) * f(middle) <= 0) high = middle else low = middle
+                }
+                // A sign change across a break, as in 1/x, is not a meeting with zero.
+                val at = (low + high) / 2
+                if (abs(f(at)) < 1e-6) keep(at)
+            }
+            x = next
+            y = value
+        }
+        if (y == 0.0 && found.size < most) keep(x)
+        return found
+    }
+
+    /** A unit is worth [size] of its kind's base unit, counted from [zero] (only temperature needs it). */
+    data class Measure(val name: String, val size: Double, val zero: Double = 0.0)
+
+    val MEASURES: Map<String, List<Measure>> = mapOf(
+        "length" to listOf(
+            Measure("m", 1.0), Measure("km", 1000.0), Measure("cm", 0.01), Measure("mm", 0.001),
+            Measure("µm", 1e-6), Measure("nm", 1e-9), Measure("in", 0.0254), Measure("ft", 0.3048), Measure("mi", 1609.344),
+        ),
+        "mass" to listOf(
+            Measure("kg", 1.0), Measure("g", 0.001), Measure("mg", 1e-6), Measure("t", 1000.0),
+            Measure("lb", 0.45359237), Measure("u", 1.66053906660e-27),
+        ),
+        "time" to listOf(Measure("s", 1.0), Measure("ms", 0.001), Measure("min", 60.0), Measure("h", 3600.0), Measure("day", 86400.0)),
+        "temperature" to listOf(Measure("K", 1.0), Measure("°C", 1.0, 273.15), Measure("°F", 5.0 / 9, 459.67)),
+        "speed" to listOf(Measure("m/s", 1.0), Measure("km/h", 1 / 3.6), Measure("mph", 0.44704)),
+        "area" to listOf(Measure("m²", 1.0), Measure("cm²", 1e-4), Measure("mm²", 1e-6), Measure("km²", 1e6)),
+        "volume" to listOf(Measure("m³", 1.0), Measure("L", 0.001), Measure("mL", 1e-6), Measure("cm³", 1e-6)),
+        "energy" to listOf(
+            Measure("J", 1.0), Measure("kJ", 1000.0), Measure("cal", 4.184), Measure("kWh", 3.6e6),
+            Measure("eV", 1.602176634e-19),
+        ),
+        "pressure" to listOf(Measure("Pa", 1.0), Measure("kPa", 1000.0), Measure("atm", 101325.0), Measure("mmHg", 133.322387415), Measure("bar", 1e5)),
+        "angle" to listOf(Measure("rad", 1.0), Measure("°", Math.PI / 180), Measure("grad", Math.PI / 200), Measure("turn", 2 * Math.PI)),
+    )
+
+    /** For temperature [zero] is added before scaling: °F is (F + 459.67) × 5/9 kelvin. */
+    fun convert(value: Double, from: Measure, to: Measure): Double = (value + from.zero) * from.size / to.size - to.zero
 }

@@ -209,9 +209,21 @@ private val LESSONS = listOf(
             f(I.Export, "Export with ink", "تصدير مع الحبر", "All pages or only the ones you marked", "كل الصفحات أو المكتوب عليها فقط"),
             f(I.Upload, "Share or save", "مشاركة أو حفظ", "Send it to an app or save it to a folder", "أرسله لتطبيق أو احفظه في مجلد"),
             f(I.File, "Original untouched", "الأصل لا يتغير", "Your source PDF is never modified", "ملفك الأصلي لا يُعدّل أبداً"),
-            f(I.File, "PDF tools", "أدوات PDF", "Pick files from the app's own list. Compress shows the size before and after and never changes your text", "اختر الملفات من قائمة التطبيق. الضغط يعرض الحجم قبل وبعد ولا يغيّر نصك"),
+            f(I.File, "PDF tools", "أدوات PDF", "Compress shows how far it has got, and the size before and after, and never changes your text", "الضغط يعرض نسبة ما تم، والحجم قبل وبعد، ولا يغيّر نصك"),
             f(I.Export, "Kept on your phone", "محفوظ على هاتفك", "A PDF from the cloud, mail or chat is saved with your ink in Documents/JoyfulNotes on Android 10+, or the app’s Documents folder on older versions", "ملف PDF من السحابة أو البريد أو المحادثات يُحفظ بكتابتك في Documents/JoyfulNotes على Android 10 أو أحدث، أو في مجلد Documents الخاص بالتطبيق على الإصدارات الأقدم"),
             f(I.Lock, "Backup and restore", "نسخ واستعادة", "In Settings. PDFs are not inside the backup, so keep those too", "من الإعدادات. الملفات نفسها ليست داخل النسخة، فاحتفظ بها"),
+        ),
+    ),
+    Lesson(
+        "CALCULATOR" to "الآلة الحاسبة", "Maths at hand" to "الرياضيات بين يديك",
+        "A scientific calculator for the final school year. Open it from the home screen or the menu of a book." to
+            "آلة حاسبة علمية للثانوية. افتحها من الشاشة الرئيسية أو من قائمة الكتاب.",
+        listOf(I.Calculator, I.Lines, I.Check),
+        listOf(
+            f(I.Calculator, "Scientific keys", "أزرار علمية", "Trigonometry, logs, powers, roots, nCr, complex numbers and memory. 2nd shows more", "الدوال المثلثية واللوغاريتمات والأسس والجذور والتوافيق والأعداد المركبة والذاكرة. 2nd تعرض المزيد"),
+            f(I.Lines, "Graphs", "الرسم البياني", "Draw f(x) and g(x), find zeros, turning points, slopes and areas", "ارسم الدالتين وأوجد الأصفار ونقاط الانقلاب والميل والمساحة"),
+            f(I.ListAll, "Equations and matrices", "المعادلات والمصفوفات", "Up to four unknowns, roots up to x⁴, determinants, inverses and vectors", "حتى أربعة مجاهيل وجذور حتى x⁴ ومحددات ومعكوس ومتجهات"),
+            f(I.Grid, "Statistics and units", "الإحصاء والوحدات", "Mean, deviation, straight-line fit, unit conversion and constants", "المتوسط والانحراف وخط الانحدار وتحويل الوحدات والثوابت"),
         ),
     ),
     Lesson(
@@ -221,11 +233,14 @@ private val LESSONS = listOf(
         emptyList(),
         listOf(
             f(I.Full, "More room for the page", "مساحة أكبر للصفحة", "In Settings: hide the top bar, or choose short or full floating bars", "من الإعدادات: أخفِ الشريط العلوي، أو اختر أشرطة عائمة قصيرة أو كاملة"),
-            f(I.File, "Paper colour", "لون الورق", "White, sepia or grey, chosen in Settings", "أبيض أو بني فاتح أو رمادي، من الإعدادات"),
+            f(I.File, "Paper colour", "لون الورق", "White, sepia, grey or night, chosen in Settings", "أبيض أو بني فاتح أو رمادي أو ليلي، من الإعدادات"),
             f(I.Check, "Study log", "سجل المذاكرة", "Tap Study today to see two weeks and start a focus timer", "اضغط المذاكرة اليوم لترى أسبوعين وتبدأ مؤقت التركيز"),
             f(I.Moon, "Light or dark", "فاتح أو داكن", "Follow your phone or pick one", "حسب هاتفك أو باختيارك"),
             f(I.Read, "English or Arabic", "عربي أو إنجليزي", "The whole app, right to left included", "التطبيق كله، بما فيه الاتجاه"),
             f(I.Sliders, "Your pen bar", "شريط أقلامك", "Tap the chosen size again to change it; colours and buttons are yours too", "اضغط المقاس المختار مرة أخرى لتغييره، والألوان والأزرار كما تحب"),
+            f(I.Theme, "Accent colour", "اللون المميز", "Six colours for the buttons, in Settings", "ستة ألوان للأزرار، من الإعدادات"),
+            f(I.Swipe, "Bottom bar order", "ترتيب الشريط السفلي", "Put the tools in the order you like, in Settings", "رتّب الأدوات كما تحب من الإعدادات"),
+            f(I.More, "Buttons outside the menu", "أزرار خارج القائمة", "Hold up to three menu buttons to keep them under the three dots", "اضغط مطولاً على ثلاثة أزرار بحد أقصى لتبقى تحت النقاط الثلاث"),
             f(I.Pen, "Low-latency ink", "رسم سريع", "Ink that keeps up with your hand", "حبر يواكب حركة يدك"),
         ),
     ),

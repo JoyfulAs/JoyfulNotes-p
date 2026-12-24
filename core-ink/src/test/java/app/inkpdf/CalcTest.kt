@@ -124,4 +124,17 @@ class CalcTest {
         assertEquals(2.0, line.b, 1e-9)
         assertEquals(1.0, line.r, 1e-9)
     }
+
+    @Test
+    fun findsZerosAndConverts() {
+        val zeros = CalcTools.zeros(Calc.parse("x^2-4"), -10.0, 10.0)
+        assertEquals(2, zeros.size)
+        assertEquals(-2.0, zeros[0], 1e-9)
+        assertEquals(2.0, zeros[1], 1e-9)
+        assertEquals(0, CalcTools.zeros(Calc.parse("1/x"), -10.0, 10.0).size)
+        val temperature = CalcTools.MEASURES.getValue("temperature")
+        assertEquals(212.0, CalcTools.convert(100.0, temperature[1], temperature[2]), 1e-9)
+        assertEquals(273.15, CalcTools.convert(0.0, temperature[1], temperature[0]), 1e-9)
+        shows("12", "٣×٤")
+    }
 }

@@ -154,7 +154,7 @@ def walk_tutorial():
     titles = ["Meet JoyfulNotes", "Every book in its place", "Read your way", "Write like on paper",
               "Highlight and self-test", "Change your mind", "More than ink", "Work with the words",
               "Never lose a page", "Shape the document", "Paper to PDF",
-              "Your work stays yours", "You're ready"]
+              "Your work stays yours", "Maths at hand", "You're ready"]
     for i, title in enumerate(titles):
         find(title)
         time.sleep(1)
@@ -431,6 +431,31 @@ shot("8-about")
 tap("Close about")
 find("/ 5")
 alive()
+# The calculator, and a menu button kept outside.
+tap("Menu")
+x, y = find("Calculator")
+adb("shell", "input", "swipe", str(x), str(y), str(x), str(y), "900")
+time.sleep(1)
+layout("8c-menu-held")
+adb("shell", "input", "keyevent", "4")
+time.sleep(1)
+tap("Calculator")
+find("Close calculator")
+for key in ("7", "×", "8", "="):
+    tap(key)
+find("Answer 56")
+layout("8d-calculator")
+tap("Graph")
+find("y = f(x)")
+time.sleep(1)
+shot("8e-graph")
+for page in ("Equations", "Matrices", "Statistics"):
+    tap(page)
+    time.sleep(1)
+    shot(f"8f-{page}")
+alive()
+tap("Close calculator")
+find("/ 5")
 # The options that give the page more room.
 def scroll_to(label):
     for _ in range(6):

@@ -1,5 +1,11 @@
 package app.inkpdf.ui
 
+import app.inkpdf.model.MenuPins
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -63,8 +69,6 @@ import app.inkpdf.OpenBook
 @Composable
 fun TopBar(
     model: AppViewModel, open: OpenBook, state: ViewerState, dark: Boolean, compact: Boolean = false,
-    /** The zoom lock, which shows while the page is zoomed. */
-    lock: @Composable () -> Unit = {},
     export: () -> Unit,
 ) {
     val settings = model.settings
@@ -79,7 +83,6 @@ fun TopBar(
         model.focusLeft?.let {
             Text(clock(it), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, maxLines = 1)
         }
-        lock()
         IconButton(onClick = { session.finding = true }) { Icon(InkIcons.Search, tr("Search", "بحث")) }
         BookMenu(model, open, state, dark, export) { show ->
             IconButton(onClick = show) { Icon(InkIcons.More, tr("Menu", "القائمة")) }
@@ -116,34 +119,27 @@ fun BoxScope.FloatingTop(model: AppViewModel, open: OpenBook, state: ViewerState
     }
 }
 
-private class Tile(val icon: ImageVector, val label: String, val on: Boolean = false, val action: () -> Unit)
+private class Tile(val id: String, val icon: ImageVector, val label: String, val on: Boolean = false, val action: () -> Unit)
 
-/** Everything that acts on the open book, as a sheet of labelled icons. */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+/** Everything that can be done with the open book, in the groups the menu shows. */
 @Composable
-private fun BookMenu(
-    model: AppViewModel, open: OpenBook, state: ViewerState, dark: Boolean,
-    export: () -> Unit, button: @Composable (() -> Unit) -> Unit,
-) {
+private fun bookTiles(
+    model: AppViewModel, open: OpenBook, state: ViewerState, export: () -> Unit, chooseSide: () -> Unit,
+): List<List<Tile>> {
     val settings = model.settings
     val session = open.session
-    var menu by remember { mutableStateOf(false) }
-    Box { button { menu = true } }
-    var choosing by remember { mutableStateOf(false) }
-    if (choosing) SideChooser(model) { choosing = false }
-    if (!menu) return
-
     val bookmarked = model.bookmarked(state.current)
     val bookmarkName = tr("Page ", "صفحة ") + (state.current + 1)
     val page = listOf(
-        Tile(InkIcons.Search, tr("Search", "بحث")) { session.finding = true },
-        Tile(InkIcons.Bookmark, if (bookmarked) tr("Remove bookmark", "إزالة العلامة") else tr("Bookmark", "علامة"), bookmarked) {
+        Tile("search", InkIcons.Search, tr("Search", "بحث")) { session.finding = true },
+        Tile("calc", InkIcons.Calculator, tr("Calculator", "الآلة الحاسبة")) { model.calculator = true },
+        Tile("bookmark", InkIcons.Bookmark, if (bookmarked) tr("Remove bookmark", "إزالة العلامة") else tr("Bookmark", "علامة"), bookmarked) {
             model.toggleBookmark(state.current, bookmarkName)
         },
-        Tile(InkIcons.Export, tr("Export PDF", "تصدير الملف"), action = export),
-        Tile(InkIcons.Full, tr("Full screen", "ملء الشاشة")) { session.focus = true },
-        Tile(InkIcons.Pages, tr("Side PDF", "ملف جانبي"), model.side != null) {
-            if (model.side != null) model.closeSide() else choosing = true
+        Tile("export", InkIcons.Export, tr("Export PDF", "تصدير الملف"), action = export),
+        Tile("full", InkIcons.Full, tr("Full screen", "ملء الشاشة")) { session.focus = true },
+        Tile("side", InkIcons.Pages, tr("Side PDF", "ملف جانبي"), model.side != null) {
+            if (model.side != null) model.closeSide() else chooseSide()
         },
     )
     val grid = when (settings.grid) {
@@ -152,8 +148,9 @@ private fun BookMenu(
         "DOTS" -> tr("Dots", "نقاط")
         else -> tr("No grid", "بدون شبكة")
     }
-    val view = listOfNotNull(
+    val view = listOf(
         Tile(
+            "ink",
             if (session.inkView == 0) InkIcons.Eye else InkIcons.EyeOff,
             when (session.inkView) {
                 1 -> tr("Ink hidden", "الرسم مخفي")
@@ -162,53 +159,108 @@ private fun BookMenu(
             },
             session.inkView != 0,
         ) { nextInkView(model, session) },
-        Tile(InkIcons.Ruler, tr("Ruler", "المسطرة"), session.rulerOn) { session.rulerOn = !session.rulerOn },
-        Tile(InkIcons.Lines, grid, settings.grid != "OFF") {
+        Tile("ruler", InkIcons.Ruler, tr("Ruler", "المسطرة"), session.rulerOn) { session.rulerOn = !session.rulerOn },
+        Tile("grid", InkIcons.Lines, grid, settings.grid != "OFF") {
             val kinds = listOf("OFF", "LINES", "GRID", "DOTS")
             settings.grid = kinds[(kinds.indexOf(settings.grid) + 1) % kinds.size]
         },
-        Tile(InkIcons.Highlight, tr("Reading line", "سطر القراءة"), session.readingLine) { session.readingLine = !session.readingLine },
-        if (settings.shortPageBar) Tile(InkIcons.Swipe, tr("Swipe pages", "التنقل بالسحب"), settings.swipe) {
+        Tile("line", InkIcons.Highlight, tr("Reading line", "سطر القراءة"), session.readingLine) { session.readingLine = !session.readingLine },
+        Tile("swipe", InkIcons.Swipe, tr("Swipe pages", "التنقل بالسحب"), settings.swipe) {
             settings.swipe = !settings.swipe
-        } else null,
-        if (settings.shortPageBar) Tile(InkIcons.FitPage, tr("Fit page", "ملاءمة الصفحة"), settings.fitPage) {
+        },
+        Tile("fit", InkIcons.FitPage, tr("Fit page", "ملاءمة الصفحة"), settings.fitPage) {
             settings.fitPage = !settings.fitPage
-        } else null,
+        },
     )
     val words = listOf(
-        Tile(InkIcons.Speaker, if (session.speaking) tr("Stop reading", "إيقاف القراءة") else tr("Read aloud", "قراءة صوتية"), session.speaking) {
+        Tile("speak", InkIcons.Speaker, if (session.speaking) tr("Stop reading", "إيقاف القراءة") else tr("Read aloud", "قراءة صوتية"), session.speaking) {
             if (session.speaking) model.stopSpeaking()
             else model.speakFrom(state.current) { if (it != state.current) state.goTo(it) }
         },
-        Tile(InkIcons.File, tr("Text view", "عرض نصي")) { session.textView = true },
-        Tile(InkIcons.Pin, tr("Pin a part", "تثبيت جزء")) { settings.tool = Tool.PIN },
-        Tile(InkIcons.Crop, tr("Copy area", "نسخ منطقة")) { settings.tool = Tool.SNIP },
-        Tile(InkIcons.Sliders, tr("Settings", "الإعدادات")) { model.about = true },
+        Tile("text", InkIcons.File, tr("Text view", "عرض نصي")) { session.textView = true },
+        Tile("pin", InkIcons.Pin, tr("Pin a part", "تثبيت جزء")) { settings.tool = Tool.PIN },
+        Tile("copy", InkIcons.Crop, tr("Copy area", "نسخ منطقة")) { settings.tool = Tool.SNIP },
+        Tile("settings", InkIcons.Sliders, tr("Settings", "الإعدادات")) { model.about = true },
     )
+    return listOf(page, view, words)
+}
+
+/** The buttons the person keeps outside the menu, one under another. */
+@Composable
+fun PinnedButtons(model: AppViewModel, open: OpenBook, state: ViewerState, export: () -> Unit) {
+    var choosing by remember { mutableStateOf(false) }
+    if (choosing) SideChooser(model) { choosing = false }
+    val pins = MenuPins.read(model.settings.pinned)
+    if (pins.isEmpty()) return
+    val tiles = bookTiles(model, open, state, export) { choosing = true }.flatten().associateBy { it.id }
+    pins.mapNotNull { tiles[it] }.forEach { tile ->
+        val colors = MaterialTheme.colorScheme
+        Surface(
+            Modifier.size(48.dp).clip(CircleShape).clickable(onClick = tile.action)
+                .semantics { contentDescription = tile.label },
+            CircleShape, colors.background, shadowElevation = 4.dp,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(tile.icon, null, Modifier.size(20.dp), if (tile.on) colors.primary else colors.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/** Everything that acts on the open book, as a sheet of labelled icons. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
+@Composable
+private fun BookMenu(
+    model: AppViewModel, open: OpenBook, state: ViewerState, dark: Boolean,
+    export: () -> Unit, button: @Composable (() -> Unit) -> Unit,
+) {
+    val settings = model.settings
+    var menu by remember { mutableStateOf(false) }
+    Box { button { menu = true } }
+    var choosing by remember { mutableStateOf(false) }
+    if (choosing) SideChooser(model) { choosing = false }
+    if (!menu) return
+
+    // Swipe and fit are already on the page bar unless it is the short one.
+    val groups = bookTiles(model, open, state, export) { choosing = true }
+        .map { group -> group.filter { settings.shortPageBar || (it.id != "swipe" && it.id != "fit") } }
+    var full by remember { mutableStateOf(false) }
+    val pins = MenuPins.read(settings.pinned)
     // Choices that are flipped on and off keep the sheet open, so the result can be seen on the tile.
-    val stays = setOf(grid)
+    val stays = setOf("grid")
 
     ModalBottomSheet(onDismissRequest = { menu = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 20.dp)) {
-            listOf(page, view, words).forEachIndexed { n, tiles ->
+            groups.forEachIndexed { n, tiles ->
                 if (n > 0) HorizontalDivider(Modifier.padding(vertical = 6.dp))
                 FlowRow(maxItemsInEachRow = 4, modifier = Modifier.fillMaxWidth()) {
                     tiles.forEach { tile ->
                         val colors = MaterialTheme.colorScheme
                         Column(
                             Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
-                                .clickable {
-                                    if (tile.label !in stays) menu = false
-                                    tile.action()
-                                }
+                                .combinedClickable(
+                                    onLongClick = {
+                                        val next = MenuPins.toggle(settings.pinned, tile.id)
+                                        full = next == null
+                                        if (next != null) settings.pinned = next
+                                    },
+                                    onClick = {
+                                        if (tile.id !in stays) menu = false
+                                        tile.action()
+                                    },
+                                )
                                 .padding(vertical = 8.dp),
                             Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally,
                         ) {
-                            Box(
-                                Modifier.size(48.dp).clip(CircleShape)
-                                    .background(if (tile.on) colors.primary.copy(alpha = 0.22f) else colors.surfaceVariant),
-                                contentAlignment = Alignment.Center,
-                            ) { Icon(tile.icon, null, Modifier.size(22.dp), if (tile.on) colors.primary else colors.onSurface) }
+                            Box {
+                                Box(
+                                    Modifier.size(48.dp).clip(CircleShape)
+                                        .background(if (tile.on) colors.primary.copy(alpha = 0.22f) else colors.surfaceVariant),
+                                    contentAlignment = Alignment.Center,
+                                ) { Icon(tile.icon, null, Modifier.size(22.dp), if (tile.on) colors.primary else colors.onSurface) }
+                                // A dot marks the ones that are also outside.
+                                if (tile.id in pins) Box(Modifier.align(Alignment.TopEnd).size(10.dp).clip(CircleShape).background(colors.primary))
+                            }
                             Text(tile.label, fontSize = 12.sp, maxLines = 2, textAlign = TextAlign.Center, lineHeight = 15.sp)
                         }
                     }
@@ -216,6 +268,12 @@ private fun BookMenu(
                     repeat((4 - tiles.size % 4) % 4) { Spacer(Modifier.weight(1f)) }
                 }
             }
+            Text(
+                if (full) tr("Three buttons are already outside. Hold one of them to take it back.", "هناك ثلاثة أزرار بالخارج بالفعل. اضغط مطولاً على أحدها لإعادته.")
+                else tr("Hold a button to keep it outside, under the three dots (up to 3).", "اضغط مطولاً على زر لإبقائه بالخارج تحت النقاط الثلاث (حتى 3)."),
+                Modifier.fillMaxWidth().padding(top = 8.dp), fontSize = 12.sp, textAlign = TextAlign.Center,
+                color = if (full) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

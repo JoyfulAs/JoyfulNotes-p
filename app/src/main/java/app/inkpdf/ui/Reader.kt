@@ -1,5 +1,6 @@
 package app.inkpdf.ui
 
+import app.inkpdf.model.BarOrder
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.PaddingValues
 import kotlinx.coroutines.delay
@@ -33,6 +34,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.activity.compose.BackHandler
+import app.inkpdf.model.MenuPins
 import app.inkpdf.model.NoteType
 import app.inkpdf.model.Kind
 import androidx.compose.runtime.LaunchedEffect
@@ -164,7 +166,7 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
         else if (session.finding) {
             FindBar(model, open, state)
         } else if (!floatingTop) {
-            TopBar(model, open, state, dark, compactLandscape, lock = { if (state.zoomed) LockButton(model) }) {
+            TopBar(model, open, state, dark, compactLandscape) {
                 model.exportAsking = true
             }
         }
@@ -175,7 +177,7 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
             RulerOverlay(open)
             Pins(session)
             if (composing != null) {
-                TypingBox(composing, state)
+                TypingBox(composing, state, settings.pageTone == "NIGHT")
                 TypingBar(model, composing, Modifier.align(Alignment.BottomCenter))
             } else if (focused) {
                 // The one thing left on screen: a dot that brings the controls back.
@@ -189,11 +191,24 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
                     Box(Modifier.align(Alignment.TopStart).padding(4.dp)) { LockButton(model) }
                 }
             } else {
-                ScrubBar(state, open.doc.pageCount)
+                // The buttons kept outside the menu stand under its three dots, with the zoom lock below them.
+                val outside = if (session.finding) 0
+                else MenuPins.read(settings.pinned).size + if (state.zoomed) 1 else 0
+                val outsideTop = if (floatingTop) 56.dp else if (compactLandscape) 52.dp else 64.dp
+                // In English they share the right edge with the page scroller, which starts below them.
+                ScrubBar(
+                    state, open.doc.pageCount,
+                    if (outside == 0 || settings.arabic) 72.dp else maxOf(72.dp, outsideTop + 56.dp * outside),
+                )
                 if (floatingTop && !session.finding) {
                     FloatingTop(model, open, state, dark) { model.exportAsking = true }
-                    // Under the Back button, clear of the pen bar.
-                    if (state.zoomed) Box(Modifier.align(Alignment.TopStart).padding(top = 56.dp, start = 4.dp)) { LockButton(model) }
+                }
+                if (!session.finding) Column(
+                    Modifier.align(Alignment.TopEnd).padding(top = outsideTop, end = 4.dp).then(steppedBack),
+                    Arrangement.spacedBy(8.dp),
+                ) {
+                    PinnedButtons(model, open, state) { model.exportAsking = true }
+                    if (state.zoomed) LockButton(model)
                 }
                 val drawing = settings.tool == Tool.PEN || settings.tool == Tool.HIGHLIGHT || settings.tool == Tool.ERASE
                 androidx.compose.animation.AnimatedVisibility(
@@ -377,7 +392,7 @@ private fun Toolbar(
         if (settings.tool == tool && tool != Tool.READ) openSheet(Sheet.TOOL) else settings.tool = tool
     }
 
-    val cells = mutableListOf<@Composable (Modifier) -> Unit>()
+    val cells = mutableMapOf<String, @Composable (Modifier) -> Unit>()
     fun item(icon: ImageVector, label: String, selected: Boolean, enabled: Boolean = true, dot: Int? = null, width: Float = 0f, click: () -> Unit) {
         val cell: @Composable (Modifier) -> Unit = { modifier ->
             val colors = MaterialTheme.colorScheme
@@ -404,7 +419,7 @@ private fun Toolbar(
                 )
             }
         }
-        cells.add(cell)
+        cells[BarOrder.DEFAULT[cells.size]] = cell
     }
 
     item(InkIcons.Read, tr("Read", "قراءة"), settings.tool == Tool.READ) { choose(Tool.READ) }
@@ -422,14 +437,16 @@ private fun Toolbar(
     item(InkIcons.Redo, tr("Redo", "إعادة"), false, enabled = model.canRedo) { model.redo()?.let(showPage) }
     item(InkIcons.Pages, tr("Pages", "الصفحات"), false) { openSheet(Sheet.PAGES) }
 
+    // Made in the usual order above, shown in the chosen one.
+    val shown = BarOrder.read(settings.toolOrder).mapNotNull { cells[it] }
     if (vertical) {
         // On a phone held sideways the page needs the height, so the tools stand in a column at its side.
         Column(Modifier.fillMaxHeight().width(56.dp).padding(2.dp), Arrangement.spacedBy(1.dp)) {
-            cells.forEach { it(Modifier.weight(1f).fillMaxWidth()) }
+            shown.forEach { it(Modifier.weight(1f).fillMaxWidth()) }
         }
     } else {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp)) {
-            cells.forEach { it(Modifier.weight(1f).height(48.dp)) }
+            shown.forEach { it(Modifier.weight(1f).height(48.dp)) }
         }
     }
 }
@@ -631,4 +648,18 @@ private fun ExportDialog(model: AppViewModel, open: OpenBook, dismiss: () -> Uni
         },
         dismissButton = { TextButton(onClick = dismiss) { Text(tr("Cancel", "إلغاء")) } },
     )
+}
+
+/** The icon and name of a bottom bar tool, for the settings that order them. */
+@Composable
+fun barTool(id: String): Pair<ImageVector, String> = when (id) {
+    "read" -> InkIcons.Read to tr("Read", "قراءة")
+    "pen" -> InkIcons.Pen to tr("Pen", "قلم")
+    "highlight" -> InkIcons.Highlight to tr("Highlight", "تمييز")
+    "erase" -> InkIcons.Erase to tr("Erase", "ممحاة")
+    "type" -> InkIcons.Text to tr("Type", "كتابة")
+    "select" -> InkIcons.Select to tr("Select", "تحديد")
+    "undo" -> InkIcons.Undo to tr("Undo", "تراجع")
+    "redo" -> InkIcons.Redo to tr("Redo", "إعادة")
+    else -> InkIcons.Pages to tr("Pages", "الصفحات")
 }

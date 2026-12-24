@@ -1,5 +1,15 @@
 package app.inkpdf.ui
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import app.inkpdf.model.BarOrder
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.OutlinedButton
@@ -90,6 +100,46 @@ fun About(model: AppViewModel, dark: Boolean, close: () -> Unit) {
                             FilterChip(settings.theme == value, { settings.theme = value }, { Text(label) })
                         }
                     }
+                    Text(tr("Accent colour", "اللون المميز"), Modifier.padding(top = 8.dp), fontWeight = FontWeight.Medium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        ACCENTS.forEach { accent ->
+                            val name = tr(accent.english, accent.arabic)
+                            val chosen = settings.accent == accent.id
+                            Box(
+                                Modifier.size(48.dp).clip(CircleShape).clickable { settings.accent = accent.id }
+                                    .semantics { contentDescription = name; selected = chosen },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(
+                                    Modifier.size(36.dp).clip(CircleShape).background(if (dark) accent.dark else accent.light),
+                                    contentAlignment = Alignment.Center,
+                                ) { if (chosen) Icon(InkIcons.Check, null, Modifier.size(20.dp), MaterialTheme.colorScheme.onPrimary) }
+                            }
+                        }
+                    }
+                }
+                item {
+                    Heading(tr("Bottom bar order", "ترتيب الشريط السفلي"))
+                    Text(tr("Move a tool towards the start or the end of the bar.", "انقل الأداة نحو بداية الشريط أو نهايته."), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                    val order = BarOrder.read(settings.toolOrder)
+                    order.forEachIndexed { i, id ->
+                        val tool = barTool(id)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(tool.first, null, Modifier.size(20.dp))
+                            Text(tool.second, Modifier.weight(1f).padding(start = 12.dp))
+                            val earlier = tr("Move earlier: ", "قدّم: ") + tool.second
+                            val later = tr("Move later: ", "أخّر: ") + tool.second
+                            IconButton(onClick = { settings.toolOrder = BarOrder.move(settings.toolOrder, id, -1) }, enabled = i > 0) {
+                                Icon(InkIcons.Up, earlier)
+                            }
+                            IconButton(onClick = { settings.toolOrder = BarOrder.move(settings.toolOrder, id, 1) }, enabled = i < order.lastIndex) {
+                                Icon(InkIcons.Down, later)
+                            }
+                        }
+                    }
+                    if (order != BarOrder.DEFAULT) androidx.compose.material3.TextButton({ settings.toolOrder = "" }) {
+                        Text(tr("Reset order", "إعادة الترتيب الأصلي"))
+                    }
                 }
                 item {
                     Heading(tr("Room for the page", "مساحة الصفحة"))
@@ -105,7 +155,10 @@ fun About(model: AppViewModel, dark: Boolean, close: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
                     )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("WHITE" to tr("White", "أبيض"), "SEPIA" to tr("Sepia", "بني فاتح"), "GREY" to tr("Grey", "رمادي"))
+                        listOf(
+                            "WHITE" to tr("White", "أبيض"), "SEPIA" to tr("Sepia", "بني فاتح"), "GREY" to tr("Grey", "رمادي"),
+                            "NIGHT" to tr("Night", "ليلي"),
+                        )
                             .forEach { (value, label) -> FilterChip(settings.pageTone == value, { settings.pageTone = value }, { Text(label) }) }
                     }
                 }

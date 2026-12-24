@@ -121,7 +121,36 @@ class AppViewModel @Inject constructor(
         private set
     var open by mutableStateOf<OpenBook?>(null)
         private set
-    var busy by mutableStateOf(false)
+    private var working by mutableStateOf(false)
+    var busy: Boolean
+        get() = working
+        set(value) {
+            working = value
+            if (!value) progress = null
+        }
+
+    /** How much of the job in hand is done, from 0 to 1; null when that cannot be measured. */
+    var progress by mutableStateOf<Float?>(null)
+        private set
+
+    /** May be called from a background thread. It only moves forward, a whole percent at a time. */
+    private fun report(done: Float) {
+        val at = (done.coerceIn(0f, 1f) * 100).toInt() / 100f
+        if (at > (progress ?: -1f)) progress = at
+    }
+
+    /** Copies everything, saying how far it has got as the part of the bar from [start] to [end]. */
+    private fun copy(input: java.io.InputStream, out: java.io.OutputStream, total: Long, start: Float = 0f, end: Float = 1f) {
+        val buffer = ByteArray(COPY_BUFFER)
+        var done = 0L
+        while (true) {
+            val n = input.read(buffer)
+            if (n < 0) break
+            out.write(buffer, 0, n)
+            done += n
+            if (total > 0) report(start + (end - start) * done / total)
+        }
+    }
         private set
     var message by mutableStateOf<Pair<String, String>?>(null) // English, Arabic
     var hint by mutableStateOf<Hint?>(null)
@@ -136,6 +165,8 @@ class AppViewModel @Inject constructor(
     private val speech = lazy { Speaker(getApplication<Application>()) }
     private val speaker get() = speech.value
     var about by mutableStateOf(false)
+    var calculator by mutableStateOf(false)
+    val calc = app.inkpdf.ui.CalcState() // kept while the calculator is closed
     /** The "Check for updates" dialog; null when it is closed. */
 
     /** A newer release found by the daily check, waiting behind the button on the home screen. */
@@ -273,6 +304,7 @@ class AppViewModel @Inject constructor(
             try {
                 val book = withContext(Dispatchers.IO) {
                     val sheets = pages.mapIndexed { i, page ->
+                        report(0.85f * i / pages.size)
                         val bitmap = ScanImages.load(page.file, 2200, look, page.turn, page.crop) ?: error("Unreadable picture")
                         val cleaned = File(scanFolder, "clean-$i.jpg")
                         cleaned.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it) }
@@ -280,7 +312,9 @@ class AppViewModel @Inject constructor(
                         ScanSheet(cleaned, emptyList(), look == ScanLook.BLACK_WHITE)
                     }
                     val target = File(scanFolder, "scan.pdf")
+                    report(0.85f)
                     ScanPdf.write(sheets, target, cards)
+                    report(0.95f)
                     library.addScan(target, name)
                 }
                 busy = false
@@ -444,11 +478,16 @@ class AppViewModel @Inject constructor(
                 val result = withContext(Dispatchers.IO) {
                     folder.deleteRecursively()
                     check(folder.mkdirs())
+                    // Fetching the files is the first tenth of the bar, the work itself the rest.
                     val files = uris.mapIndexed { i, uri ->
                         File(folder, "in-$i").also { file ->
-                            context.contentResolver.openInputStream(uri)!!.use { input -> file.outputStream().use { input.copyTo(it, COPY_BUFFER) } }
+                            val size = runCatching { context.contentResolver.openFileDescriptor(uri, "r")!!.use { it.statSize } }.getOrDefault(-1L)
+                            context.contentResolver.openInputStream(uri)!!.use { input ->
+                                file.outputStream().use { copy(input, it, size, 0.1f * i / uris.size, 0.1f * (i + 1) / uris.size) }
+                            }
                         }
                     }
+                    val work = { done: Float -> report(0.1f + 0.9f * done) }
                     val out = File(folder, "out")
                     val first = files.first()
                     val sizeBefore = first.length()
@@ -456,11 +495,11 @@ class AppViewModel @Inject constructor(
                     when (chosen) {
                         PdfTool.MERGE -> PdfTools.merge(files, out)
                         PdfTool.COMPRESS -> report = PdfTools.compress(
-                            first, out, CompressLevel.entries.firstOrNull { it.name == text } ?: CompressLevel.RECOMMENDED,
+                            first, out, CompressLevel.entries.firstOrNull { it.name == text } ?: CompressLevel.RECOMMENDED, work,
                         )
-                        PdfTool.IMAGES_TO_PDF -> PdfTools.imagesToPdf(files, out, pictures.map { it.edit })
-                        PdfTool.PDF_TO_IMAGES -> PdfTools.pdfToImages(first, out)
-                        PdfTool.EXTRACT_IMAGES -> PdfTools.extractImages(first, out)
+                        PdfTool.IMAGES_TO_PDF -> PdfTools.imagesToPdf(files, out, pictures.map { it.edit }, work)
+                        PdfTool.PDF_TO_IMAGES -> PdfTools.pdfToImages(first, out, work)
+                        PdfTool.EXTRACT_IMAGES -> PdfTools.extractImages(first, out, work)
                         PdfTool.PROTECT -> PdfTools.protect(first, text, out)
                         PdfTool.UNLOCK -> PdfTools.unlock(first, text, out)
                         PdfTool.REMOVE_PAGES -> PdfTools.removePages(first, text, out)
@@ -497,7 +536,7 @@ class AppViewModel @Inject constructor(
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
                     context.contentResolver.openOutputStream(target, "wt")!!.use { out ->
-                        result.file.inputStream().use { it.copyTo(out, COPY_BUFFER) }
+                        result.file.inputStream().use { copy(it, out, result.file.length()) }
                     }
                 }.onFailure { runCatching { DocumentsContract.deleteDocument(context.contentResolver, target) } }
                     .isSuccess.also { result.file.delete() }
@@ -590,7 +629,7 @@ class AppViewModel @Inject constructor(
     fun createNote(title: String, template: String, backgroundArgb: Int, widthPt: Float, heightPt: Float) =
         load { library.createNote(title, template, backgroundArgb, widthPt, heightPt) }
 
-    fun import(uri: Uri) = load { library.import(uri) }
+    fun import(uri: Uri) = load { library.import(uri, ::report) }
 
     fun reopen(book: Book) = load {
         library.opened(book.id)
@@ -937,7 +976,7 @@ class AppViewModel @Inject constructor(
                         val any = makeExport(current, copy, onlyMarked, temp)
                         if (any) {
                             app.contentResolver.openOutputStream(target, "wt")!!.use { out ->
-                                temp.inputStream().use { it.copyTo(out) }
+                                temp.inputStream().use { copy(it, out, temp.length()) }
                             }
                         }
                         any

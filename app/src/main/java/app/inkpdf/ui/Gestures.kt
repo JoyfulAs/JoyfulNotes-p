@@ -327,6 +327,7 @@ class Editor(
                     Segment(
                         stroke(listOf(last, points.last())), b.width * state.scale, b.height * state.scale,
                         b.left * state.scale + state.x, b.top * state.scale + state.y,
+                        night = settings.pageTone == "NIGHT",
                     )
                 )
             }

@@ -83,7 +83,10 @@ object Calc {
 
     private fun tokens(text: String): List<String> {
         val s = text.replace('×', '*').replace('÷', '/').replace('−', '-').replace("π", "pi")
-            .replace("√", "sqrt").replace("∛", "cbrt")
+            .replace("√", "sqrt").replace("∛", "cbrt").replace('٫', '.').replace('،', ',')
+            // An Arabic keyboard may type its own digits.
+            .map { if (it in '٠'..'٩' || it in '۰'..'۹') Character.getNumericValue(it).digitToChar() else it }
+            .joinToString("")
         val out = ArrayList<String>()
         var i = 0
         while (i < s.length) {

@@ -1,5 +1,11 @@
 package app.inkpdf.ui
 
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -54,9 +60,10 @@ fun InkApp(model: AppViewModel, onDarkChange: (Boolean) -> Unit, onFullScreen: (
 
     CompositionLocalProvider(
         LocalArabic provides settings.arabic,
+        LocalNightPages provides (settings.pageTone == "NIGHT"),
         LocalLayoutDirection provides if (settings.arabic) LayoutDirection.Rtl else LayoutDirection.Ltr,
     ) {
-        MaterialTheme(colorScheme = if (dark) DarkColors else LightColors, shapes = AppShapes) {
+        MaterialTheme(colorScheme = colorsFor(dark, settings.accent), shapes = AppShapes) {
             val snackbar = remember { SnackbarHostState() }
             val message = model.message?.let { tr(it.first, it.second) }
             LaunchedEffect(model.message) {
@@ -87,6 +94,7 @@ fun InkApp(model: AppViewModel, onDarkChange: (Boolean) -> Unit, onFullScreen: (
                     if (open == null && model.scanning) ScanCamera(model)
 
                     if (model.about && !showTutorial) About(model, dark) { model.about = false }
+                    if (model.calculator && !showTutorial) Calculator(model)
 
                     if (showTutorial) {
                         VisualTutorial(dark) {
@@ -106,10 +114,34 @@ fun InkApp(model: AppViewModel, onDarkChange: (Boolean) -> Unit, onFullScreen: (
                                 awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
                             },
                             contentAlignment = Alignment.Center,
-                        ) { CircularProgressIndicator() }
+                        ) { Working(model.progress) }
                     }
                 }
             }
+        }
+    }
+}
+
+/** What is shown while a job runs: how much is done when that is known, and after a while how long it has taken. */
+@Composable
+private fun Working(progress: Float?) {
+    var seconds by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) {
+        val start = System.currentTimeMillis()
+        while (true) {
+            kotlinx.coroutines.delay(1000)
+            seconds = ((System.currentTimeMillis() - start) / 1000).toInt()
+        }
+    }
+    val time = "%d:%02d".format(java.util.Locale.ROOT, seconds / 60, seconds % 60)
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (progress == null) {
+            CircularProgressIndicator()
+            if (seconds >= 8) Text(tr("Still working… ", "ما زال العمل جارياً… ") + time, color = Color.White)
+        } else {
+            LinearProgressIndicator(progress = { progress }, Modifier.width(240.dp).height(8.dp))
+            Text("${(progress * 100).toInt()}%", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            if (seconds >= 8) Text(tr("Time so far: ", "الوقت المنقضي: ") + time, color = Color.White, fontSize = 13.sp)
         }
     }
 }

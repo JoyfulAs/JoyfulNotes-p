@@ -1,5 +1,6 @@
 package app.inkpdf.ui
 
+import app.inkpdf.model.NightPage
 import app.inkpdf.render.Fonts
 import app.inkpdf.model.NoteFont
 import androidx.compose.ui.window.PopupProperties
@@ -160,9 +161,11 @@ private class Look(private val runs: List<Run>) : VisualTransformation {
     }
 }
 
+private fun nightly(color: Int, night: Boolean) = if (night) NightPage.of(color) else color
+
 /** The text box on the page itself, with grips to move it and to make it wider. */
 @Composable
-fun TypingBox(composing: Composing, state: ViewerState) {
+fun TypingBox(composing: Composing, state: ViewerState, night: Boolean = false) {
     val note = composing.note
     val box = state.boxes.getOrNull(composing.page) ?: return
     val density = LocalDensity.current
@@ -197,13 +200,13 @@ fun TypingBox(composing: Composing, state: ViewerState) {
                 .width(with(density) { (note.w * width).toDp() })
                 .onSizeChanged { tall = it.height }
                 .graphicsLayer { rotationZ = note.angle }
-                .background(if (sticky) Color(0xFFFFE97A) else Color.Transparent, RoundedCornerShape(4.dp))
+                .background(if (sticky) rgb(nightly(0xFFE97A, night)) else Color.Transparent, RoundedCornerShape(4.dp))
                 .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f), RoundedCornerShape(6.dp))
                 .padding(with(density) { pad.toDp() })
                 .focusRequester(focus)
                 .semantics { contentDescription = label },
             textStyle = TextStyle(
-                color = if (sticky) Color(0xFF161823) else rgb(note.color),
+                color = rgb(nightly(if (sticky) 0x161823 else note.color, night)),
                 fontSize = with(density) { size.toSp() },
                 textDirection = TextDirection.Content,
                 fontFamily = if (note.font == 0) null else FontFamily(Fonts.typeface(note.font)),

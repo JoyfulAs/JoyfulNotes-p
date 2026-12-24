@@ -111,3 +111,9 @@ Check each on a phone (portrait) and a tablet (portrait and landscape):
 - [ ] Side PDF: beside, stacked, drag the divider, overlay with touch through, right-to-left
 - [ ] Text view on a scanned page: read the words, Arabic and English, in flight mode
 - [ ] Pages pop-up on a tablet, portrait and landscape
+
+## 0.911
+- Calculator: open it from the home screen and from a book's menu. Try sin(30), √(-4), an equation, a graph and a list of numbers, in English and Arabic.
+- Hold a menu button: it appears under the three dots. A fourth is refused. Zoom in: the lock sits below them.
+- Settings: Night paper (write with black ink and highlight), each accent colour, and reorder the bottom bar.
+- Compress a large PDF: the bar should move from 0 to 100%.

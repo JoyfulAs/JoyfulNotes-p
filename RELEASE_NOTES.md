@@ -1,3 +1,10 @@
+## New in 0.911
+- A scientific calculator: trigonometry, logs, powers, complex numbers, graphs, equations, matrices, vectors, statistics, units and constants. It works offline, from the home screen or a book's menu.
+- Hold up to three menu buttons to keep them under the three dots. The zoom lock stands below them.
+- Night pages, a choice of accent colour, and your own order for the bottom bar.
+- Compressing and other long jobs show how much is done.
+- A much smaller download.
+
 ## New in 0.910
 - Scanner: it looks for the whole page, and takes a blurred shot again.
 - Select typed text or ink and turn it with two fingers or the handle above it.

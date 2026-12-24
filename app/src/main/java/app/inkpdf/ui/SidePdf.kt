@@ -156,7 +156,7 @@ private fun SidePage(side: SideBook, index: Int, modifier: Modifier) {
     Box(
         modifier.aspectRatio(1f / side.doc.aspects[index]).background(Color.White).withMarks { side.marks[index] }
             .semantics { contentDescription = label },
-    ) { image?.let { Image(it, null, Modifier.fillMaxWidth()) } }
+    ) { image?.let { Image(it, null, Modifier.fillMaxWidth(), colorFilter = if (LocalNightPages.current) nightFilter else null) } }
 }
 
 @Composable

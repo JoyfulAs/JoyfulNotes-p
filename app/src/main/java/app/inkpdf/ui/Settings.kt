@@ -109,6 +109,10 @@ class Settings @Inject constructor(private val store: DataStore<Preferences>) {
     var replayTutorial by Saved("replayTutorial", false)
     var tabs by Saved("tabs", "") // ids of the books kept open, oldest first
     var hintsSeen by Saved("hintsSeen", "") // names of the gesture hints already shown
+    var pinned by Saved("pinned", "") // menu buttons kept outside, at most three
+    var toolOrder by Saved("toolOrder", "") // the bottom bar, left to right
+    var accent by Saved("accent", "RED")
+    var calcUnit by Saved("calcUnit", "DEG")
 
     var spread by Saved("spread", false)
     var zoomOut by Saved("zoomOut", true)

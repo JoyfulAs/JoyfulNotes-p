@@ -60,6 +60,7 @@ object InkIcons {
     val Back = line("m11 5-7 7 7 7M4 12h16")
     val Star = line("M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2 7.5 14 3 9.6l6.2-.9z")
     val Tools = line("M14.7 6.3a4 4 0 0 0-5.4 5.2L4 16.8 7.2 20l5.3-5.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.8-.4-.4-2.8z")
+    val Calculator = line("M5 3h14v18H5zM8 6h8v4H8zM8.5 14h.01M12 14h.01M15.5 14h.01M8.5 17.5h.01M12 17.5h.01M15.5 17.5h.01")
     val Ruler = line("M2 16 16 2l6 6L8 22zM7 11l3 3M11 7l3 3")
     val Move = line("M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3")
     val Widen = line("M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4")

@@ -1,5 +1,9 @@
 package app.inkpdf.ui
 
+import app.inkpdf.model.NightPage
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
 import android.os.Build
 import android.view.HapticFeedbackConstants
@@ -352,6 +356,9 @@ fun PageView(model: AppViewModel, open: OpenBook, state: ViewerState, modifier: 
             if (!state.onScreen(b)) return@forEachIndexed
             val topLeft = Offset(b.left * scale, b.top * scale) + origin
             val page = Size(b.width * scale, b.height * scale)
+            // On a night page the paper, the writing and the guide lines swap light for dark together.
+            val night = settings.pageTone == "NIGHT"
+            if (night) drawContext.canvas.saveLayer(Rect(topLeft, page), nightPaint)
             drawRect(Color.White, topLeft, page)
             bitmaps[i]?.let { drawImageAt(it, topLeft, page) }
             details.filter { it.page == i }.forEach {
@@ -395,6 +402,11 @@ fun PageView(model: AppViewModel, open: OpenBook, state: ViewerState, modifier: 
                     if (view == 0) marks?.notes?.forEach { if (it.id != typing) Painter.note(native, it, page.width) }
                     native.restore()
                 }
+            }
+            if (night) drawContext.canvas.restore()
+
+            // Picks and search hits go over the page and keep their own colours.
+            clipRect(topLeft.x, topLeft.y, topLeft.x + page.width, topLeft.y + page.height) {
 
                 if (settings.tool == Tool.READ) {
                     session.fields.filter { it.page == i }.forEach { rect(it.area, Color(0x223B82F6)) }
@@ -440,7 +452,7 @@ fun PageView(model: AppViewModel, open: OpenBook, state: ViewerState, modifier: 
             }
         }
     }
-    LiveInk(open, state)
+    LiveInk(open, state, settings.pageTone == "NIGHT")
 }
 
 /** Guide lines over a page. They are only on screen, never saved or exported. */
@@ -459,7 +471,7 @@ private fun DrawScope.drawGrid(kind: String, topLeft: Offset, page: Size) {
 
 /** The line being drawn, on its own layer so the rest of the page is not redrawn for every point. */
 @Composable
-private fun LiveInk(open: OpenBook, state: ViewerState) {
+private fun LiveInk(open: OpenBook, state: ViewerState, night: Boolean) {
     val pulse = rememberInfiniteTransition(label = "eraser-aoe")
     val pulseScale by pulse.animateFloat(
         initialValue = 0.94f,
@@ -476,7 +488,7 @@ private fun LiveInk(open: OpenBook, state: ViewerState) {
                 clipRect(topLeft.x, topLeft.y, topLeft.x + page.width, topLeft.y + page.height) {
                     drawIntoCanvas { canvas ->
                         val native = canvas.nativeCanvas
-                        native.save()
+                        if (night) native.saveLayer(null, nightAndroidPaint) else native.save()
                         native.translate(topLeft.x, topLeft.y)
                         Painter.stroke(native, stroke, page.width, cache = false)
                         native.restore()
@@ -499,6 +511,12 @@ private fun LiveInk(open: OpenBook, state: ViewerState) {
 
 /** Two pages side by side need a wide window. */
 fun wideEnough(size: IntSize, density: Float) = size.width > size.height || size.width >= 600 * density
+
+internal val nightFilter = ColorFilter.colorMatrix(ColorMatrix(NightPage.MATRIX))
+private val nightPaint = androidx.compose.ui.graphics.Paint().apply { colorFilter = nightFilter }
+internal val nightAndroidPaint = android.graphics.Paint().apply {
+    colorFilter = android.graphics.ColorMatrixColorFilter(NightPage.MATRIX)
+}
 
 private fun pageTint(tone: String) = when (tone) {
     "SEPIA" -> Color(0xFFF4E4C4)
