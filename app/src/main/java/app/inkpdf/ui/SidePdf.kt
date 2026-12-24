@@ -49,6 +49,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -81,17 +83,18 @@ fun WithSide(model: AppViewModel, modifier: Modifier, main: @Composable (Modifie
     BoxWithConstraints(modifier) {
         val beside = maxWidth > maxHeight || maxWidth >= 600.dp
         var size by remember { mutableStateOf(IntSize.Zero) }
+        val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val divider: @Composable () -> Unit = {
             val name = tr("Resize", "تغيير المقاس")
             Box(
                 (if (beside) Modifier.width(18.dp).fillMaxHeight() else Modifier.height(18.dp).fillMaxWidth())
                     .background(MaterialTheme.colorScheme.surfaceVariant).semantics { contentDescription = name }
-                    .pointerInput(beside) {
+                    .pointerInput(beside, rtl) {
                         detectDragGestures { change, amount ->
                             change.consume()
                             // The pane is at the right or bottom edge, so dragging towards the start widens it.
                             val moved = if (beside) amount.x / size.width else amount.y / size.height
-                            val toStart = if (beside && layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) -moved else moved
+                            val toStart = if (beside && rtl) -moved else moved
                             view.share = (view.share - toStart).coerceIn(0.2f, 0.75f)
                         }
                     },

@@ -674,7 +674,10 @@ class AppViewModel @Inject constructor(
                     SideBook(book.id, book.name, doc, library.loadMarks(book.id))
                 }
                 // The first book may have been closed while this one was opening.
-                if (open !== shown) return@launch found.doc.close()
+                if (open !== shown) {
+                    found.doc.close()
+                    return@launch
+                }
                 closeSide()
                 side = found
             } catch (e: PasswordRequired) {

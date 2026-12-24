@@ -100,3 +100,14 @@ Check each on a phone (portrait) and a tablet (portrait and landscape):
 - The pen and highlighter buttons are no longer on the bar (the toolbar has them). With the eraser chosen the bar shows them as the way back.
 - The eraser button on the bar toggles between eraser and pen.
 - Turn on "Ruler" under "Customize the top bar": the bar shows a ruler icon that lights up when the ruler is on.
+
+## 0.910
+- [ ] Scan a workbook page on a blanket: the whole page is outlined, not a box printed on it
+- [ ] Scan while moving the phone: the shot is taken again; Done works at any moment
+- [ ] Select typed text: turn it with two fingers and with the handle; reopen and export
+- [ ] Each hint appears once: after the first line, after a second line, on first pen touch, on first bar colour tap
+- [ ] Images to PDF swipe view: Cut, drag, Done; swiping is off while cutting
+- [ ] Tabs: open two books, switch, close the current one
+- [ ] Side PDF: beside, stacked, drag the divider, overlay with touch through, right-to-left
+- [ ] Text view on a scanned page: read the words, Arabic and English, in flight mode
+- [ ] Pages pop-up on a tablet, portrait and landscape

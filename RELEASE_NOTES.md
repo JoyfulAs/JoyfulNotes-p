@@ -1,3 +1,11 @@
+## New in 0.910
+- Scanner: it looks for the whole page, and takes a blurred shot again.
+- Select typed text or ink and turn it with two fingers or the handle above it.
+- Tabs for open books, and a side PDF beside or over the one you are reading.
+- Text view can read the words from a scanned page, offline, in Arabic and English.
+- Short one-time hints for the hidden gestures.
+- Bigger handles on the text box, a clearer ruler icon, and cutting pages inside the swipe view.
+
 ## New in 0.909: fully offline
 - The app no longer has internet access at all. Android blocks it from sending anything.
 - Google's scanner and text reader are gone. The new scanner has its own camera: it outlines the page as you aim, takes the picture when you hold still, and lets you drag the corners. Android asks you to allow the camera.
