@@ -388,7 +388,8 @@ internal fun MatrixPage(state: MatrixState) {
                 }
                 val a = read(state.a)
                 val b = read(state.b)
-                if (a != null && b != null) when (state.work) {
+                // Nothing is worked out until something has been typed.
+                if (a != null && b != null && state.a.any { it.isNotBlank() }) when (state.work) {
                     "det" -> Result("det A = ${show(CalcTools.determinant(a))}")
                     "inverse" -> CalcTools.inverse(a)?.let { MatrixResult(it) } ?: Result(tr("No inverse: the determinant is 0.", "لا يوجد معكوس: المحدد يساوي صفراً."))
                     "transpose" -> MatrixResult(CalcTools.transpose(a))

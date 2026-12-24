@@ -1,5 +1,7 @@
 package app.inkpdf.ui
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -143,6 +145,7 @@ private val PAGES = listOf(
 )
 
 /** A scientific calculator with what a final school year asks for. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Calculator(model: AppViewModel) {
     val state = model.calc
@@ -150,13 +153,16 @@ fun Calculator(model: AppViewModel) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Centered(READABLE_WIDTH, Modifier.safeDrawingPadding()) {
             Column(Modifier.fillMaxSize()) {
-                Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { model.calculator = false }) {
                         Icon(InkIcons.Back, tr("Close calculator", "إغلاق الآلة الحاسبة"))
                     }
-                    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
+                    // Two rows on a phone, so every part is in sight without scrolling.
+                    FlowRow(Modifier.weight(1f), Arrangement.spacedBy(6.dp), maxItemsInEachRow = 3) {
                         PAGES.forEach { (id, name) ->
-                            FilterChip(state.page == id, { state.page = id }, { Text(tr(name.first, name.second)) })
+                            FilterChip(state.page == id, { state.page = id }, {
+                                Text(tr(name.first, name.second), Modifier.fillMaxWidth(), textAlign = TextAlign.Center, maxLines = 1)
+                            }, Modifier.weight(1f))
                         }
                     }
                 }
