@@ -50,6 +50,29 @@ class CropTest {
         }
     }
 
+    private fun near(crop: Crop, wanted: List<Int>, side: Int) = wanted.forEachIndexed { i, value ->
+        assertTrue("${crop.points}", abs(crop.points[i] - value / (side - 1f)) < 0.03f)
+    }
+
+    @Test
+    fun findsWhitePaperOnALightTable() {
+        val table = 0xFFCDBFA8.toInt()
+        val pixels = IntArray(200 * 200) { if (it % 200 in 40..160 && it / 200 in 25..175) paper else table }
+        near(Crop.find(pixels, 200, 200), listOf(40, 25, 160, 25, 160, 175, 40, 175), 200)
+    }
+
+    @Test
+    fun takesTheSheetNotTheFramePrintedOnIt() {
+        val pixels = IntArray(200 * 200) {
+            val x = it % 200
+            val y = it / 200
+            val sheet = x in 30..170 && y in 15..185
+            val frame = x in 45..155 && y in 35..165 && (x < 47 || x > 153 || y < 37 || y > 163)
+            if (!sheet || frame) dark else paper
+        }
+        near(Crop.find(pixels, 200, 200), listOf(30, 15, 170, 15, 170, 185, 30, 185), 200)
+    }
+
     @Test
     fun turningFourTimesComesBack() {
         var point = 0.2f to 0.3f

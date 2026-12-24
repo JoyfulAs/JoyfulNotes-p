@@ -34,30 +34,45 @@ data class Crop(val points: List<Float>) {
             if (width < 8 || height < 8 || pixels.size < width * height) return WHOLE
             val total = width * height
             fun part(i: Int, shift: Int) = (pixels[i] shr shift) and 255
-            val light = blurred(IntArray(total) { (part(it, 16) * 3 + part(it, 8) * 6 + part(it, 0)) / 10 }, width, height)
+            fun part(c: Int) = IntArray(total) { (pixels[it] shr (16 - c * 8)) and 255 }
+            val channels = List(3) { blurred(blurred(part(it), width, height), width, height) }
+            val light = IntArray(total) { (channels[0][it] * 3 + channels[1][it] * 6 + channels[2][it]) / 10 }
             // Paper is nearly colourless, so this also tells it from a light but coloured table.
-            val white = blurred(IntArray(total) { minOf(part(it, 16), part(it, 8), part(it, 0)) }, width, height)
-            val edges = gradient(light, width, height)
+            val white = IntArray(total) { minOf(channels[0][it], channels[1][it], channels[2][it]) }
+            val edges = Edges.of(channels, width, height)
 
-            var best = WHOLE
-            var bestScore = 0f
+            val found = ArrayList<List<Pair<Float, Float>>>()
             for (channel in listOf(light, white)) {
                 val (middle, gap) = split(channel) ?: continue
                 if (gap < 40) continue
                 for (shift in intArrayOf(0, gap / 5, -gap / 5)) {
                     for (barrier in booleanArrayOf(false, true)) {
                         // The barrier cuts the page loose from bright things that touch it.
-                        val mask = BooleanArray(total) { channel[it] > middle + shift && !(barrier && edges[it] > 40) }
-                        val (crop, score) = judge(mask, edges, width, height) ?: continue
-                        val fair = if (barrier) score * 0.95f else score
-                        if (fair > bestScore) {
-                            bestScore = fair
-                            best = crop
-                        }
+                        val mask = BooleanArray(total) { channel[it] > middle + shift && !(barrier && edges.strong[it]) }
+                        judge(mask, width, height)?.let { found.add(it) }
                     }
                 }
             }
-            return best
+            found.addAll(edges.outlines())
+
+            var best: List<Pair<Float, Float>>? = null
+            var bestScore = 0f
+            for (quad in found) {
+                val score = edges.score(quad, light) ?: continue
+                if (score > bestScore) {
+                    bestScore = score
+                    best = quad
+                }
+            }
+            val quad = best ?: return WHOLE
+            // Top left has the smallest x+y; the rest follow clockwise.
+            val first = quad.indices.minBy { quad[it].first + quad[it].second }
+            return Crop(
+                (0..3).flatMap {
+                    val (x, y) = quad[(first + it) % 4]
+                    listOf((x / (width - 1f)).coerceIn(0f, 1f), (y / (height - 1f)).coerceIn(0f, 1f))
+                },
+            )
         }
 
         /** The midpoint between the dark and the bright pixels, and how far apart they are. */
@@ -95,16 +110,8 @@ data class Crop(val points: List<Float>) {
             sum / 9
         }
 
-        private fun gradient(v: IntArray, width: Int, height: Int) = IntArray(v.size) { i ->
-            val x = i % width
-            val y = i / width
-            val across = v[y * width + minOf(x + 1, width - 1)] - v[y * width + maxOf(x - 1, 0)]
-            val down = v[minOf(y + 1, height - 1) * width + x] - v[maxOf(y - 1, 0) * width + x]
-            kotlin.math.abs(across) + kotlin.math.abs(down)
-        }
-
-        /** The four corners of the largest bright area of [mask], and how much it looks like a page. */
-        private fun judge(mask: BooleanArray, edges: IntArray, width: Int, height: Int): Pair<Crop, Float>? {
+        /** The four corners of the largest bright area of [mask], if it is four-sided. */
+        private fun judge(mask: BooleanArray, width: Int, height: Int): List<Pair<Float, Float>>? {
             val total = width * height
             val seen = BooleanArray(total)
             val queue = IntArray(total)
@@ -153,42 +160,9 @@ data class Crop(val points: List<Float>) {
                 hull.removeAt(least)
             }
             val quad = area(hull)
-            val share = quad / ((width - 1f) * (height - 1f))
-            if (share < 0.18f || share > 0.96f) return null
             val fill = size / quad
-            if (fill < 0.65f || fill > 1.3f) return null
-            val fourSided = quad / hullArea
-            if (fourSided < 0.85f) return null
-
-            // How much of the four sides lies on a visible edge.
-            var on = 0
-            for (side in 0..3) {
-                val (ax, ay) = hull[side]
-                val (bx, by) = hull[(side + 1) % 4]
-                for (step in 1..30) {
-                    val x = ax + (bx - ax) * step / 31
-                    val y = ay + (by - ay) * step / 31
-                    var strongest = 0
-                    for (dy in -2..2) for (dx in -2..2) {
-                        val at = (y + dy).coerceIn(0, height - 1) * width + (x + dx).coerceIn(0, width - 1)
-                        if (edges[at] > strongest) strongest = edges[at]
-                    }
-                    if (strongest > 20) on++
-                }
-            }
-            val support = on / 120f
-            if (support < 0.35f) return null
-
-            // Top left has the smallest x+y; the rest follow clockwise.
-            val first = hull.indices.minBy { hull[it].first + hull[it].second }
-            val crop = Crop(
-                (0..3).flatMap {
-                    val (x, y) = hull[(first + it) % 4]
-                    listOf(x / (width - 1f), y / (height - 1f))
-                },
-            )
-            val score = minOf(fill, 1 / fill) * fourSided * (0.3f + support) * kotlin.math.sqrt(share)
-            return crop to score
+            if (fill < 0.65f || fill > 1.3f || quad / hullArea < 0.85f) return null
+            return hull.map { it.first.toFloat() to it.second.toFloat() }
         }
 
         /** The convex hull, clockwise on screen (y grows downwards). */

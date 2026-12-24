@@ -139,6 +139,7 @@ private val LESSONS = listOf(
         listOf(
             f(I.File, "Text boxes", "مربعات نص", "Type straight onto the page, with lists and styles", "اكتب على الصفحة مباشرة بقوائم وتنسيقات"),
             f(I.Add, "More paper", "ورق أكثر", "At the end of a note, tap New page. Choose blank, lined, grid or dots", "في آخر الملاحظة اضغط صفحة جديدة. اختر فارغة أو مسطرة أو مربعات أو نقاط"),
+            f(I.ListAll, "Fonts", "الخطوط", "While typing, tap Fonts: Cairo, Kufi, Edu hand or Playfair", "أثناء الكتابة اضغط الخطوط: القاهرة أو كوفي أو خط اليد أو Playfair"),
             f(I.FitWidth, "Close-up while typing", "تكبير أثناء الكتابة", "The view zooms to your text box and keeps it above the keyboard", "تقترب الشاشة من مربع الكتابة وتبقيه فوق لوحة المفاتيح"),
             f(I.Pen, "Signatures", "توقيعات", "Sign once and reuse it", "وقّع مرة واستخدمه دائماً"),
             f(I.Up, "Voice notes", "ملاحظات صوتية", "Record an explanation and play it back", "سجّل شرحاً واسمعه لاحقاً"),
@@ -165,7 +166,7 @@ private val LESSONS = listOf(
             "اضغط الصفحات في شريط الأدوات لترى الكتاب كله.",
         listOf(I.ListAll, I.Pages, I.Star),
         listOf(
-            f(I.Grid, "Thumbnails", "مصغرات", "Four to a row on a full screen. Tap one to go there", "أربع صفحات في الصف على شاشة كاملة. اضغط واحدة للانتقال"),
+            f(I.Grid, "Thumbnails", "مصغرات", "Four to a row. Tap one to go there", "أربع صفحات في الصف. اضغط واحدة للانتقال"),
             f(I.ListAll, "Contents", "المحتويات", "Open chapters from the PDF's own contents", "افتح الفصول من فهرس الملف"),
             f(I.Star, "Bookmarks", "العلامات", "Mark pages and give them names", "علّم الصفحات وسمّها"),
             f(I.Swipe, "Reading direction", "اتجاه القراءة", "One button: left to right or right to left", "زر واحد: من اليسار أو من اليمين"),

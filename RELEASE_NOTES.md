@@ -8,7 +8,8 @@
 - "Scan to PDF" is in PDF tools and opens the scanner camera at once. For photos already taken, use "Images to PDF".
 - Images to PDF: tap a page to see it large and swipe through them all while editing.
 - Typing zooms in on your text box above the keyboard.
-- Pages and Edit pages are full screens with four pages to a row. The notes list is removed.
+- Pages and Edit pages are pop-ups with four pages to a row. The notes list is removed.
+- Fonts for typing: Cairo, Kufi, Edu AU VIC WA NT Hand and Playfair Display.
 - New ruler icon.
 - The writing box sits where the text is in Arabic.
 - The old note window now holds only signatures and voice notes.

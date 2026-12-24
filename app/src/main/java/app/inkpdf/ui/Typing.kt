@@ -1,5 +1,13 @@
 package app.inkpdf.ui
 
+import app.inkpdf.render.Fonts
+import app.inkpdf.model.NoteFont
+import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -195,6 +203,7 @@ fun TypingBox(composing: Composing, state: ViewerState) {
                 color = if (sticky) Color(0xFF161823) else rgb(note.color),
                 fontSize = with(density) { size.toSp() },
                 textDirection = TextDirection.Content,
+                fontFamily = if (note.font == 0) null else FontFamily(Fonts.typeface(note.font)),
                 textAlign = when (note.align) {
                     1 -> TextAlign.Center
                     2 -> TextAlign.End
@@ -251,7 +260,7 @@ fun TypingBar(model: AppViewModel, composing: Composing, modifier: Modifier = Mo
     @Composable
     fun key(label: String, on: Boolean = false, click: () -> Unit, content: @Composable (Color) -> Unit) {
         Box(
-            Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))
+            Modifier.height(44.dp).widthIn(min = 44.dp).clip(RoundedCornerShape(12.dp))
                 .background(if (on) colors.primary.copy(alpha = 0.22f) else Color.Transparent)
                 .clickable(onClick = click).semantics { contentDescription = label },
             contentAlignment = Alignment.Center,
@@ -307,6 +316,30 @@ fun TypingBar(model: AppViewModel, composing: Composing, modifier: Modifier = Mo
                     tr("Alignment", "المحاذاة"),
                 ) { change(note.copy(align = (note.align + 1) % 3)) }
                 divider()
+                Box {
+                    var choosing by remember { mutableStateOf(false) }
+                    key(tr("Fonts", "الخطوط"), note.font != 0, { choosing = true }) {
+                        Text(tr("Fonts", "الخطوط"), color = it, fontSize = 13.sp, maxLines = 1)
+                    }
+                    DropdownMenu(choosing, { choosing = false }, properties = PopupProperties(focusable = false)) {
+                        NoteFont.entries.forEachIndexed { i, font ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (i == 0) tr("Default", "الافتراضي") else font.title,
+                                        fontFamily = if (i == 0) null else FontFamily(Fonts.typeface(i)),
+                                        color = if (note.font == i) colors.primary else colors.onSurface,
+                                    )
+                                },
+                                onClick = {
+                                    choosing = false
+                                    model.lastFont = i
+                                    change(composing.note.copy(font = i))
+                                },
+                            )
+                        }
+                    }
+                }
                 key(tr("Smaller text", "تصغير الخط"), click = { change(note.copy(size = (note.size - 0.004f).coerceAtLeast(0.016f))) }) {
                     Text("A−", color = it, fontSize = 15.sp)
                 }

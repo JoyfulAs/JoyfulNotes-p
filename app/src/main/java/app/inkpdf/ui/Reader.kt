@@ -244,23 +244,21 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
         }
     } else page(Modifier.safeDrawingPadding())
 
-    sheet?.takeIf { it != Sheet.PAGES }?.let { which ->
+    sheet?.let { which ->
         ModalBottomSheet(
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = which == Sheet.PAGES),
             onDismissRequest = { sheet = null },
         ) {
             when (which) {
                 Sheet.TOOL -> ToolSettings(settings)
-                Sheet.PAGES -> Unit
+                Sheet.PAGES -> Pages(model, open, state.current, {
+                    sheet = null
+                    model.editingPages = true
+                }) {
+                    state.jump(it, "pages")
+                    sheet = null
+                }
             }
-        }
-    }
-    if (sheet == Sheet.PAGES) {
-        PagesScreen(model, open, state.current, { sheet = null }, {
-            sheet = null
-            model.editingPages = true
-        }) {
-            state.jump(it, "pages")
-            sheet = null
         }
     }
     Dialogs(model, open, state)
@@ -428,24 +426,22 @@ private fun Toolbar(
     }
 }
 
-/** Everything for finding a page, on a screen of its own. */
+/** Everything for finding a page, in a pop-up. */
 @Composable
-private fun PagesScreen(
-    model: AppViewModel, open: OpenBook, current: Int, close: () -> Unit, edit: () -> Unit, pick: (Int) -> Unit,
-) {
+private fun Pages(model: AppViewModel, open: OpenBook, current: Int, edit: () -> Unit, pick: (Int) -> Unit) {
     var tab by remember(open) { mutableStateOf("pages") }
     val colors = MaterialTheme.colorScheme
     val pageCount = open.doc.pageCount
-    BackHandler(onBack = close)
-
-    Surface(Modifier.fillMaxSize(), color = colors.background) {
-        Column(Modifier.safeDrawingPadding()) {
-            Row(Modifier.fillMaxWidth().height(56.dp).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = close) { Icon(InkIcons.Close, tr("Close pages", "إغلاق الصفحات")) }
+    Column(Modifier.fillMaxWidth().fillMaxHeight(0.72f)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    tr("Pages", "الصفحات") + "  " + pageCount, Modifier.weight(1f),
-                    fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
+                    tr("Page ", "صفحة ") + "${current + 1} / $pageCount", Modifier.weight(1f),
+                    fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
                 )
+                // Says which way the book reads; a tap changes it.
+                TextButton({ model.setDirection(!model.rtl) }) {
+                    Text(if (model.rtl) tr("RTL ⇄", "يمين ⇄") else tr("LTR ⇄", "يسار ⇄"))
+                }
                 if (!open.locked) {
                     FilledTonalButton(onClick = edit) {
                         Icon(InkIcons.Pages, null, Modifier.size(18.dp))
@@ -469,13 +465,6 @@ private fun PagesScreen(
                     if (tab == "contents") ContentsList(open, pick) else BookmarkList(model, current, pick)
                 }
                 return@Column
-            }
-            // One button for the reading direction: it says what is set, a tap changes it.
-            TextButton({ model.setDirection(!model.rtl) }, Modifier.align(Alignment.End).padding(horizontal = 8.dp)) {
-                Text(
-                    if (model.rtl) tr("Right to left  ⇄", "من اليمين إلى اليسار  ⇄")
-                    else tr("Left to right  ⇄", "من اليسار إلى اليمين  ⇄"),
-                )
             }
             LazyVerticalGrid(
                 pageColumns(),
@@ -516,7 +505,6 @@ private fun PagesScreen(
                     }
                 }
             }
-        }
     }
 }
 

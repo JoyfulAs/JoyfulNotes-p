@@ -1,5 +1,6 @@
 package app.inkpdf
 
+import app.inkpdf.model.Crop
 import android.app.Application
 import android.net.Uri
 import android.os.SystemClock
@@ -213,7 +214,7 @@ class AppViewModel @Inject constructor(
     private val scanFolder get() = File(getApplication<Application>().cacheDir, "scan")
 
     /** Keeps copies of the pictures and looks for the page in each. */
-    fun scanned(pictures: List<Uri>, done: () -> Unit = {}) {
+    fun scanned(pictures: List<Uri>, seen: Crop = Crop.WHOLE, done: () -> Unit = {}) {
         if (pictures.isEmpty()) return
         viewModelScope.launch {
             try {
@@ -226,7 +227,8 @@ class AppViewModel @Inject constructor(
                         getApplication<Application>().contentResolver.openInputStream(uri)!!.use { input ->
                             file.outputStream().use { input.copyTo(it) }
                         }
-                        ScanPage(file, crop = ScanImages.findPage(file))
+                        // If the photo itself shows no page, keep the outline seen in the viewfinder.
+                        ScanPage(file, crop = ScanImages.findPage(file).takeUnless { it.isWhole } ?: seen)
                     }
                 }
                 val draft = scan ?: ScanDraft("Scan " + LocalDate.now())
@@ -785,8 +787,11 @@ class AppViewModel @Inject constructor(
 
     /** Remembers where you are; used when leaving the book or the app. */
     /** Opens typed writing on the page itself. */
-    fun startTyping(page: Int, note: Note) {
+    var lastFont = 0 // new writing starts in the typeface used last
+
+    fun startTyping(page: Int, start: Note) {
         finishTyping()
+        val note = if (start.text.isEmpty()) start.copy(font = lastFont) else start
         val session = open?.session ?: return
         session.inkView = 0
         session.clearPicks()

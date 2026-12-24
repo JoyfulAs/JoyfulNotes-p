@@ -1,5 +1,9 @@
 package app.inkpdf.ui
 
+import androidx.camera.core.resolutionselector.ResolutionStrategy
+import androidx.camera.core.FocusMeteringAction
+import android.util.Size
+import android.os.SystemClock
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -67,16 +71,26 @@ import java.io.File
 import java.util.concurrent.Executors
 import kotlin.math.abs
 
-private const val STEADY_FRAMES = 8
+/** How long the phone and the page must be still before a picture is taken. */
+private const val STILL_MS = 1400L
+private const val MOVING = 6f
 
 /** The furthest any corner moved between two outlines. */
 private fun moved(a: Crop, b: Crop) = a.points.indices.maxOf { abs(a.points[it] - b.points[it]) }
 
+private class Seen(val page: Crop, val shape: Float, val glance: IntArray)
+
+/** How much two frames differ, ignoring the camera getting lighter or darker. */
+private fun difference(a: IntArray, b: IntArray): Float {
+    val shift = (a.sum() - b.sum()) / a.size
+    return a.indices.sumOf { abs(a[it] - b[it] - shift) }.toFloat() / a.size
+}
+
 /** The page outline in one camera frame, turned upright, with the frame's width over height. */
-private fun outline(frame: ImageProxy): Pair<Crop, Float> {
+private fun outline(frame: ImageProxy): Seen {
     val plane = frame.planes[0]
     val buffer = plane.buffer
-    val step = maxOf(1, maxOf(frame.width, frame.height) / 240)
+    val step = maxOf(1, maxOf(frame.width, frame.height) / 320)
     val width = frame.width / step
     val height = frame.height / step
     val pixels = IntArray(width * height) {
@@ -91,7 +105,8 @@ private fun outline(frame: ImageProxy): Pair<Crop, Float> {
         Crop((0..3).flatMap { points[(first + it) % 4].toList() })
     }
     val shape = if (turns % 2 == 0) width.toFloat() / height else height.toFloat() / width
-    return upright to shape
+    val glance = IntArray(32 * 32) { pixels[(it / 32) * height / 32 * width + (it % 32) * width / 32] and 255 }
+    return Seen(upright, shape, glance)
 }
 
 /**
@@ -113,7 +128,8 @@ fun ScanCamera(model: AppViewModel) {
     var auto by remember { mutableStateOf(true) }
     var light by remember { mutableStateOf(false) }
     var taking by remember { mutableStateOf(false) }
-    var steady by remember { mutableStateOf(0) }
+    var ready by remember { mutableStateOf(false) }
+    val motion = remember { object { var glance: IntArray? = null; var since = 0L; var focused = false } }
     // The page just taken: not taken again until the phone has moved on.
     var taken by remember { mutableStateOf<Crop?>(null) }
     var camera by remember { mutableStateOf<Camera?>(null) }
@@ -125,9 +141,16 @@ fun ScanCamera(model: AppViewModel) {
     val shape43 = remember {
         ResolutionSelector.Builder().setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY).build()
     }
-    val capture = remember { ImageCapture.Builder().setResolutionSelector(shape43).build() }
+    val capture = remember {
+        ImageCapture.Builder().setResolutionSelector(shape43)
+            .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY).build()
+    }
     val analysis = remember {
-        ImageAnalysis.Builder().setResolutionSelector(shape43)
+        // Frames large enough for the faint edge of paper on a light table.
+        val sharper = ResolutionSelector.Builder().setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+            .setResolutionStrategy(ResolutionStrategy(Size(640, 480), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
+            .build()
+        ImageAnalysis.Builder().setResolutionSelector(sharper)
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
     }
     val worker = remember { Executors.newSingleThreadExecutor() }
@@ -137,13 +160,15 @@ fun ScanCamera(model: AppViewModel) {
         if (taking || camera == null) return
         taking = true
         taken = page
+        ready = false
+        val seen = page
         val file = File.createTempFile("shot", ".jpg", context.cacheDir)
         capture.takePicture(
             ImageCapture.OutputFileOptions.Builder(file).build(),
             ContextCompat.getMainExecutor(context),
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(results: ImageCapture.OutputFileResults) {
-                    model.scanned(listOf(Uri.fromFile(file))) {
+                    model.scanned(listOf(Uri.fromFile(file)), seen) {
                         file.delete()
                         taking = false
                     }
@@ -171,15 +196,34 @@ fun ScanCamera(model: AppViewModel) {
                     val preview = Preview.Builder().setResolutionSelector(shape43).build()
                     preview.setSurfaceProvider(view.surfaceProvider)
                     analysis.setAnalyzer(worker) { frame ->
-                        val (next, wide) = frame.use { outline(it) }
+                        val now = frame.use { outline(it) }
                         main.execute {
-                            steady = if (!next.isWhole && !page.isWhole && moved(next, page) < 0.03f) steady + 1 else 0
-                            page = next
-                            shape = wide
-                            val last = taken
-                            if (last != null && !taking && (next.isWhole != last.isWhole || (!next.isWhole && moved(next, last) > 0.15f))) {
-                                taken = null
+                            val time = SystemClock.elapsedRealtime()
+                            val before = motion.glance
+                            motion.glance = now.glance
+                            val shaking = before == null || difference(now.glance, before) > MOVING
+                            val next = now.page
+                            val held = !shaking && !next.isWhole && !page.isWhole && moved(next, page) < 0.02f
+                            if (!held) {
+                                motion.since = time
+                                motion.focused = false
                             }
+                            // Focus on the page as soon as it settles, so it is sharp when the time is up.
+                            if (held && !motion.focused && time - motion.since > 250) {
+                                motion.focused = true
+                                val x = (0..3).sumOf { next.x(it).toDouble() }.toFloat() / 4
+                                val y = (0..3).sumOf { next.y(it).toDouble() }.toFloat() / 4
+                                val w = minOf(view.width.toFloat(), view.height * now.shape)
+                                val h = w / now.shape
+                                val point = view.meteringPointFactory.createPoint((view.width - w) / 2 + x * w, (view.height - h) / 2 + y * h)
+                                camera?.cameraControl?.startFocusAndMetering(FocusMeteringAction.Builder(point).build())
+                            }
+                            ready = held && time - motion.since >= STILL_MS
+                            page = next
+                            shape = now.shape
+                            // Another page is expected once something has moved.
+                            val last = taken
+                            if (last != null && !taking && (shaking || next.isWhole || moved(next, last) > 0.15f)) taken = null
                         }
                     }
                     found.unbindAll()
@@ -200,8 +244,8 @@ fun ScanCamera(model: AppViewModel) {
             analysis.targetRotation = it
         }
     }
-    LaunchedEffect(steady, auto) {
-        if (auto && steady >= STEADY_FRAMES && taken == null) shoot()
+    LaunchedEffect(ready, auto, taken) {
+        if (auto && ready && taken == null) shoot()
     }
     LaunchedEffect(light, camera) { camera?.cameraControl?.enableTorch(light) }
     BackHandler { model.scanning = false }

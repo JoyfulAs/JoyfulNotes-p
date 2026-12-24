@@ -146,6 +146,7 @@ object Painter {
     private fun layout(n: Note): StaticLayout {
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG)
         paint.textSize = n.size * U
+        paint.typeface = Fonts.typeface(n.font)
         paint.color = if (n.type == NoteType.STICKY) 0xFF161823.toInt() else 0xFF000000.toInt() or n.color
         val width = (n.w * U - 2 * pad(n)).toInt().coerceAtLeast(20)
         return StaticLayout.Builder.obtain(styled(n), 0, n.text.length, paint, width)

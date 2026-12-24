@@ -43,7 +43,7 @@ object ScanImages {
 
     /** Where the page seems to be, or the whole picture. */
     fun findPage(file: File): Crop {
-        val small = load(file, 320, ScanLook.ORIGINAL, 0) ?: return Crop.WHOLE
+        val small = load(file, 500, ScanLook.ORIGINAL, 0) ?: return Crop.WHOLE
         val pixels = IntArray(small.width * small.height)
         small.getPixels(pixels, 0, small.width, 0, 0, small.width, small.height)
         return Crop.find(pixels, small.width, small.height)

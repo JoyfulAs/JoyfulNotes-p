@@ -1,5 +1,9 @@
 package app.inkpdf.ui
 
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.height
@@ -96,7 +100,7 @@ import kotlinx.coroutines.launch
  * PDF page manager. Original/imported pages are protected; only pages created here can be deleted
  * or have their paper template changed.
  */
-@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun PageEditor(model: AppViewModel, open: OpenBook, close: () -> Unit, pickPage: (Int) -> Unit) {
     val count = open.doc.pageCount.coerceAtLeast(1)
@@ -119,9 +123,8 @@ fun PageEditor(model: AppViewModel, open: OpenBook, close: () -> Unit, pickPage:
         } else PageRef(source, backgroundArgb = 0xFFFFFF)
     }
 
-    BackHandler(onBack = close)
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(Modifier.safeDrawingPadding()) {
+    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.82f)) {
             Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = close) { Icon(InkIcons.Close, tr("Close page controls", "إغلاق أدوات الصفحات")) }
                 Text(tr("Edit pages", "تحرير الصفحات"), Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
