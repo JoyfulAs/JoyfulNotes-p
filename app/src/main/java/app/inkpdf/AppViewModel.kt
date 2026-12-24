@@ -218,8 +218,11 @@ class AppViewModel @Inject constructor(
 
     private val scanFolder get() = File(getApplication<Application>().cacheDir, "scan")
 
-    /** Keeps copies of the pictures and looks for the page in each. */
-    fun scanned(pictures: List<Uri>, seen: Crop = Crop.WHOLE, done: () -> Unit = {}) {
+    /**
+     * Keeps copies of the pictures and looks for the page in each, unless [known] says that [seen] is
+     * already where it is.
+     */
+    fun scanned(pictures: List<Uri>, seen: Crop = Crop.WHOLE, known: Boolean = false, done: () -> Unit = {}) {
         if (pictures.isEmpty()) return
         viewModelScope.launch {
             try {
@@ -233,7 +236,7 @@ class AppViewModel @Inject constructor(
                             file.outputStream().use { input.copyTo(it) }
                         }
                         // If the photo itself shows no page, keep the outline seen in the viewfinder.
-                        ScanPage(file, crop = ScanImages.findPage(file).takeUnless { it.isWhole } ?: seen)
+                        ScanPage(file, crop = if (known) seen else ScanImages.findPage(file).takeUnless { it.isWhole } ?: seen)
                     }
                 }
                 val draft = scan ?: ScanDraft("Scan " + LocalDate.now())

@@ -139,6 +139,8 @@ fun ScanCamera(model: AppViewModel) {
     // The page just taken: not taken again until the phone has moved on.
     var taken by remember { mutableStateOf<Crop?>(null) }
     var blurry by remember { mutableStateOf(false) }
+    // Done was tapped while a picture was still being saved.
+    var closing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var camera by remember { mutableStateOf<Camera?>(null) }
 
@@ -165,7 +167,7 @@ fun ScanCamera(model: AppViewModel) {
     DisposableEffect(Unit) { onDispose { worker.shutdown() } }
 
     fun shoot() {
-        if (taking || camera == null) return
+        if (taking || closing || camera == null) return
         taking = true
         taken = page
         ready = false
@@ -177,12 +179,12 @@ fun ScanCamera(model: AppViewModel) {
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(results: ImageCapture.OutputFileResults) {
                     scope.launch {
-                        val soft = withContext(Dispatchers.IO) {
+                        val (found, soft) = withContext(Dispatchers.IO) {
                             val found = ScanImages.findPage(file).takeUnless { it.isWhole } ?: seen
-                            ScanImages.isBlurred(file, found)
+                            found to ScanImages.isBlurred(file, found)
                         }
                         // Twice is enough: a page that is soft by nature must not be impossible to scan.
-                        if (soft && motion.blurred < 2) {
+                        if (soft && motion.blurred < 2 && !closing) {
                             motion.blurred++
                             blurry = true
                             file.delete()
@@ -196,9 +198,10 @@ fun ScanCamera(model: AppViewModel) {
                             blurry = false
                             if (soft) model.message = "Kept, but it looks blurred. Check it before saving." to
                                 "حُفظت، لكنها تبدو غير واضحة. راجعها قبل الحفظ."
-                            model.scanned(listOf(Uri.fromFile(file)), seen) {
+                            model.scanned(listOf(Uri.fromFile(file)), found, known = true) {
                                 file.delete()
                                 taking = false
+                                if (closing) model.scanning = false
                             }
                         }
                     }
@@ -345,7 +348,7 @@ fun ScanCamera(model: AppViewModel) {
                         .clickable(enabled = !taking) { shoot() }.semantics { contentDescription = name },
                 )
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                    if (count > 0) TextButton({ model.scanning = false }, enabled = !taking) { Text(tr("Done", "تم")) }
+                    if (count > 0) TextButton({ if (taking) closing = true else model.scanning = false }) { Text(tr("Done", "تم")) }
                 }
             }
         }
