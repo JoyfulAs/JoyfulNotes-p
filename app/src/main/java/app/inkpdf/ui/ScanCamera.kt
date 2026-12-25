@@ -287,14 +287,18 @@ fun ScanCamera(model: AppViewModel) {
         if (auto && ready && taken == null) shoot()
     }
     LaunchedEffect(light, camera) { camera?.cameraControl?.enableTorch(light) }
-    BackHandler { model.scanning = false }
+    fun leave() {
+        model.scan?.retake = null
+        model.scanning = false
+    }
+    BackHandler { leave() }
 
     val count = model.scan?.pages?.size ?: 0
     val accent = MaterialTheme.colorScheme.primary
     Surface(Modifier.fillMaxSize(), color = Color.Black) {
         Column(Modifier.safeDrawingPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                IconButton(onClick = { model.scanning = false }) {
+                IconButton(onClick = { leave() }) {
                     Icon(InkIcons.Close, tr("Close camera", "إغلاق الكاميرا"), tint = Color.White)
                 }
                 Box(Modifier.weight(1f))
@@ -348,7 +352,7 @@ fun ScanCamera(model: AppViewModel) {
                         .clickable(enabled = !taking) { shoot() }.semantics { contentDescription = name },
                 )
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                    if (count > 0) TextButton({ if (taking) closing = true else model.scanning = false }) { Text(tr("Done", "تم")) }
+                    if (count > 0) TextButton({ if (taking) closing = true else leave() }) { Text(tr("Done", "تم")) }
                 }
             }
         }

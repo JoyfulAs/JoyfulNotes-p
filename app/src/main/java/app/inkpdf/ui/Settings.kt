@@ -144,6 +144,8 @@ class Settings @Inject constructor(private val store: DataStore<Preferences>) {
     var hideTopBar by Saved("hideTopBar", false)
     var shortPenBar by Saved("shortPenBar", true)
     var shortPageBar by Saved("shortPageBar", false)
+    var multiTabs by Saved("multiTabs", false) // open books along the top
+    var scanLook by Saved("scanLook", "ORIGINAL") // the look last chosen for a scan
     var fadeBars by Saved("fadeBars", true)
 
     // Days counted from 1970.

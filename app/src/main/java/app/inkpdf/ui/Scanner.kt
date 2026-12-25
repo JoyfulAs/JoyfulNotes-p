@@ -3,6 +3,17 @@ package app.inkpdf.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.roundToInt
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
@@ -130,6 +141,79 @@ private fun CropDialog(page: ScanPage, close: () -> Unit, done: (Crop) -> Unit) 
     }
 }
 
+/**
+ * One page as it will be saved. Pinch or double tap to come close and check that the writing can be
+ * read; drag to move about while close.
+ */
+@Composable
+private fun Looking(page: ScanPage, look: ScanLook) {
+    val picture by produceState<Pair<ScanPage, ImageBitmap?>?>(null, page, look) {
+        value = page to withContext(Dispatchers.IO) {
+            ScanImages.load(page.file, SCAN_SIDE, look, page.turn, page.crop)?.asImageBitmap()
+        }
+    }
+    val soft by produceState(false, page.file, page.crop) {
+        value = withContext(Dispatchers.IO) { ScanImages.isBlurred(page.file, page.crop) }
+    }
+    var zoom by remember(page) { mutableFloatStateOf(1f) }
+    var moved by remember(page) { mutableStateOf(Offset.Zero) }
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    fun keep(to: Offset, at: Float) = Offset(
+        to.x.coerceIn(-size.width * (at - 1) / 2, size.width * (at - 1) / 2),
+        to.y.coerceIn(-size.height * (at - 1) / 2, size.height * (at - 1) / 2),
+    )
+    val name = tr("Scan preview", "معاينة المسح")
+    Box(
+        Modifier.fillMaxSize().onSizeChanged { size = it }.semantics { contentDescription = name }
+            .pointerInput(page) {
+                detectTapGestures(onDoubleTap = { at ->
+                    if (zoom > 1f) {
+                        zoom = 1f
+                        moved = Offset.Zero
+                    } else {
+                        // Comes close to the spot that was tapped.
+                        zoom = 3f
+                        moved = keep((Offset(size.width / 2f, size.height / 2f) - at) * 2f, 3f)
+                    }
+                })
+            }
+            .pointerInput(page) {
+                detectTransformGestures { centre, pan, pinch, _ ->
+                    val next = (zoom * pinch).coerceIn(1f, 8f)
+                    val from = centre - Offset(size.width / 2f, size.height / 2f)
+                    moved = keep((moved - from) * (next / zoom) + from + pan, next)
+                    zoom = next
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        picture?.takeIf { it.first.file == page.file }?.second?.let {
+            Image(
+                it, null,
+                Modifier.fillMaxSize().padding(12.dp).graphicsLayer {
+                    scaleX = zoom
+                    scaleY = zoom
+                    translationX = moved.x
+                    translationY = moved.y
+                },
+                contentScale = ContentScale.Fit, filterQuality = FilterQuality.High,
+            )
+        }
+        if (picture?.first != page) CircularProgressIndicator()
+        val colors = MaterialTheme.colorScheme
+        Text(
+            when {
+                zoom > 1f -> "×" + (zoom * 10).roundToInt() / 10f
+                soft -> tr("This page looks blurred. Zoom in, or take it again.", "تبدو هذه الصفحة غير واضحة. كبّرها أو التقطها من جديد.")
+                else -> tr("Pinch or double tap to check it can be read", "قرّب بإصبعين أو انقر مرتين للتأكد من وضوحها")
+            },
+            Modifier.align(Alignment.BottomCenter).padding(8.dp).clip(RoundedCornerShape(12.dp))
+                .background(colors.background.copy(alpha = 0.85f)).padding(horizontal = 12.dp, vertical = 4.dp),
+            fontSize = 12.sp, color = if (soft && zoom == 1f) colors.error else colors.onSurface, textAlign = TextAlign.Center,
+        )
+    }
+}
+
 /** Looking over the scanned pages before they become a PDF. */
 @Composable
 fun ScanScreen(model: AppViewModel, draft: ScanDraft) {
@@ -153,15 +237,8 @@ fun ScanScreen(model: AppViewModel, draft: ScanDraft) {
             }
 
             val page = draft.pages.getOrNull(index)
-            Box(Modifier.weight(1f).fillMaxWidth().background(colors.surfaceVariant), contentAlignment = Alignment.Center) {
-                if (page != null) {
-                    val picture by produceState<ImageBitmap?>(null, page, draft.look) {
-                        value = withContext(Dispatchers.IO) {
-                            ScanImages.load(page.file, 1200, draft.look, page.turn, page.crop)?.asImageBitmap()
-                        }
-                    }
-                    picture?.let { Image(it, null, Modifier.fillMaxSize().padding(12.dp), contentScale = ContentScale.Fit) }
-                }
+            Box(Modifier.weight(1f).fillMaxWidth().background(colors.surfaceVariant).clipToBounds(), contentAlignment = Alignment.Center) {
+                if (page != null) Looking(page, draft.look)
             }
 
             LazyRow(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -182,7 +259,7 @@ fun ScanScreen(model: AppViewModel, draft: ScanDraft) {
             @Composable
             fun action(icon: ImageVector, label: String, enabled: Boolean = true, click: () -> Unit) {
                 Column(
-                    Modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled, onClick = click).padding(horizontal = 10.dp, vertical = 6.dp),
+                    Modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled, onClick = click).padding(horizontal = 6.dp, vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     val tint = colors.onSurface.copy(alpha = if (enabled) 1f else 0.3f)
@@ -191,7 +268,8 @@ fun ScanScreen(model: AppViewModel, draft: ScanDraft) {
                 }
             }
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
-                action(InkIcons.Camera, tr("Add", "إضافة")) { more() }
+                action(InkIcons.Camera, tr("Add", "إضافة")) { draft.retake = null; more() }
+                action(InkIcons.Redo, tr("Retake", "إعادة"), page != null) { draft.retake = index; more() }
                 action(InkIcons.Crop, tr("Crop", "قص"), page != null) { cropping = true }
                 action(InkIcons.Rotate, tr("Rotate", "تدوير"), page != null) { draft.turn(index) }
                 action(InkIcons.Left, tr("Earlier", "للأمام"), index > 0) { draft.move(index, index - 1); at = index - 1 }
@@ -204,7 +282,9 @@ fun ScanScreen(model: AppViewModel, draft: ScanDraft) {
                     ScanLook.ORIGINAL to tr("Original", "الأصلي"), ScanLook.MAGIC to tr("Magic colour", "ألوان محسّنة"),
                     ScanLook.GREY to tr("Grey", "رمادي"), ScanLook.BLACK_WHITE to tr("Black and white", "أبيض وأسود"),
                     ScanLook.LIGHTEN to tr("Lighten", "تفتيح"),
-                ).forEach { (look, label) -> FilterChip(draft.look == look, { draft.look = look }, { Text(label) }) }
+                ).forEach { (look, label) ->
+                    FilterChip(draft.look == look, { draft.look = look; model.settings.scanLook = look.name }, { Text(label) })
+                }
             }
 
             @Composable

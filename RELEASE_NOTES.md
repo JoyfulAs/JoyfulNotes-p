@@ -1,3 +1,8 @@
+## New in 0.913
+- Scanning: pinch or double tap a page to check it can be read, and retake just that page. Saved pages are sharper, and you are told when one looks blurred.
+- The floating second PDF is now a window you can move, resize and close on phones and tablets.
+- Tabs are off unless you switch them on in Settings.
+
 ## New in 0.912
 - The three dots open a wheel of six buttons you choose, with the logo in the middle. A paper tag, More, shows every tool, now with a color picker.
 - The calculator floats over your page: move it, resize it, make it larger or put it away. Tabs for graph, unit converter, equation solver and statistics.

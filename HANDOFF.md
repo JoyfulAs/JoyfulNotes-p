@@ -15,6 +15,8 @@ but not released. Do not merge or publish until the user asks.
 first-use gesture hints; bigger text box handles; cutting inside the Images to PDF swipe view; wider
 Pages pop-ups; new ruler icon; tabs; side PDF; reading text from scanned pages (Tesseract).
 
+0.913 (same branch): scan zoom/retake/sharper pages, floating side PDF rewritten (`ui/SidePdf.kt`), tabs behind `multiTabs` (off).
+
 0.912 (branch `improve-0.910`, not merged or released): the three dots open `ui/WheelMenu.kt`; the calculator
 is a floating window (`ui/CalcWindow.kt` frame, `ui/CalcKeys.kt` keys, `ui/Calculator.kt` screen and pages,
 `ui/CalcState.kt`, typed input in `model/MathInput.kt`). Next: clean the code to shrink size.

@@ -1,6 +1,19 @@
 package app.inkpdf.ui
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.AbsoluteAlignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -65,18 +78,26 @@ import app.inkpdf.pdf.Priority
 class SideView {
     var share by mutableFloatStateOf(0.45f) // of the screen, side by side or stacked
     var over by mutableStateOf(false) // lying over the page instead of beside it
-    var opacity by mutableFloatStateOf(0.5f)
-    var through by mutableStateOf(true) // touches go to the page underneath
+    var opacity by mutableFloatStateOf(1f)
+    var through by mutableStateOf(false) // touches go to the page underneath
+    // The floating window's place and size in dp; unset until it is moved or resized.
+    var x by mutableStateOf<Float?>(null)
+    var y by mutableStateOf<Float?>(null)
+    var wide by mutableStateOf<Float?>(null)
+    var tall by mutableStateOf<Float?>(null)
     var zoom by mutableFloatStateOf(1f)
     var page by mutableIntStateOf(0)
 }
 
-/** The page area with the second PDF beside it, under it, or see-through on top of it. */
+/** The page area with the second PDF beside it, under it, or in a window floating over it. */
 @Composable
 fun WithSide(model: AppViewModel, modifier: Modifier, main: @Composable (Modifier) -> Unit) {
+    // The page keeps its place on screen and its state however the second PDF is shown.
+    val latest by rememberUpdatedState(main)
+    val page = remember { movableContentOf<Modifier> { latest(it) } }
     val side = model.side
     if (side == null) {
-        main(modifier)
+        page(modifier)
         return
     }
     val view = side.view
@@ -109,12 +130,13 @@ fun WithSide(model: AppViewModel, modifier: Modifier, main: @Composable (Modifie
         val all = Modifier.fillMaxSize().onSizeChanged { size = it }
         if (view.over) {
             Box(all) {
-                main(Modifier.fillMaxSize())
-                OverPage(model, side)
+                page(Modifier.fillMaxSize())
+                // Out of the way while the menu is open.
+                if (model.open?.session?.wheel != true) Floating(model, side)
             }
         } else if (beside) {
             Row(all) {
-                main(Modifier.weight(1f - view.share).fillMaxHeight().clipToBounds())
+                page(Modifier.weight(1f - view.share).fillMaxHeight().clipToBounds())
                 divider()
                 Column(Modifier.weight(view.share).fillMaxHeight()) {
                     SideHeader(model, side)
@@ -123,7 +145,7 @@ fun WithSide(model: AppViewModel, modifier: Modifier, main: @Composable (Modifie
             }
         } else {
             Column(all) {
-                main(Modifier.weight(1f - view.share).fillMaxWidth().clipToBounds())
+                page(Modifier.weight(1f - view.share).fillMaxWidth().clipToBounds())
                 divider()
                 Column(Modifier.weight(view.share).fillMaxWidth()) {
                     SideHeader(model, side)
@@ -141,7 +163,7 @@ private fun SideHeader(model: AppViewModel, side: SideBook) {
         Text(side.name, Modifier.weight(1f).padding(start = 10.dp), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         TextButton({ view.zoom = (view.zoom - 0.5f).coerceAtLeast(1f) }, enabled = view.zoom > 1f) { Text("−", fontSize = 20.sp) }
         TextButton({ view.zoom = (view.zoom + 0.5f).coerceAtMost(3f) }, enabled = view.zoom < 3f) { Text("+", fontSize = 20.sp) }
-        if (!view.over) TextButton({ view.over = true }) { Text(tr("Overlay", "فوق الصفحة"), fontSize = 12.sp) }
+        if (!view.over) TextButton({ view.over = true }) { Text(tr("Float", "نافذة عائمة"), fontSize = 12.sp) }
         IconButton({ model.closeSide() }) { Icon(InkIcons.Close, tr("Close side PDF", "إغلاق الملف الجانبي"), Modifier.size(18.dp)) }
     }
 }
@@ -171,38 +193,113 @@ private fun SidePages(side: SideBook, modifier: Modifier) {
     }
 }
 
-/** The second PDF lying over the page. With "touch through" on, writing goes to the page below. */
+/**
+ * The second PDF in a window over the page: moved by its top bar, sized by its corner. It can be made
+ * see-through and let touches pass, to write on the page while reading it through the window.
+ */
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.OverPage(model: AppViewModel, side: SideBook) {
+private fun Floating(model: AppViewModel, side: SideBook) {
     val view = side.view
     val page = view.page.coerceIn(0, side.doc.pageCount - 1)
-    // With no touch handler at all the finger falls through to the page.
-    val touch = if (view.through) Modifier else Modifier.pointerInput(Unit) {
-        detectDragGestures { change, _ -> change.consume() }
-    }
-    Box(Modifier.align(Alignment.Center).fillMaxSize().then(touch), contentAlignment = Alignment.TopCenter) {
-        Box(if (view.through) Modifier else Modifier.verticalScroll(rememberScrollState())) {
-            SidePage(side, page, Modifier.fillMaxWidth().alpha(view.opacity))
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = AbsoluteAlignment.TopLeft) {
+        val across = maxWidth.value
+        val down = maxHeight.value
+        val wide = (view.wide ?: minOf(across * 0.86f, 420f)).coerceIn(minOf(300f, across), across)
+        val tall = (view.tall ?: (down * 0.6f)).coerceIn(minOf(240f, down), down)
+        // Always wholly on the screen, whichever way the phone is turned.
+        val x = (view.x ?: ((across - wide) / 2)).coerceIn(0f, across - wide)
+        val y = (view.y ?: minOf(56f, down - tall)).coerceIn(0f, down - tall)
+        val frame by rememberUpdatedState(floatArrayOf(x, y, wide, tall))
+        val density = LocalDensity.current.density
+        fun settle() {
+            view.x = frame[0]
+            view.y = frame[1]
+            view.wide = frame[2]
+            view.tall = frame[3]
         }
-    }
-    Surface(
-        Modifier.align(Alignment.CenterStart).padding(6.dp).width(56.dp), RoundedCornerShape(20.dp),
-        MaterialTheme.colorScheme.background, shadowElevation = 6.dp,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            IconButton({ view.page = page - 1 }, enabled = page > 0) { Icon(InkIcons.Up, tr("Previous side page", "الصفحة الجانبية السابقة")) }
-            Text("${page + 1}", fontSize = 12.sp)
-            IconButton({ view.page = page + 1 }, enabled = page < side.doc.pageCount - 1) {
-                Icon(InkIcons.Down, tr("Next side page", "الصفحة الجانبية التالية"))
+        val colors = MaterialTheme.colorScheme
+        val shape = RoundedCornerShape(16.dp)
+        // Only the bars and the corner take touches while touches pass through, so this Column takes none.
+        Column(
+            Modifier.absoluteOffset { IntOffset((x * density).roundToInt(), (y * density).roundToInt()) }
+                .size(wide.dp, tall.dp).clip(shape).border(1.dp, colors.outline, shape),
+        ) {
+            val move = tr("Move side PDF", "تحريك الملف الجانبي")
+            Row(
+                Modifier.fillMaxWidth().height(40.dp).background(colors.surfaceVariant)
+                    .pointerInput(side) {
+                        detectDragGestures(onDragStart = { settle() }, onDragEnd = { settle() }) { change, amount ->
+                            change.consume()
+                            view.x = (view.x ?: frame[0]) + amount.x / density
+                            view.y = (view.y ?: frame[1]) + amount.y / density
+                        }
+                    }
+                    .semantics { contentDescription = move },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(side.name, Modifier.weight(1f).padding(start = 12.dp), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${page + 1} / ${side.doc.pageCount}", Modifier.padding(horizontal = 8.dp), fontSize = 12.sp)
+                IconButton({ view.over = false }) { Icon(InkIcons.Dock, tr("Put beside", "بجانب الصفحة"), Modifier.size(18.dp)) }
+                IconButton({ model.closeSide() }) { Icon(InkIcons.Close, tr("Close side PDF", "إغلاق الملف الجانبي"), Modifier.size(18.dp)) }
             }
-            TextButton({ view.opacity = (view.opacity + 0.15f).coerceAtMost(0.95f) }) { Text("◼", fontSize = 16.sp) }
-            TextButton({ view.opacity = (view.opacity - 0.15f).coerceAtLeast(0.2f) }) { Text("◻", fontSize = 16.sp) }
-            val through = tr("Touch through", "اللمس للصفحة")
-            IconButton({ view.through = !view.through }, Modifier.semantics { contentDescription = through }) {
-                Icon(InkIcons.Pen, null, tint = if (view.through) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(
+                Modifier.fillMaxWidth().height(40.dp).background(colors.background),
+                Arrangement.SpaceEvenly, Alignment.CenterVertically,
+            ) {
+                @Composable
+                fun tool(name: String, enabled: Boolean = true, click: () -> Unit, face: @Composable () -> Unit) {
+                    Box(
+                        Modifier.weight(1f).fillMaxHeight().clickable(enabled, onClick = click).alpha(if (enabled) 1f else 0.3f)
+                            .semantics { contentDescription = name },
+                        contentAlignment = Alignment.Center,
+                    ) { face() }
+                }
+                tool(tr("Previous side page", "الصفحة الجانبية السابقة"), page > 0, { view.page = page - 1 }) { Icon(InkIcons.Up, null, Modifier.size(20.dp)) }
+                tool(tr("Next side page", "الصفحة الجانبية التالية"), page < side.doc.pageCount - 1, { view.page = page + 1 }) { Icon(InkIcons.Down, null, Modifier.size(20.dp)) }
+                tool(tr("Smaller writing", "تصغير الكتابة"), view.zoom > 1f, { view.zoom = (view.zoom - 0.5f).coerceAtLeast(1f) }) { Text("−", fontSize = 20.sp) }
+                tool(tr("Larger writing", "تكبير الكتابة"), view.zoom < 3f, { view.zoom = (view.zoom + 0.5f).coerceAtMost(3f) }) { Text("+", fontSize = 20.sp) }
+                tool(tr("Fainter", "أكثر شفافية"), view.opacity > 0.25f, { view.opacity = (view.opacity - 0.15f).coerceAtLeast(0.2f) }) { Text("◻", fontSize = 16.sp) }
+                tool(tr("Stronger", "أقل شفافية"), view.opacity < 1f, { view.opacity = (view.opacity + 0.15f).coerceAtMost(1f) }) { Text("◼", fontSize = 16.sp) }
+                tool(tr("Touch through", "اللمس للصفحة"), click = {
+                    view.through = !view.through
+                    // See-through to write under it, solid again to read it.
+                    if (view.through && view.opacity > 0.7f) view.opacity = 0.5f else if (!view.through) view.opacity = 1f
+                }) { Icon(InkIcons.Pen, null, Modifier.size(18.dp), if (view.through) colors.primary else colors.onSurfaceVariant) }
             }
-            IconButton({ view.over = false }) { Icon(InkIcons.FitPage, tr("Put beside", "بجانب الصفحة")) }
-            IconButton({ model.closeSide() }) { Icon(InkIcons.Close, tr("Close side PDF", "إغلاق الملف الجانبي")) }
+            val scroll = rememberScrollState()
+            LaunchedEffect(page) { scroll.scrollTo(0) }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                BoxWithConstraints(Modifier.fillMaxSize().alpha(view.opacity).clipToBounds()) {
+                    val sheet = maxWidth * view.zoom
+                    if (view.through) {
+                        SidePage(side, page, Modifier.fillMaxWidth())
+                    } else {
+                        Box(
+                            Modifier.fillMaxSize().background(colors.surfaceVariant)
+                                .pointerInput(Unit) { detectTapGestures { } }
+                                .verticalScroll(scroll).horizontalScroll(rememberScrollState()),
+                        ) { SidePage(side, page, Modifier.width(sheet)) }
+                    }
+                }
+                val size = tr("Resize side PDF", "تغيير حجم الملف الجانبي")
+                Canvas(
+                    Modifier.align(AbsoluteAlignment.BottomRight).size(40.dp).semantics { contentDescription = size }
+                        .pointerInput(side) {
+                            detectDragGestures(onDragStart = { settle() }, onDragEnd = { settle() }) { change, amount ->
+                                change.consume()
+                                view.wide = ((view.wide ?: frame[2]) + amount.x / density).coerceIn(minOf(300f, across), across - frame[0])
+                                    .coerceAtLeast(minOf(300f, across))
+                                view.tall = ((view.tall ?: frame[3]) + amount.y / density).coerceAtLeast(minOf(240f, down))
+                                    .coerceAtMost(down)
+                            }
+                        },
+                ) {
+                    drawCircle(colors.primary, 14.dp.toPx(), alpha = 0.9f)
+                    listOf(5.dp, 1.dp).forEach { at ->
+                        drawLine(colors.onPrimary, center + Offset(-3.dp.toPx(), at.toPx() + 2.dp.toPx()), center + Offset(at.toPx() + 2.dp.toPx(), -3.dp.toPx()), 2.dp.toPx())
+                    }
+                }
+            }
         }
     }
 }

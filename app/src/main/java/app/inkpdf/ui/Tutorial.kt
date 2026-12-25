@@ -168,8 +168,8 @@ private val LESSONS = listOf(
             "اضغط الصفحات في شريط الأدوات لترى الكتاب كله.",
         listOf(I.ListAll, I.Pages, I.Star),
         listOf(
-            f(I.Pages, "Side PDF", "ملف جانبي", "Menu, then Side PDF: read a second book beside this one, or see-through over it", "من القائمة اختر ملف جانبي: اقرأ كتابًا ثانيًا بجانب هذا أو شفافًا فوقه"),
-            f(I.File, "Tabs", "تبويبات", "Open a second book and switch between them along the top", "افتح كتابًا ثانيًا وتنقل بينهما من الأعلى"),
+            f(I.Pages, "Side PDF", "ملف جانبي", "Menu, then Side PDF: a second book beside this one, or floating in a window you can move, resize and see through", "من القائمة اختر ملف جانبي: كتاب ثانٍ بجانب هذا أو في نافذة عائمة تحركها وتغيّر حجمها وتشفّفها"),
+            f(I.File, "Tabs", "تبويبات", "Switch them on in Settings to move between open books along the top", "فعّلها من الإعدادات للتنقل بين الكتب المفتوحة من الأعلى"),
             f(I.Grid, "Thumbnails", "مصغرات", "Four to a row. Tap one to go there", "أربع صفحات في الصف. اضغط واحدة للانتقال"),
             f(I.ListAll, "Contents", "المحتويات", "Open chapters from the PDF's own contents", "افتح الفصول من فهرس الملف"),
             f(I.Star, "Bookmarks", "العلامات", "Mark pages and give them names", "علّم الصفحات وسمّها"),
@@ -195,6 +195,7 @@ private val LESSONS = listOf(
         listOf(I.Crop, I.Camera, I.File),
         listOf(
             f(I.Camera, "Live page outline", "تحديد مباشر للصفحة", "Scan to PDF outlines the page as you aim. Hold still and it takes the picture; a blurred one is taken again", "المسح إلى PDF يحدد الصفحة وأنت توجّه الكاميرا. ثبّت الهاتف ليلتقطها، وتُعاد الصورة غير الواضحة"),
+            f(I.Search, "Check it can be read", "تأكد من وضوحها", "Pinch or double tap a page before saving, and tap Retake if it is not sharp", "قرّب الصفحة قبل الحفظ، واضغط إعادة إن لم تكن واضحة"),
             f(I.Add, "Many pages", "صفحات كثيرة", "Keep turning pages, then tap Done", "تابع تقليب الصفحات ثم اضغط تم"),
             f(I.Crop, "Fix the corners", "ضبط الأركان", "Drag the four corners, turn, reorder and pick a look", "اسحب الأركان الأربعة ودوّر ورتّب واختر المظهر"),
             f(I.Swipe, "Images to PDF", "صور إلى PDF", "Tap a page to see it large, swipe through them all, and cut or turn any right there", "اضغط صفحة لتكبيرها وقلّب بينها وعدّل ما تشاء قبل الإنشاء"),

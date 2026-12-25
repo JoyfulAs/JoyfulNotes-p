@@ -12,7 +12,7 @@ object Scans {
         require(pixels.size == width * height)
         return when (look) {
             ScanLook.ORIGINAL -> pixels.copyOf()
-            ScanLook.GREY -> IntArray(pixels.size) { grey(luma(pixels[it])) }
+            ScanLook.GREY -> sharpened(IntArray(pixels.size) { grey(luma(pixels[it])) }, width, height)
             ScanLook.LIGHTEN -> {
                 val curve = IntArray(256) { (Math.pow(it / 255.0, 0.65) * 255 + 0.5).toInt().coerceIn(0, 255) }
                 IntArray(pixels.size) {
@@ -20,9 +20,28 @@ object Scans {
                     (0xFF shl 24) or (curve[(c shr 16) and 255] shl 16) or (curve[(c shr 8) and 255] shl 8) or curve[c and 255]
                 }
             }
-            ScanLook.MAGIC -> magic(pixels, width, height)
+            ScanLook.MAGIC -> sharpened(magic(pixels, width, height), width, height)
             ScanLook.BLACK_WHITE -> blackWhite(pixels, width, height)
         }
+    }
+
+    /** Makes the edges of letters crisper: each pixel is pushed away from the average around it. */
+    fun sharpened(pixels: IntArray, width: Int, height: Int): IntArray {
+        val out = pixels.copyOf()
+        for (y in 1 until height - 1) for (x in 1 until width - 1) {
+            val i = y * width + x
+            var made = 0xFF shl 24
+            for (shift in intArrayOf(16, 8, 0)) {
+                val v = pixels[i] shr shift and 255
+                val around = (
+                    (pixels[i - 1] shr shift and 255) + (pixels[i + 1] shr shift and 255) +
+                        (pixels[i - width] shr shift and 255) + (pixels[i + width] shr shift and 255)
+                    ) / 4
+                made = made or ((v + (v - around) / 2).coerceIn(0, 255) shl shift)
+            }
+            out[i] = made
+        }
+        return out
     }
 
     /**

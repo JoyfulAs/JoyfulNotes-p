@@ -108,7 +108,9 @@ Check each on a phone (portrait) and a tablet (portrait and landscape):
 - [ ] Each hint appears once: after the first line, after a second line, on first pen touch, on first bar colour tap
 - [ ] Images to PDF swipe view: Cut, drag, Done; swiping is off while cutting
 - [ ] Tabs: open two books, switch, close the current one
-- [ ] Side PDF: beside, stacked, drag the divider, overlay with touch through, right-to-left
+- [ ] Side PDF: beside, stacked, drag the divider, right-to-left. Float it: move, resize, turn pages, touch through, turn the phone
+- [ ] Scan: pinch and double tap a page, retake one, save and compare the small print
+- [ ] Tabs: none by default; switch them on in Settings and open two books
 - [ ] Text view on a scanned page: read the words, Arabic and English, in flight mode
 - [ ] Pages pop-up on a tablet, portrait and landscape
 

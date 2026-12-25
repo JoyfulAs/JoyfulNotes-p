@@ -33,6 +33,7 @@ import app.inkpdf.model.NoteType
 import app.inkpdf.ui.Hint
 import app.inkpdf.ui.Composing
 import app.inkpdf.ui.Draft
+import app.inkpdf.ui.SCAN_SIDE
 import app.inkpdf.ui.ScanDraft
 import app.inkpdf.ui.ScanPage
 import app.inkpdf.data.ScanImages
@@ -285,8 +286,16 @@ class AppViewModel @Inject constructor(
                         ScanPage(file, crop = if (known) seen else ScanImages.findPage(file).takeUnless { it.isWhole } ?: seen)
                     }
                 }
-                val draft = scan ?: ScanDraft("Scan " + LocalDate.now())
-                draft.pages.addAll(files)
+                val draft = scan ?: ScanDraft("Scan " + LocalDate.now()).also { made ->
+                    made.look = ScanLook.entries.firstOrNull { it.name == settings.scanLook } ?: ScanLook.ORIGINAL
+                }
+                val again = draft.retake
+                if (again != null && again in draft.pages.indices) {
+                    // One picture to replace one page: the camera has done its job.
+                    draft.pages[again] = files.first()
+                    draft.retake = null
+                    scanning = false
+                } else draft.pages.addAll(files)
                 scan = draft
             } catch (e: Exception) {
                 message = "The scanned pictures could not be read." to "تعذرت قراءة الصور الممسوحة."
@@ -315,9 +324,9 @@ class AppViewModel @Inject constructor(
                 val book = withContext(Dispatchers.IO) {
                     val sheets = pages.mapIndexed { i, page ->
                         report(0.85f * i / pages.size)
-                        val bitmap = ScanImages.load(page.file, 2200, look, page.turn, page.crop) ?: error("Unreadable picture")
+                        val bitmap = ScanImages.load(page.file, SCAN_SIDE, look, page.turn, page.crop) ?: error("Unreadable picture")
                         val cleaned = File(scanFolder, "clean-$i.jpg")
-                        cleaned.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+                        cleaned.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
                         bitmap.recycle()
                         ScanSheet(cleaned, emptyList(), look == ScanLook.BLACK_WHITE)
                     }
@@ -702,8 +711,10 @@ class AppViewModel @Inject constructor(
     private fun tabIds() = settings.tabs.split(',').filter { it.isNotEmpty() }
 
     private fun keepTab(id: String) {
-        val ids = tabIds()
-        if (id !in ids) settings.tabs = (ids + id).takeLast(MAX_TABS).joinToString(",")
+        // Without tabs only the book in hand is remembered, so switching them on starts clean.
+        val ids = if (settings.multiTabs) tabIds() else emptyList()
+        if (!settings.multiTabs) settings.tabs = id
+        else if (id !in ids) settings.tabs = (ids + id).takeLast(MAX_TABS).joinToString(",")
     }
 
     /** The open books that are still on the shelf. */

@@ -31,9 +31,10 @@ import androidx.compose.ui.unit.sp
 import app.inkpdf.AppViewModel
 import app.inkpdf.OpenBook
 
-/** The books being worked on. Shown once there are two, so a single book keeps the whole screen. */
+/** The books being worked on, when tabs are switched on. Shown once there are two. */
 @Composable
 fun TabStrip(model: AppViewModel, open: OpenBook) {
+    if (!model.settings.multiTabs) return
     val tabs = model.tabs()
     if (tabs.size < 2) return
     val colors = MaterialTheme.colorScheme

@@ -146,6 +146,7 @@ fun About(model: AppViewModel, dark: Boolean, close: () -> Unit) {
                     Option(tr("Hide the top bar (Back and Menu float in the corners)", "إخفاء الشريط العلوي (يظهر زرا الرجوع والقائمة في الزاويتين)"), settings.hideTopBar) { settings.hideTopBar = it }
                     Option(tr("Short pen bar", "شريط أقلام قصير"), settings.shortPenBar) { settings.shortPenBar = it }
                     Option(tr("Short page bar (swipe and fit move to Menu)", "شريط صفحات قصير (السحب والملاءمة في القائمة)"), settings.shortPageBar) { settings.shortPageBar = it }
+                    Option(tr("Tabs: keep several books open along the top", "التبويبات: إبقاء عدة كتب مفتوحة في الأعلى"), settings.multiTabs) { settings.multiTabs = it }
                     Option(tr("Fade floating bars while drawing", "إخفات الأشرطة العائمة أثناء الرسم"), settings.fadeBars) { settings.fadeBars = it }
                 }
                 item {
