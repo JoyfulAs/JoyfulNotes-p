@@ -58,7 +58,7 @@ import app.inkpdf.model.NoteType
 import kotlin.math.roundToInt
 
 /** How large the window is and where it is, in dp. */
-private class Frame(val x: Float, val y: Float, val wide: Float, val tall: Float)
+private class Frame(val x: Float, val y: Float, val wide: Float, val tall: Float, val across: Float, val down: Float)
 
 /**
  * The calculator: a window floating over the page. It is moved by its top bar, made larger by its
@@ -93,18 +93,25 @@ fun BoxScope.CalculatorWindow(model: AppViewModel, open: OpenBook, state: Viewer
             .coerceIn(96f - wide, across - 96f)
         val y = if (docked) 0f else (calc.y ?: if (tablet || flat) (down - tall) / 2 else down - tall - margin)
             .coerceIn(0f, maxOf(0f, down - 48f))
-        val frame by rememberUpdatedState(Frame(x, y, wide, tall))
+        val frame by rememberUpdatedState(Frame(x, y, wide, tall, across, down))
         val density = LocalDensity.current.density
 
         // Several movements can arrive before the next drawing, so they are added to what was last asked
-        // for; taking hold and letting go bring that back to where the window really is.
+        // for; taking hold brings that back to where the window really is, and letting go trims it. (What is
+        // on screen may not have caught up by then, so it is not copied back.)
         fun settle() {
             if (calc.docked) return
             calc.x = frame.x
             calc.y = frame.y
         }
         fun Modifier.moves() = pointerInput(Unit) {
-            detectDragGestures(onDragStart = { settle() }, onDragEnd = { settle() }) { change, amount ->
+            detectDragGestures(
+                onDragStart = { settle() },
+                onDragEnd = {
+                    calc.x = calc.x?.coerceIn(96f - frame.wide, maxOf(96f - frame.wide, frame.across - 96f))
+                    calc.y = calc.y?.coerceIn(0f, maxOf(0f, frame.down - 48f))
+                },
+            ) { change, amount ->
                 change.consume()
                 if (calc.docked) return@detectDragGestures
                 calc.x = (calc.x ?: frame.x) + amount.x / density

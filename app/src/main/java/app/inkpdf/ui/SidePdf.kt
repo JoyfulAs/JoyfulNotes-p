@@ -209,7 +209,7 @@ private fun Floating(model: AppViewModel, side: SideBook) {
         // Always wholly on the screen, whichever way the phone is turned.
         val x = (view.x ?: ((across - wide) / 2)).coerceIn(0f, across - wide)
         val y = (view.y ?: minOf(56f, down - tall)).coerceIn(0f, down - tall)
-        val frame by rememberUpdatedState(floatArrayOf(x, y, wide, tall))
+        val frame by rememberUpdatedState(floatArrayOf(x, y, wide, tall, across, down))
         val density = LocalDensity.current.density
         fun settle() {
             view.x = frame[0]
@@ -228,7 +228,13 @@ private fun Floating(model: AppViewModel, side: SideBook) {
             Row(
                 Modifier.fillMaxWidth().height(40.dp).background(colors.surfaceVariant)
                     .pointerInput(side) {
-                        detectDragGestures(onDragStart = { settle() }, onDragEnd = { settle() }) { change, amount ->
+                        // Everything can arrive before the next drawing, so letting go only trims what was asked
+                        // for; copying what is on screen would throw the movement away.
+                        fun trim() {
+                            view.x = view.x?.coerceIn(0f, maxOf(0f, frame[4] - frame[2]))
+                            view.y = view.y?.coerceIn(0f, maxOf(0f, frame[5] - frame[3]))
+                        }
+                        detectDragGestures(onDragStart = { settle() }, onDragEnd = { trim() }) { change, amount ->
                             change.consume()
                             view.x = (view.x ?: frame[0]) + amount.x / density
                             view.y = (view.y ?: frame[1]) + amount.y / density
@@ -285,7 +291,7 @@ private fun Floating(model: AppViewModel, side: SideBook) {
                 Canvas(
                     Modifier.align(AbsoluteAlignment.BottomRight).size(40.dp).semantics { contentDescription = size }
                         .pointerInput(side) {
-                            detectDragGestures(onDragStart = { settle() }, onDragEnd = { settle() }) { change, amount ->
+                            detectDragGestures(onDragStart = { settle() }) { change, amount ->
                                 change.consume()
                                 view.wide = ((view.wide ?: frame[2]) + amount.x / density).coerceIn(minOf(300f, across), across - frame[0])
                                     .coerceAtLeast(minOf(300f, across))
