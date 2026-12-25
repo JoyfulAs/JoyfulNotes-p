@@ -8,6 +8,9 @@ Code cleanup to make the app and its downloads smaller (the user is on limited W
 already arm64 only, without a debug build or zip.
 
 ## State
+0.914 (branch `improve-0.910`, not merged or released): calculator (all keys, 2nd, simple keypad, `ui/CalcPad.kt`
+keys for Graph and Convert), hold to delete (`ui/HoldDelete.kt`), "Write here" on the side PDF, colour picker
+from the page (`ui/Eyedropper.kt`, `model/Eyedropper.kt`).
 Work for 0.910 and 0.911 is on branch `improve-0.910`. **Not merged, not released.** 0.909 is merged
 but not released. Do not merge or publish until the user asks.
 

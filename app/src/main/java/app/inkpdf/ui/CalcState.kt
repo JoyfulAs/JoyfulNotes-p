@@ -45,6 +45,13 @@ class CalcState {
     var answer by mutableStateOf(Complex(0.0))
     private var before = Complex(0.0)
     var memory by mutableStateOf(Complex(0.0))
+    /** What Ans was when the line was worked out, so the finished line still shows it. */
+    private var usedAnswer by mutableStateOf(Complex(0.0))
+    val ansShown get() = if (finished) usedAnswer else answer
+    /** The simple keypad: answers are decimals, as there is no key to change them. */
+    var plain = false
+    /** The keys show their second jobs and stay that way, the 2nd key. */
+    var second by mutableStateOf(false)
     val letters = mutableStateMapOf<String, Complex>()
 
     var value by mutableStateOf<Complex?>(null)
@@ -69,6 +76,7 @@ class CalcState {
 
     /** A new book starts with the window where it normally opens. */
     fun forgetPlace() {
+        second = false
         x = null
         y = null
         wide = null
@@ -224,10 +232,12 @@ class CalcState {
         if (input.isEmpty) return null
         val code = input.code()
         forget()
-        writing = Writing.EXACT
+        usedAnswer = answer
+        writing = if (plain) Writing.DECIMAL else Writing.EXACT
         return try {
             val pair = Regex("^(Pol|Rec)\\((.*)\\)$").find(code)
             when {
+                ";" in code -> several(code, unit)
                 pair != null -> polar(pair.groupValues[1] == "Pol", pair.groupValues[2], unit)
                 "÷R" in code -> {
                     val (a, b) = code.split("÷R", limit = 2).map { Calc.evaluate(it, unit, values()).re }
@@ -243,6 +253,18 @@ class CalcState {
             error = e.kind
             null
         }
+    }
+
+    /** Lines parted by ; are worked out one after another, each able to use the Ans before it. */
+    private fun several(code: String, unit: AngleUnit) {
+        val made = code.split(";").filter { it.isNotBlank() }.map { part ->
+            Calc.evaluate(part, unit, values()).also {
+                before = answer
+                answer = it
+            }
+        }
+        if (made.isEmpty()) throw CalcError(CalcError.Kind.SYNTAX)
+        say(made.joinToString("  ;  ") { Calc.format(it) })
     }
 
     private fun polar(toPolar: Boolean, inside: String, unit: AngleUnit) {
@@ -267,6 +289,7 @@ class CalcState {
         if (input.isEmpty) return
         val sides = input.code().split("=")
         forget()
+        usedAnswer = answer
         try {
             if (sides.size > 2) throw CalcError(CalcError.Kind.SYNTAX)
             val left = Calc.parse(sides[0], unit)

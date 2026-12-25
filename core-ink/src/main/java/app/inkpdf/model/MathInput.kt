@@ -3,7 +3,7 @@ package app.inkpdf.model
 /** Parts of an expression that are drawn as in a textbook, with places of their own to type in. */
 enum class Template(val places: Int) {
     FRACTION(2), MIXED(3), ROOT(1), NROOT(2), POWER(1), LOG_BASE(2), ABS(1),
-    DERIVATIVE(2), INTEGRAL(3), SUM(3), PRODUCT(3), LIMIT(2),
+    DERIVATIVE(2), INTEGRAL(3), SUM(3), PRODUCT(3), LIMIT(2), RECURRING(1),
 }
 
 /** A row of items; the expression itself, or one place inside a template. */
@@ -169,7 +169,7 @@ class MathInput {
                 is Item.Symbol -> made.append(item.code)
                 is Item.Box -> {
                     val p = item.rows.map { code(it) }
-                    made.append(
+                    if (item.kind == Template.RECURRING) recurring(made, p[0]) else made.append(
                         when (item.kind) {
                             Template.FRACTION -> "((${p[0]})/(${p[1]}))"
                             Template.MIXED -> "((${p[0]})+(${p[1]})/(${p[2]}))"
@@ -183,6 +183,7 @@ class MathInput {
                             Template.SUM -> "sum(${p[0]},${p[1]},${p[2]})"
                             Template.PRODUCT -> "prod(${p[0]},${p[1]},${p[2]})"
                             Template.LIMIT -> "lim(${p[0]},${p[1]})"
+                            Template.RECURRING -> ""
                         }
                     )
                 }
@@ -193,6 +194,33 @@ class MathInput {
         for (c in made) if (c == '(') open++ else if (c == ')') open--
         repeat(open) { made.append(')') }
         return made.toString()
+    }
+
+    /**
+     * The digits under a bar repeat for ever: 0.1 followed by a barred 6 is 0.1666…, written as the
+     * fraction it is. Anything else under the bar, or no decimal point before it, is a mistake.
+     */
+    private fun recurring(made: StringBuilder, repeated: String) {
+        var from = made.length
+        while (from > 0 && (made[from - 1] in '0'..'9' || made[from - 1] == '.')) from--
+        val before = made.substring(from)
+        made.setLength(from)
+        val point = before.indexOf('.')
+        val digits = before.replace(".", "")
+        val places = before.length - point - 1
+        val fine = point >= 0 && before.count { it == '.' } == 1 && repeated.isNotEmpty() &&
+            repeated.all { it in '0'..'9' } && digits.length + repeated.length <= 15
+        if (!fine) {
+            made.append('?') // read as a mistake
+            return
+        }
+        val whole = digits.ifEmpty { "0" }.toLong()
+        val top = (digits + repeated).toLong() - whole
+        var bottom = 1L
+        repeat(repeated.length) { bottom *= 10 }
+        bottom -= 1
+        repeat(places) { bottom *= 10 }
+        made.append("(($top)/($bottom))")
     }
 
     /** A copy, for bringing earlier work back. */

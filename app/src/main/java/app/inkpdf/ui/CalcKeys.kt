@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -20,9 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -34,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.inkpdf.AppViewModel
+import app.inkpdf.model.Calc
 import app.inkpdf.model.Template
 
 /** A key with its main job and, above it, what SHIFT and ALPHA make of it. */
@@ -54,27 +55,31 @@ private class Key(
     val face: Color = KEY, val words: String? = null,
     /** A drawing of what the key writes, in place of letters. */
     val art: String? = null,
+    /** Drawings for the words above the key. */
+    val shiftArt: String? = null, val alphaArt: String? = null,
+    val weight: Float = 1f,
 )
 
 /**
- * The keys and, above or beside them, the screen. The small window has the keys used most; the large
- * one has every key.
+ * Every key, or the simple keypad, under or beside the screen. The keys share whatever height there
+ * is, so the window never scrolls, however small it is made.
  */
 @Composable
-internal fun Keys(model: AppViewModel, flat: Boolean, full: Boolean, actions: @Composable () -> Unit) {
+internal fun Keys(model: AppViewModel, flat: Boolean, actions: @Composable () -> Unit) {
     val state = model.calc
     val unit = unitOf(model)
     val view = LocalView.current
     val clipboard = LocalClipboardManager.current
+    val simple = model.settings.calcSimple
 
     fun press(key: Key) {
         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-        val first = state.shift
         val second = state.alpha
+        val first = !second && (state.shift || state.second)
         state.shift = false
         state.alpha = false
         when {
-            first -> key.shift?.invoke()
+            first && key.shift != null -> key.shift.invoke()
             second -> key.alpha?.invoke()
             else -> key.press()
         }
@@ -92,28 +97,30 @@ internal fun Keys(model: AppViewModel, flat: Boolean, full: Boolean, actions: @C
     fun or(name: String, otherwise: () -> Unit): () -> Unit = { if (state.waiting != null) letter(name) else otherwise() }
     fun page(name: String): () -> Unit = { state.page = name }
 
+    val equals = tr("Equals", "يساوي")
     val shift = Key("SHIFT", {}, face = SHIFTED)
     val alpha = Key("ALPHA", {}, face = ALPHAD)
     val mode = Key("MODE", page("modes"))
-    val graph = Key("GRAPH", page("graph"))
+    // Shows the second job of every key, and stays until pressed again.
+    val second = Key("2nd", {}, face = if (state.second) SHIFTED else KEY)
     val calc = Key("CALC", { state.ask(unit) }, "SOLVE", { state.solve(unit) }, "=", { type("=") })
-    val integral = Key("∫dx", { state.template(Template.INTEGRAL) }, "d/dx", { state.template(Template.DERIVATIVE) }, words = "Integral", art = "integral")
-    val inverse = Key("x⁻¹", { state.power("-1") }, "x!", { type("!", carries = true) }, "><=", page("solve"), art = "inverse")
+    val integral = Key("∫dx", { state.template(Template.INTEGRAL) }, "d/dx", { state.template(Template.DERIVATIVE) }, ";", { type(";") }, words = "Integral", art = "integral")
+    val inverse = Key("x⁻¹", { state.power("-1") }, "x!", { type("!", carries = true) }, "><=", page("solve"), art = "inverse", shiftArt = "factorial")
     val logBase = Key("log□", { state.template(Template.LOG_BASE) }, "Σ", { state.template(Template.SUM) }, "Π", { state.template(Template.PRODUCT) }, words = "Log of a base", art = "logbase")
 
     val science = listOf(
         listOf(
-            Key("▭⁄▭", { state.template(Template.FRACTION) }, "a b⁄c", { state.template(Template.MIXED) }, "÷R", { type("÷R", carries = true) }, words = "Fraction", art = "fraction"),
-            Key("√▭", { state.template(Template.ROOT) }, "∛", { state.template(Template.NROOT, first = "3") }, "mod", { type(" mod ", "mod", true) }, words = "Square root", art = "root"),
-            Key("x²", { state.power("2") }, "x³", { state.power("3") }, art = "square"),
-            Key("x^▭", { state.template(Template.POWER, carries = true) }, "ˣ√", { state.template(Template.NROOT) }, words = "Power", art = "power"),
-            Key("log", { function("log") }, "10ˣ", { type("1"); type("0"); state.template(Template.POWER) }),
-            Key("ln", { function("ln") }, "eˣ", { type("e"); state.template(Template.POWER) }, "t", { letter("t") }),
+            Key("▭⁄▭", { state.template(Template.FRACTION) }, "a b⁄c", { state.template(Template.MIXED) }, "÷R", { type("÷R", carries = true) }, words = "Fraction", art = "fraction", shiftArt = "mixed"),
+            Key("√▭", { state.template(Template.ROOT) }, "∛", { state.template(Template.NROOT, first = "3") }, "mod", { type(" mod ", "mod", true) }, words = "Square root", art = "root", shiftArt = "cuberoot"),
+            Key("x²", { state.power("2") }, "x³", { state.power("3") }, "x̄", { state.template(Template.RECURRING) }, art = "square", shiftArt = "cube", alphaArt = "recurring"),
+            Key("x^▭", { state.template(Template.POWER, carries = true) }, "ˣ√", { state.template(Template.NROOT) }, words = "Power", art = "power", shiftArt = "xroot"),
+            Key("log", { function("log") }, "10ˣ", { type("1"); type("0"); state.template(Template.POWER) }, shiftArt = "tenpower"),
+            Key("ln", { function("ln") }, "eˣ", { type("e"); state.template(Template.POWER) }, "t", { letter("t") }, shiftArt = "epower"),
         ),
         listOf(
             Key("(−)", or("A") { type("−", "-") }, "∠", { type("∠", carries = true) }, "A", { letter("A") }),
             Key("°′″", or("B") { state.degrees() }, "FACT", { state.factorise(unit) }, "B", { letter("B") }),
-            Key("hyp", or("C") { state.hyp = !state.hyp }, "|x|", { state.template(Template.ABS) }, "C", { letter("C") }, face = if (state.hyp) SHIFTED else KEY),
+            Key("hyp", or("C") { state.hyp = !state.hyp }, "|x|", { state.template(Template.ABS) }, "C", { letter("C") }, face = if (state.hyp) SHIFTED else KEY, shiftArt = "abs"),
             Key("sin", or("D") { trig("sin", false) }, "sin⁻¹", { trig("sin", true) }, "D", { letter("D") }),
             Key("cos", or("E") { trig("cos", false) }, "cos⁻¹", { trig("cos", true) }, "E", { letter("E") }),
             Key("tan", or("F") { trig("tan", false) }, "tan⁻¹", { trig("tan", true) }, "F", { letter("F") }),
@@ -123,7 +130,7 @@ internal fun Keys(model: AppViewModel, flat: Boolean, full: Boolean, actions: @C
             Key("ENG", { state.engineering() }, "i", { type("i") }, "cot", { function("cot") }),
             Key("(", { type("(") }, "%", { type("%", carries = true) }, "cot⁻¹", { type("cot⁻¹(", "acot(") }),
             Key(")", or("x") { type(")") }, ",", { type(",") }, "x", { letter("x") }),
-            Key("S⇔D", or("y") { state.toggleDecimal() }, "a b/c", { state.toggleMixed() }, "y", { letter("y") }),
+            Key("S⇔D", or("y") { state.toggleDecimal() }, "a b/c", { state.toggleMixed() }, "y", { letter("y") }, shiftArt = "tomixed"),
             Key("M+", or("M") { state.addToMemory(1.0, unit) }, "M−", { state.addToMemory(-1.0, unit) }, "M", { letter("M") }),
         ),
     )
@@ -142,7 +149,7 @@ internal fun Keys(model: AppViewModel, flat: Boolean, full: Boolean, actions: @C
             Key("AC", { state.clear() }, "CLR ALL", { state.clearAll() }, face = CLEAR),
         ),
         listOf(
-            digit("4", "MATRIX", page("matrix")),
+            Key("4", { type("4") }, "MATRIX", page("matrix"), "[::]", page("matrix"), DIGIT, alphaArt = "matrix"),
             digit("5", "VECTOR", { state.matrices.work = "vectors"; state.page = "matrix" }),
             digit("6", "FUNC", page("graph"), "HELP", page("help")),
             sign("×", "*", "nPr", { type("P", "nPr", true) }, "GCD", { function("GCD", "gcd") }),
@@ -162,156 +169,240 @@ internal fun Keys(model: AppViewModel, flat: Boolean, full: Boolean, actions: @C
             digit(".", "Ran#", { type("Ran#") }, "RanInt", { function("RanInt") }),
             Key("Exp", { type("×10^", "*10^", true) }, "π", { type("π", "pi") }, "e", { type("e") }, DIGIT),
             Key("Ans", { type("Ans") }, alphad = "PreAns", alpha = { type("PreAns") }, face = DIGIT),
-            Key("=", { state.work(unit) }, "History", page("history"), face = DIGIT),
+            Key("=", { state.work(unit) }, "History", page("history"), face = DIGIT, words = equals),
         ),
     )
 
-    val top = listOf(shift, alpha, calc, mode, graph, inverse, logBase, integral)
     fun tap(key: Key): () -> Unit = when (key) {
         shift -> ({ state.shift = !state.shift; state.alpha = false })
         alpha -> ({ state.alpha = !state.alpha; state.shift = false })
+        second -> ({ state.second = !state.second; state.shift = false; state.alpha = false })
         else -> ({ press(key) })
     }
-    fun lit(key: Key) = (key === shift && state.shift) || (key === alpha && state.alpha)
+    fun lit(key: Key) = (key === shift && state.shift) || (key === alpha && state.alpha) || (key === second && state.second)
 
-    // The small window: moving about, the functions school work needs most, then the numbers.
-    val arrows = listOf(
-        Key("◀", { state.move(false) }, words = tr("Left", "يسار")), Key("▲", { state.vertical(true) }, words = tr("Up", "أعلى")),
-        Key("▼", { state.vertical(false) }, words = tr("Down", "أسفل")), Key("▶", { state.move(true) }, words = tr("Right", "يمين")),
+    // Plain sums: the digits, the four signs, brackets and per cent.
+    fun d(n: String) = Key(n, { type(n) }, face = DIGIT)
+    fun op(label: String, code: String) = Key(label, { type(label, code, true) }, face = DIGIT)
+    val plain = listOf(
+        listOf(
+            Key("AC", { state.clear() }, face = CLEAR),
+            Key("(", { type("(") }), Key(")", { type(")") }),
+            Key("⌫", { state.delete() }, face = CLEAR, words = "Delete", art = "delete"),
+        ),
+        listOf(d("7"), d("8"), d("9"), op("÷", "/")),
+        listOf(d("4"), d("5"), d("6"), op("×", "*")),
+        listOf(d("1"), d("2"), d("3"), op("−", "-")),
+        listOf(d("0"), d("."), Key("%", { type("%", carries = true) }, face = DIGIT), op("+", "+")),
+        listOf(Key("Ans", { type("Ans") }, face = DIGIT), Key("=", { state.work(unit) }, face = DIGIT, weight = 2f, words = equals)),
     )
-    val compact = listOf(
-        listOf(shift, alpha) + arrows,
-        listOf(science[0][0], science[0][1], science[0][2], science[0][3], science[2][2], science[2][3]),
-        listOf(science[1][3], science[1][4], science[1][5], science[0][5], science[0][4], science[2][4]),
-    )
+    val rows = if (simple) plain else science + numbers
+    // SHIFT, ALPHA and the keys either side of the round pad take two rows more.
+    val count = rows.size + if (simple) 0 else 2
+
+    val answer = Calc.format(state.answer)
+    val last = if (answer.length > 9) answer.take(8) + "…" else answer
 
     // Keys keep their places in both languages.
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val tall = maxHeight
+            val screen = (tall * 0.22f).coerceIn(72.dp, 120.dp)
+            val row = if (flat) (tall - 6.dp) / count else minOf((tall - screen - 4.dp) / count, if (simple) 68.dp else 56.dp)
+
             @Composable
-            fun rows(keys: List<List<Key>>, height: Dp, small: Int) {
-                keys.forEachIndexed { i, row ->
-                    Row(Modifier.fillMaxWidth().height(height)) {
-                        row.forEach { key -> Cap(key, tap(key), lit(key), big = i >= small) }
+            fun ColumnScope.keys() {
+                if (!simple) Row(Modifier.fillMaxWidth().weight(2f)) {
+                    @Composable
+                    fun RowScope.side(keys: List<Key>) = Column(Modifier.weight(2f)) {
+                        keys.chunked(2).forEach { pair ->
+                            Row(Modifier.weight(1f)) { pair.forEach { key -> Cap(key, tap(key), lit(key), row, state, last) } }
+                        }
+                    }
+                    side(listOf(shift, alpha, calc, integral))
+                    Pad(state, minOf(40.dp, row), Modifier.weight(2f).fillMaxSize())
+                    side(listOf(mode, second, inverse, logBase))
+                }
+                rows.forEach { keys ->
+                    Row(Modifier.fillMaxWidth().weight(1f)) {
+                        keys.forEach { key -> Cap(key, tap(key), lit(key), row, state, last, big = simple || keys.size == 5) }
                     }
                 }
             }
+
             if (flat) Row(Modifier.fillMaxSize().padding(horizontal = 6.dp)) {
                 Screen(state, unit, Modifier.weight(0.85f).fillMaxHeight().padding(bottom = 6.dp), actions)
-                Column(Modifier.weight(1.15f).padding(start = 6.dp).verticalScroll(rememberScrollState())) {
-                    rows(compact + numbers, maxOf(36.dp, tall / 7), compact.size)
-                }
-            } else if (!full) {
-                val row = maxOf(38.dp, (tall - 128.dp) / 7)
-                Column(Modifier.fillMaxSize().padding(horizontal = 6.dp)) {
-                    Screen(state, unit, Modifier.weight(1f), actions)
-                    Spacer(Modifier.height(4.dp))
-                    Column(Modifier.height(minOf(row * 7, maxOf(0.dp, tall - 112.dp))).verticalScroll(rememberScrollState())) {
-                        rows(compact + numbers, row, compact.size)
-                    }
-                }
-            } else {
-                val short = tall < 540.dp
-                val row = if (short) 48.dp else (tall - 130.dp) / 9
-                Column(
-                    Modifier.fillMaxSize().padding(horizontal = 6.dp)
-                        .then(if (short) Modifier.verticalScroll(rememberScrollState()) else Modifier),
-                ) {
-                    Screen(state, unit, if (short) Modifier.height(124.dp) else Modifier.weight(1f), actions)
-                    Spacer(Modifier.height(4.dp))
-                    // SHIFT, ALPHA and the keys either side of the round pad.
-                    Row(Modifier.fillMaxWidth().height(row * 2)) {
-                        @Composable
-                        fun RowScope.side(keys: List<Key>) = Column(Modifier.weight(2f)) {
-                            keys.chunked(2).forEach { pair ->
-                                Row(Modifier.weight(1f)) { pair.forEach { key -> Cap(key, tap(key), lit(key)) } }
-                            }
-                        }
-                        side(top.take(3) + integral)
-                        Pad(state, Modifier.weight(2f).fillMaxSize())
-                        side(listOf(mode, graph, inverse, logBase))
-                    }
-                    rows(science + numbers, row, science.size)
-                }
+                Column(Modifier.weight(1.15f).fillMaxHeight().padding(start = 6.dp, bottom = 6.dp)) { keys() }
+            } else Column(Modifier.fillMaxSize().padding(horizontal = 6.dp)) {
+                Screen(state, unit, Modifier.weight(1f), actions)
+                Spacer(Modifier.height(4.dp))
+                Column(Modifier.fillMaxWidth().height(row * count)) { keys() }
             }
         }
     }
 }
 
-/** A key: the two small words, then the button. */
+/**
+ * A key: the two small words or drawings, then the button. Where the keys are too low for both, the
+ * button itself shows the second job while SHIFT, ALPHA or 2nd is on.
+ */
 @Composable
-private fun RowScope.Cap(key: Key, click: () -> Unit, lit: Boolean = false, big: Boolean = false) {
-    Column(Modifier.weight(1f).fillMaxSize().padding(horizontal = 2.dp)) {
-        Row(Modifier.fillMaxWidth().height(13.dp), Arrangement.Center, Alignment.CenterVertically) {
-            Text(key.shifted, fontSize = 9.sp, lineHeight = 10.sp, color = SHIFTED, maxLines = 1, softWrap = false)
-            if (key.shifted.isNotEmpty() && key.alphad.isNotEmpty()) Spacer(Modifier.width(3.dp))
-            Text(key.alphad, fontSize = 9.sp, lineHeight = 10.sp, color = ALPHAD, maxLines = 1, softWrap = false)
+private fun RowScope.Cap(
+    key: Key, click: () -> Unit, lit: Boolean, row: Dp, state: CalcState, answer: String, big: Boolean = false,
+) {
+    val density = LocalDensity.current
+    fun size(of: Dp) = with(density) { of.toSp() } // the phone's text size must not push words off a key
+    val words = row >= 30.dp
+    Column(Modifier.weight(key.weight).fillMaxSize().padding(horizontal = 2.dp)) {
+        if (words) Row(Modifier.fillMaxWidth().height(13.dp), Arrangement.Center, Alignment.CenterVertically) {
+            val both = key.shifted.isNotEmpty() && key.alphad.isNotEmpty()
+            if (key.shiftArt != null) KeyArt(key.shiftArt, SHIFTED, 0.55f)
+            else Text(key.shifted, fontSize = size(9.dp), lineHeight = size(10.dp), color = SHIFTED, maxLines = 1, softWrap = false)
+            if (both) Spacer(Modifier.width(3.dp))
+            if (key.alphaArt != null) KeyArt(key.alphaArt, ALPHAD, 0.55f)
+            else Text(key.alphad, fontSize = size(9.dp), lineHeight = size(10.dp), color = ALPHAD, maxLines = 1, softWrap = false)
         }
+        // What the face shows when the words above have no room, or 2nd is holding.
+        val alphaFace = !words && state.alpha && key.alphad.isNotEmpty()
+        val shiftFace = !alphaFace && key.shifted.isNotEmpty() && (state.second || (!words && state.shift))
         val face = key.face
         val name = key.words
-        val ink = if (face == SHIFTED || face == ALPHAD) Color(0xFF17191D) else Color.White
+        val ink = when {
+            alphaFace -> ALPHAD
+            shiftFace -> SHIFTED
+            face == SHIFTED || face == ALPHAD -> Color(0xFF17191D)
+            else -> Color.White
+        }
+        val art = when { alphaFace -> key.alphaArt; shiftFace -> key.shiftArt; else -> key.art }
+        val label = when { alphaFace -> key.alphad; shiftFace -> key.shifted; else -> key.label }
         Box(
-            Modifier.fillMaxWidth().weight(1f).padding(bottom = 2.dp).clip(RoundedCornerShape(10.dp)).background(face)
-                .then(if (lit) Modifier.border(3.dp, Color.White, RoundedCornerShape(10.dp)) else Modifier)
+            Modifier.fillMaxWidth().weight(1f).padding(bottom = 2.dp).clip(RoundedCornerShape(9.dp)).background(face)
+                .then(if (lit) Modifier.border(3.dp, Color.White, RoundedCornerShape(9.dp)) else Modifier)
                 .clickable(onClick = click)
                 .then(if (name != null) Modifier.semantics { contentDescription = name } else Modifier),
             contentAlignment = Alignment.Center,
         ) {
-            if (key.art != null) KeyArt(key.art, ink)
-            else Text(key.label, maxLines = 1, softWrap = false, fontSize = if (big) 19.sp else 13.sp, color = ink)
+            val scale = (row / 36.dp).coerceIn(0.65f, 1.15f)
+            val letters = size(if (big) (row * 0.42f).coerceIn(12.dp, 22.dp) else (row * 0.34f).coerceIn(10.dp, 14.dp))
+            when {
+                art != null -> KeyArt(art, ink, scale)
+                label == "Ans" -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Ans", fontSize = letters, lineHeight = letters, color = ink, maxLines = 1)
+                    // The last answer, so it is known before it is used.
+                    val small = size((row * 0.22f).coerceIn(7.dp, 11.dp))
+                    Text(answer, fontSize = small, lineHeight = small, color = ink.copy(alpha = 0.7f), maxLines = 1, softWrap = false)
+                }
+                else -> Text(label, maxLines = 1, softWrap = false, fontSize = letters, color = ink)
+            }
         }
     }
 }
 
-/** An empty place in a drawing on a key: where the numbers will go. */
+/** A filled square standing for a number still to be typed. */
 @Composable
-private fun Slot(ink: Color, wide: Int = 8, tall: Int = 9, modifier: Modifier = Modifier) {
-    Box(modifier.size(wide.dp, tall.dp).border(1.dp, ink))
+private fun Slot(ink: Color, wide: Float, tall: Float, modifier: Modifier = Modifier) {
+    Box(modifier.size(wide.dp, tall.dp).background(ink))
 }
 
 @Composable
-private fun Mark(text: String, ink: Color, size: Int = 15, modifier: Modifier = Modifier) {
-    Text(text, modifier, color = ink, fontSize = size.sp, lineHeight = (size + 2).sp, maxLines = 1, softWrap = false)
+private fun Mark(text: String, ink: Color, size: Float, modifier: Modifier = Modifier) {
+    val density = LocalDensity.current
+    val at = with(density) { size.dp.toSp() }
+    Text(text, modifier, color = ink, fontSize = at, lineHeight = at, maxLines = 1, softWrap = false)
 }
 
-/** The keys that write a shape show the shape, as on a school calculator. */
+/** The keys that write a shape show the shape, as on a school calculator. [s] sizes the drawing. */
 @Composable
-private fun KeyArt(kind: String, ink: Color) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+private fun KeyArt(kind: String, ink: Color, s: Float) {
+    @Composable
+    fun over() {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy((2 * s).dp)) {
+            Slot(ink, 8 * s, 7 * s)
+            Box(Modifier.size((13 * s).dp, (1.6f * s).dp).background(ink))
+            Slot(ink, 8 * s, 7 * s)
+        }
+    }
+    @Composable
+    fun rooted() {
+        Mark("√", ink, 19 * s)
+        Column(verticalArrangement = Arrangement.spacedBy((2 * s).dp)) {
+            Box(Modifier.size((12 * s).dp, (1.6f * s).dp).background(ink))
+            Slot(ink, 8 * s, 10 * s, Modifier.padding(start = (1 * s).dp))
+        }
+    }
+    val high = Modifier.padding(bottom = (9 * s).dp)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((1.5f * s).dp)) {
         when (kind) {
-            "fraction" -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Slot(ink, 9, 7)
-                Box(Modifier.size(15.dp, 1.5.dp).background(ink))
-                Slot(ink, 9, 7)
+            "fraction" -> over()
+            "mixed" -> {
+                Slot(ink, 7 * s, 8 * s)
+                over()
             }
-            "root" -> {
-                Mark("√", ink, 18)
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Box(Modifier.size(12.dp, 1.5.dp).background(ink))
-                    Slot(ink, 9, 10, Modifier.padding(start = 1.dp))
-                }
+            "tomixed" -> {
+                over()
+                Mark("→", ink, 13 * s)
+                Slot(ink, 7 * s, 8 * s)
+                over()
             }
-            "square", "inverse" -> {
-                Mark("x", ink, 16)
-                Mark(if (kind == "square") "2" else "−1", ink, 10, Modifier.padding(bottom = 8.dp))
+            "root" -> rooted()
+            "cuberoot" -> {
+                Mark("3", ink, 10 * s, high)
+                rooted()
+            }
+            "xroot" -> {
+                Slot(ink, 6 * s, 6 * s, high)
+                rooted()
+            }
+            "square", "inverse", "cube" -> {
+                if (kind == "cube") Slot(ink, 10 * s, 12 * s) else Mark("x", ink, 17 * s)
+                Mark(if (kind == "square") "2" else if (kind == "cube") "3" else "−1", ink, 11 * s, high)
             }
             "power" -> {
-                Mark("x", ink, 16)
-                Slot(ink, 7, 7, Modifier.padding(bottom = 8.dp))
+                Slot(ink, 9 * s, 11 * s)
+                Slot(ink, 7 * s, 8 * s, high)
+            }
+            "tenpower" -> {
+                Mark("10", ink, 13 * s)
+                Slot(ink, 7 * s, 7 * s, high)
+            }
+            "epower" -> {
+                Mark("e", ink, 15 * s)
+                Slot(ink, 7 * s, 7 * s, high)
+            }
+            "recurring" -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy((2 * s).dp)) {
+                Box(Modifier.size((15 * s).dp, (1.8f * s).dp).background(ink))
+                Slot(ink, 10 * s, 12 * s)
+            }
+            "abs" -> {
+                Slot(ink, 1.8f * s, 15 * s)
+                Slot(ink, 8 * s, 10 * s)
+                Slot(ink, 1.8f * s, 15 * s)
+            }
+            "factorial" -> {
+                Slot(ink, 8 * s, 11 * s)
+                Mark("!", ink, 15 * s)
+            }
+            "matrix" -> {
+                Mark("[", ink, 16 * s)
+                Column(verticalArrangement = Arrangement.spacedBy((2 * s).dp)) {
+                    repeat(2) {
+                        Row(horizontalArrangement = Arrangement.spacedBy((2 * s).dp)) { repeat(2) { Slot(ink, 5 * s, 5 * s) } }
+                    }
+                }
+                Mark("]", ink, 16 * s)
             }
             "logbase" -> {
-                Mark("log", ink, 12)
-                Slot(ink, 6, 6, Modifier.padding(top = 8.dp))
-                Slot(ink, 8, 10, Modifier.padding(start = 2.dp))
+                Mark("log", ink, 12 * s)
+                Slot(ink, 6 * s, 7 * s, Modifier.padding(top = (8 * s).dp))
+                Slot(ink, 8 * s, 10 * s, Modifier.padding(start = (2 * s).dp))
             }
             "integral" -> {
-                Mark("∫", ink, 19)
-                Slot(ink)
-                Mark("dx", ink, 11)
+                Mark("∫", ink, 19 * s)
+                Slot(ink, 8 * s, 9 * s)
+                Mark("dx", ink, 11 * s)
             }
             // The key that takes back one thing: a flag with a cross in it.
-            "delete" -> Canvas(Modifier.size(26.dp, 16.dp)) {
+            "delete" -> Canvas(Modifier.size((26 * s).dp, (16 * s).dp)) {
                 val w = size.width
                 val h = size.height
                 val flag = Path().apply {
@@ -330,22 +421,28 @@ private fun KeyArt(kind: String, ink: Color) {
     }
 }
 
-/** The round pad that moves the cursor. */
+/** The round pad that moves the cursor, crossed into its four directions. */
 @Composable
-private fun Pad(state: CalcState, modifier: Modifier) {
-    Box(modifier.padding(4.dp).clip(RoundedCornerShape(28.dp)).background(KEY)) {
+private fun Pad(state: CalcState, reach: Dp, modifier: Modifier) {
+    Box(modifier.padding(3.dp).clip(RoundedCornerShape(26.dp)).background(KEY)) {
+        Canvas(Modifier.fillMaxSize()) {
+            val x = size.width * 0.07f
+            val y = size.height * 0.07f
+            drawLine(BODY, Offset(x, y), Offset(size.width - x, size.height - y), 2.dp.toPx())
+            drawLine(BODY, Offset(size.width - x, y), Offset(x, size.height - y), 2.dp.toPx())
+        }
         @Composable
         fun BoxScope.side(at: Alignment, mark: String, name: String, click: () -> Unit) {
             Box(
-                Modifier.align(at).size(40.dp).clip(RoundedCornerShape(20.dp)).clickable(onClick = click)
+                Modifier.align(at).size(reach).clip(RoundedCornerShape(20.dp)).clickable(onClick = click)
                     .semantics { contentDescription = name },
                 contentAlignment = Alignment.Center,
-            ) { Text(mark, fontSize = 18.sp, color = Color(0xFFD0D0D4)) }
+            ) { Mark(mark, Color(0xFFD0D0D4), (reach * 0.45f).value.coerceIn(9f, 18f)) }
         }
         side(Alignment.TopCenter, "▲", tr("Up", "أعلى")) { state.vertical(true) }
         side(Alignment.BottomCenter, "▼", tr("Down", "أسفل")) { state.vertical(false) }
         side(Alignment.CenterStart, "◀", tr("Left", "يسار")) { state.move(false) }
         side(Alignment.CenterEnd, "▶", tr("Right", "يمين")) { state.move(true) }
-        Box(Modifier.align(Alignment.Center).size(16.dp).clip(RoundedCornerShape(8.dp)).background(BODY))
+        Box(Modifier.align(Alignment.Center).size(minOf(16.dp, reach / 2)).clip(RoundedCornerShape(8.dp)).background(BODY))
     }
 }

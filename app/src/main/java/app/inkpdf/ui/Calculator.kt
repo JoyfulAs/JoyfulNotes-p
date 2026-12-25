@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -94,11 +95,24 @@ internal val TITLES = mapOf(
 /** The pale screen: what is switched on, the line being written, and its answer with what can be done with it. */
 @Composable
 internal fun Screen(state: CalcState, unit: AngleUnit, modifier: Modifier, actions: @Composable () -> Unit) {
+    BoxWithConstraints(modifier) {
+        // A low screen has smaller writing, so the line and its answer both stay in sight.
+        val density = LocalDensity.current
+        val scale = (maxHeight / 120.dp).coerceIn(0.6f, 1f)
+        CompositionLocalProvider(
+            LocalDensity provides Density(density.density, minOf(density.fontScale, 1.2f) * scale),
+            LocalAns provides Calc.format(state.ansShown),
+        ) { Lines(state, unit, Modifier.fillMaxSize(), actions) }
+    }
+}
+
+@Composable
+private fun Lines(state: CalcState, unit: AngleUnit, modifier: Modifier, actions: @Composable () -> Unit) {
     Column(modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).background(SCREEN).padding(8.dp)) {
         // What is switched on, as the small words along the top of a calculator's screen.
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             listOfNotNull(
-                "S".takeIf { state.shift }, "A".takeIf { state.alpha }, "hyp".takeIf { state.hyp }, state.waiting,
+                "S".takeIf { state.shift }, "A".takeIf { state.alpha }, "2nd".takeIf { state.second }, "hyp".takeIf { state.hyp }, state.waiting,
                 "M".takeIf { state.memory != Complex(0.0) }, unit.name,
             ).forEach { Text(it, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SCREEN_INK) }
         }

@@ -70,6 +70,26 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerType
+import app.inkpdf.model.Kind
+import app.inkpdf.model.Nib
+import app.inkpdf.model.PageMarks
+import app.inkpdf.model.Pt
+import app.inkpdf.model.Stroke
+import app.inkpdf.model.erasePart
+import app.inkpdf.model.eraseWhole
+import app.inkpdf.model.smooth
+import app.inkpdf.render.Painter
+import kotlin.math.ceil
 import app.inkpdf.AppViewModel
 import app.inkpdf.SideBook
 import app.inkpdf.pdf.Priority
@@ -87,6 +107,42 @@ class SideView {
     var tall by mutableStateOf<Float?>(null)
     var zoom by mutableFloatStateOf(1f)
     var page by mutableIntStateOf(0)
+    var writing by mutableStateOf(false) // a finger on the second PDF writes on it
+    var toolBefore: Tool? = null
+}
+
+/** "Write here": the pen works on the second PDF, inside its own pane or window. */
+private fun toggleWriting(model: AppViewModel, view: SideView) {
+    val settings = model.settings
+    if (view.writing) {
+        view.toolBefore?.let { settings.tool = it }
+        view.toolBefore = null
+    } else {
+        // Solid again, or the writing could not be seen.
+        view.through = false
+        view.opacity = 1f
+        if (settings.tool != Tool.PEN && settings.tool != Tool.HIGHLIGHT && settings.tool != Tool.ERASE) {
+            view.toolBefore = settings.tool
+            settings.tool = Tool.PEN
+        }
+    }
+    view.writing = !view.writing
+}
+
+/** Two fingers zoom the second PDF and move about it, whether or not one finger is writing. */
+private fun Modifier.twoFingers(view: SideView, move: (Offset) -> Unit) = pointerInput(view) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            val down = event.changes.count { it.pressed }
+            if (down == 0) break
+            if (down < 2) continue
+            view.zoom = (view.zoom * event.calculateZoom()).coerceIn(1f, 3f)
+            move(event.calculatePan())
+            event.changes.forEach { it.consume() }
+        }
+    }
 }
 
 /** The page area with the second PDF beside it, under it, or in a window floating over it. */
@@ -140,7 +196,7 @@ fun WithSide(model: AppViewModel, modifier: Modifier, main: @Composable (Modifie
                 divider()
                 Column(Modifier.weight(view.share).fillMaxHeight()) {
                     SideHeader(model, side)
-                    SidePages(side, Modifier.weight(1f))
+                    SidePages(model, side, Modifier.weight(1f))
                 }
             }
         } else {
@@ -149,7 +205,7 @@ fun WithSide(model: AppViewModel, modifier: Modifier, main: @Composable (Modifie
                 divider()
                 Column(Modifier.weight(view.share).fillMaxWidth()) {
                     SideHeader(model, side)
-                    SidePages(side, Modifier.weight(1f))
+                    SidePages(model, side, Modifier.weight(1f))
                 }
             }
         }
@@ -161,8 +217,12 @@ private fun SideHeader(model: AppViewModel, side: SideBook) {
     val view = side.view
     Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background), verticalAlignment = Alignment.CenterVertically) {
         Text(side.name, Modifier.weight(1f).padding(start = 10.dp), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        TextButton({ view.zoom = (view.zoom - 0.5f).coerceAtLeast(1f) }, enabled = view.zoom > 1f) { Text("−", fontSize = 20.sp) }
-        TextButton({ view.zoom = (view.zoom + 0.5f).coerceAtMost(3f) }, enabled = view.zoom < 3f) { Text("+", fontSize = 20.sp) }
+        TextButton({ toggleWriting(model, view) }) {
+            Text(if (view.writing) tr("Done", "تم") else tr("Write here", "اكتب هنا"), fontSize = 12.sp)
+        }
+        if (view.writing) IconButton({ model.undoSide(side) }, enabled = side.undone.isNotEmpty()) {
+            Icon(InkIcons.Undo, tr("Undo side writing", "تراجع عن الكتابة الجانبية"), Modifier.size(18.dp))
+        }
         if (!view.over) TextButton({ view.over = true }) { Text(tr("Float", "نافذة عائمة"), fontSize = 12.sp) }
         IconButton({ model.closeSide() }) { Icon(InkIcons.Close, tr("Close side PDF", "إغلاق الملف الجانبي"), Modifier.size(18.dp)) }
     }
@@ -170,24 +230,94 @@ private fun SideHeader(model: AppViewModel, side: SideBook) {
 
 /** One page of the second PDF with its ink, as wide as asked. */
 @Composable
-private fun SidePage(side: SideBook, index: Int, modifier: Modifier) {
-    val image by produceState<ImageBitmap?>(null, side, index, side.view.zoom) {
-        value = side.doc.render(index, (900 * side.view.zoom).toInt(), Priority.THUMBNAIL)?.asImageBitmap()
+private fun SidePage(model: AppViewModel, side: SideBook, index: Int, modifier: Modifier) {
+    // Drawn again only at whole steps of zoom, so a pinch stays smooth.
+    val sharp = ceil(side.view.zoom * 2) / 2
+    val image by produceState<ImageBitmap?>(null, side, index, sharp) {
+        value = side.doc.render(index, (900 * sharp).toInt(), Priority.THUMBNAIL)?.asImageBitmap()
     }
+    var live by remember(side, index) { mutableStateOf<Stroke?>(null) }
     val label = tr("Side page ", "الصفحة الجانبية ") + (index + 1)
     Box(
         modifier.aspectRatio(1f / side.doc.aspects[index]).background(Color.White).withMarks { side.marks[index] }
+            .drawWithContent {
+                drawContent()
+                live?.let { stroke -> drawIntoCanvas { Painter.stroke(it.nativeCanvas, stroke, size.width, cache = false) } }
+            }
+            .then(if (side.view.writing) Modifier.writes(model, side, index) { live = it } else Modifier)
             .semantics { contentDescription = label },
     ) { image?.let { Image(it, null, Modifier.fillMaxWidth(), colorFilter = if (LocalNightPages.current) nightFilter else null) } }
 }
 
+/** One finger or the pen draws or rubs out, with the colours and widths of the pen bar. */
+private fun Modifier.writes(model: AppViewModel, side: SideBook, index: Int, live: (Stroke?) -> Unit) = pointerInput(side, index) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        val settings = model.settings
+        if (settings.penOnly && down.type == PointerType.Touch) return@awaitEachGesture
+        val width = size.width.toFloat()
+        fun at(p: Offset) = Pt((p.x / width).coerceIn(0f, 1f), (p.y / width).coerceIn(0f, size.height / width))
+        val rubbing = settings.tool == Tool.ERASE || down.type == PointerType.Eraser
+        val tape = settings.tool == Tool.HIGHLIGHT && settings.highlightNib == "TAPE"
+        val highlight = settings.tool == Tool.HIGHLIGHT && !tape
+        val points = arrayListOf(at(down.position))
+        val before = side.marks[index] ?: PageMarks()
+        var left = before.strokes
+        fun stroke() = Stroke(
+            if (highlight) Kind.HIGHLIGHT else if (tape) Kind.TAPE else Kind.PEN,
+            if (highlight || tape) settings.highlightColor else settings.penColor,
+            (if (highlight) settings.highlightWidth else if (tape) settings.tapeWidth else settings.penWidth) / 600f,
+            if (highlight) settings.highlightOpacity / 100f else if (tape) 1f else settings.penOpacity / 100f,
+            if (tape) listOf(points.first(), points.last()) else smooth(ArrayList(points), settings.smoothing.toInt()),
+            if (tape) Nib.BAND else Nib.valueOf(if (highlight) settings.highlightNib else settings.penNib),
+        )
+        fun rub(p: Pt) {
+            val radius = settings.eraserSize * density / width
+            left = if (settings.erasePartOnly) erasePart(left, p, radius) else eraseWhole(left, p, radius)
+            if (left !== before.strokes) side.marks[index] = before.copy(strokes = left)
+        }
+        if (rubbing) rub(points[0])
+        down.consume()
+        var cancelled = false
+        while (true) {
+            val event = awaitPointerEvent()
+            // A second finger means zooming, not writing.
+            if (event.changes.count { it.pressed } > 1) {
+                cancelled = true
+                break
+            }
+            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+            if (!change.pressed) break
+            val p = at(change.position)
+            points += p
+            if (rubbing) rub(p) else live(stroke())
+            change.consume()
+        }
+        live(null)
+        if (rubbing) {
+            side.marks[index] = before
+            if (!cancelled && left !== before.strokes) model.writeSide(side, index, before.copy(strokes = left))
+        } else if (!cancelled && !(tape && points.size < 2)) {
+            model.writeSide(side, index, before.copy(strokes = before.strokes + stroke()))
+        }
+    }
+}
+
 @Composable
-private fun SidePages(side: SideBook, modifier: Modifier) {
-    BoxWithConstraints(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).clipToBounds()) {
+private fun SidePages(model: AppViewModel, side: SideBook, modifier: Modifier) {
+    val across = rememberScrollState()
+    val list = rememberLazyListState()
+    BoxWithConstraints(
+        modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).clipToBounds()
+            .twoFingers(side.view) {
+                across.dispatchRawDelta(-it.x)
+                list.dispatchRawDelta(-it.y)
+            },
+    ) {
         val wide = maxWidth * side.view.zoom
-        Box(Modifier.horizontalScroll(rememberScrollState())) {
-            LazyColumn(Modifier.width(wide).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(side.doc.pageCount) { SidePage(side, it, Modifier.fillMaxWidth()) }
+        Box(Modifier.horizontalScroll(across)) {
+            LazyColumn(Modifier.width(wide).fillMaxHeight(), list, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(side.doc.pageCount) { SidePage(model, side, it, Modifier.fillMaxWidth()) }
             }
         }
     }
@@ -262,29 +392,47 @@ private fun Floating(model: AppViewModel, side: SideBook) {
                 }
                 tool(tr("Previous side page", "الصفحة الجانبية السابقة"), page > 0, { view.page = page - 1 }) { Icon(InkIcons.Up, null, Modifier.size(20.dp)) }
                 tool(tr("Next side page", "الصفحة الجانبية التالية"), page < side.doc.pageCount - 1, { view.page = page + 1 }) { Icon(InkIcons.Down, null, Modifier.size(20.dp)) }
-                tool(tr("Smaller writing", "تصغير الكتابة"), view.zoom > 1f, { view.zoom = (view.zoom - 0.5f).coerceAtLeast(1f) }) { Text("−", fontSize = 20.sp) }
-                tool(tr("Larger writing", "تكبير الكتابة"), view.zoom < 3f, { view.zoom = (view.zoom + 0.5f).coerceAtMost(3f) }) { Text("+", fontSize = 20.sp) }
-                tool(tr("Fainter", "أكثر شفافية"), view.opacity > 0.25f, { view.opacity = (view.opacity - 0.15f).coerceAtLeast(0.2f) }) { Text("◻", fontSize = 16.sp) }
-                tool(tr("Stronger", "أقل شفافية"), view.opacity < 1f, { view.opacity = (view.opacity + 0.15f).coerceAtMost(1f) }) { Text("◼", fontSize = 16.sp) }
-                tool(tr("Touch through", "اللمس للصفحة"), click = {
-                    view.through = !view.through
-                    // See-through to write under it, solid again to read it.
-                    if (view.through && view.opacity > 0.7f) view.opacity = 0.5f else if (!view.through) view.opacity = 1f
-                }) { Icon(InkIcons.Pen, null, Modifier.size(18.dp), if (view.through) colors.primary else colors.onSurfaceVariant) }
+                Box(
+                    Modifier.weight(2f).fillMaxHeight().clickable { toggleWriting(model, view) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        if (view.writing) tr("Done", "تم") else tr("Write here", "اكتب هنا"),
+                        fontSize = 13.sp, color = colors.primary, maxLines = 1,
+                    )
+                }
+                if (view.writing) {
+                    tool(tr("Undo side writing", "تراجع عن الكتابة الجانبية"), side.undone.isNotEmpty(), { model.undoSide(side) }) {
+                        Icon(InkIcons.Undo, null, Modifier.size(20.dp))
+                    }
+                } else {
+                    tool(tr("Fainter", "أكثر شفافية"), view.opacity > 0.25f, { view.opacity = (view.opacity - 0.15f).coerceAtLeast(0.2f) }) { Text("◻", fontSize = 16.sp) }
+                    tool(tr("Stronger", "أقل شفافية"), view.opacity < 1f, { view.opacity = (view.opacity + 0.15f).coerceAtMost(1f) }) { Text("◼", fontSize = 16.sp) }
+                    tool(tr("Touch through", "اللمس للصفحة"), click = {
+                        view.through = !view.through
+                        // See-through to write under it, solid again to read it.
+                        if (view.through && view.opacity > 0.7f) view.opacity = 0.5f else if (!view.through) view.opacity = 1f
+                    }) { Icon(InkIcons.Eye, null, Modifier.size(18.dp), if (view.through) colors.primary else colors.onSurfaceVariant) }
+                }
             }
             val scroll = rememberScrollState()
+            val sideways = rememberScrollState()
             LaunchedEffect(page) { scroll.scrollTo(0) }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 BoxWithConstraints(Modifier.fillMaxSize().alpha(view.opacity).clipToBounds()) {
                     val sheet = maxWidth * view.zoom
                     if (view.through) {
-                        SidePage(side, page, Modifier.fillMaxWidth())
+                        SidePage(model, side, page, Modifier.fillMaxWidth())
                     } else {
                         Box(
                             Modifier.fillMaxSize().background(colors.surfaceVariant)
                                 .pointerInput(Unit) { detectTapGestures { } }
-                                .verticalScroll(scroll).horizontalScroll(rememberScrollState()),
-                        ) { SidePage(side, page, Modifier.width(sheet)) }
+                                .twoFingers(view) {
+                                    sideways.dispatchRawDelta(-it.x)
+                                    scroll.dispatchRawDelta(-it.y)
+                                }
+                                .verticalScroll(scroll).horizontalScroll(sideways),
+                        ) { SidePage(model, side, page, Modifier.width(sheet)) }
                     }
                 }
                 val size = tr("Resize side PDF", "تغيير حجم الملف الجانبي")

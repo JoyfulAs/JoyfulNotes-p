@@ -78,15 +78,20 @@ fun BoxScope.CalculatorWindow(model: AppViewModel, open: OpenBook, state: Viewer
         // A phone on its side: the screen stands beside the keys.
         val flat = down < 520f && across > down
         val docked = calc.docked && tablet
+        val simple = model.settings.calcSimple
+        calc.plain = simple
+        // The smallest the window can be made; every key is still in sight at this size.
+        val least = if (simple) 230f else 260f
+        val low = if (simple) 320f else 400f
         val margin = 6f
         fun fit(v: Float, least: Float, most: Float) = v.coerceIn(minOf(least, most), most)
         val wide = if (docked) 360f else fit(
-            calc.wide ?: if (flat) 600f else if (calc.expanded) (if (tablet) 480f else 420f) else 340f,
-            300f, across - 2 * margin,
+            calc.wide ?: if (flat) 600f else if (calc.expanded) (if (tablet) 480f else 420f) else if (simple) 280f else 340f,
+            least, across - 2 * margin,
         )
         val tall = if (docked) down else fit(
-            calc.tall ?: if (flat) down - 2 * margin else if (calc.expanded) 720f else 520f,
-            360f, down - 2 * margin,
+            calc.tall ?: if (flat) down - 2 * margin else if (calc.expanded) 720f else if (simple) 430f else 540f,
+            low, down - 2 * margin,
         )
         // It opens low on a phone, so the top of the page stays readable, and at the side of a tablet.
         val x = if (docked) across - wide else (calc.x ?: if (tablet || flat) across - wide - 12f else (across - wide) / 2)
@@ -136,12 +141,13 @@ fun BoxScope.CalculatorWindow(model: AppViewModel, open: OpenBook, state: Viewer
                     RoundedCornerShape(if (docked) 0.dp else 22.dp), BODY, Color.White, shadowElevation = 16.dp,
                 ) {
                     Column(Modifier.fillMaxSize()) {
-                        TopStrip(model, flat, tablet, Modifier.moves())
-                        if (!flat) Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp)) { Tabs(calc) }
+                        // The simple calculator is only its keys; the tools show while one of them is open.
+                        val tabbed = !simple || calc.page != "keys"
+                        TopStrip(model, flat, tablet, wide, tabbed, Modifier.moves())
+                        if (!flat && tabbed) Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp)) { Tabs(calc) }
                         Box(Modifier.weight(1f).fillMaxWidth()) {
                             if (calc.page == "keys") {
-                                // A window tall enough for every key shows every key.
-                                Keys(model, flat, calc.expanded || tall >= 640f) { Actions(model, open, state) }
+                                Keys(model, flat) { Actions(model, open, state) }
                             } else Page(model)
                         }
                         if (!flat && !docked) Grip(
@@ -151,8 +157,8 @@ fun BoxScope.CalculatorWindow(model: AppViewModel, open: OpenBook, state: Viewer
                                 calc.tall = frame.tall
                             },
                         ) { dx, dy ->
-                            val wider = fit((calc.wide ?: frame.wide) + dx / density, 300f, across - 2 * margin)
-                            val taller = fit((calc.tall ?: frame.tall) + dy / density, 360f, down - 2 * margin)
+                            val wider = fit((calc.wide ?: frame.wide) + dx / density, least, across - 2 * margin)
+                            val taller = fit((calc.tall ?: frame.tall) + dy / density, low, down - 2 * margin)
                             calc.wide = wider
                             calc.tall = taller
                             // Grows from its top corner, moving up only when there is no room below.
@@ -168,7 +174,7 @@ fun BoxScope.CalculatorWindow(model: AppViewModel, open: OpenBook, state: Viewer
 
 /** The bar the window is dragged by, with everything that acts on the window itself. */
 @Composable
-private fun TopStrip(model: AppViewModel, flat: Boolean, tablet: Boolean, drag: Modifier) {
+private fun TopStrip(model: AppViewModel, flat: Boolean, tablet: Boolean, wide: Float, tabbed: Boolean, drag: Modifier) {
     val calc = model.calc
     val unit = unitOf(model)
     val move = tr("Move calculator", "تحريك الآلة الحاسبة")
@@ -176,7 +182,8 @@ private fun TopStrip(model: AppViewModel, flat: Boolean, tablet: Boolean, drag: 
         Modifier.fillMaxWidth().height(40.dp).background(DIGIT).then(drag).semantics { contentDescription = move },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Canvas(Modifier.padding(start = 12.dp, end = 8.dp).size(14.dp, 10.dp)) {
+        val narrow = wide < 320f
+        Canvas(Modifier.padding(start = if (narrow) 8.dp else 12.dp, end = 6.dp).size(14.dp, 10.dp)) {
             repeat(3) { drawLine(Color(0xFF8A8C96), Offset(0f, size.height * it / 2), Offset(size.width, size.height * it / 2), 1.5.dp.toPx()) }
         }
         val angle = tr("Angle unit", "وحدة الزاوية")
@@ -185,10 +192,26 @@ private fun TopStrip(model: AppViewModel, flat: Boolean, tablet: Boolean, drag: 
                 .clickable { model.settings.calcUnit = AngleUnit.entries[(unit.ordinal + 1) % 3].name }
                 .semantics { contentDescription = angle }.padding(horizontal = 8.dp, vertical = 3.dp),
         ) { Text(unit.name, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
-        if (flat) Row(Modifier.weight(1f).padding(horizontal = 6.dp)) { Tabs(calc) }
+        val simple = model.settings.calcSimple
+        val kind = if (simple) tr("All keys", "كل الأزرار") else tr("Simple keys", "أزرار بسيطة")
+        Box(
+            Modifier.padding(start = 4.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, KEY, RoundedCornerShape(10.dp))
+                .clickable {
+                    model.settings.calcSimple = !simple
+                    calc.shift = false
+                    calc.alpha = false
+                    calc.second = false
+                    calc.page = "keys"
+                    calc.wide = null
+                    calc.tall = null
+                }
+                .semantics { contentDescription = kind }.padding(horizontal = 8.dp, vertical = 3.dp),
+        ) { Text(if (simple) "fx" else "123", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+        if (flat && tabbed) Row(Modifier.weight(1f).padding(horizontal = 6.dp)) { Tabs(calc) }
         else Box(Modifier.weight(1f))
 
-        StripButton(InkIcons.History, tr("History", "السجل")) { calc.page = "history" }
+        // The narrowest window has no room for it; SHIFT = opens the history too.
+        if (!narrow) StripButton(InkIcons.History, tr("History", "السجل")) { calc.page = "history" }
         if (tablet) StripButton(InkIcons.Dock, if (calc.docked) tr("Float", "نافذة عائمة") else tr("Dock to the side", "تثبيت على الجانب")) {
             calc.docked = !calc.docked
         }
@@ -210,7 +233,7 @@ private fun TopStrip(model: AppViewModel, flat: Boolean, tablet: Boolean, drag: 
 
 @Composable
 private fun StripButton(icon: ImageVector, name: String, click: () -> Unit) {
-    Box(Modifier.size(36.dp, 40.dp).clickable(onClick = click), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(32.dp, 40.dp).clickable(onClick = click), contentAlignment = Alignment.Center) {
         Icon(icon, name, Modifier.size(18.dp))
     }
 }

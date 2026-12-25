@@ -75,6 +75,7 @@ class Settings @Inject constructor(private val store: DataStore<Preferences>) {
     var swipe by Saved("swipe", false)
     var fitPage by Saved("fitPage", false)
 
+    var calcSimple by Saved("calcSimple", false) // the simple keypad of the calculator
     var penColor by Saved("penColor", PEN_COLORS[0])
     var penWidth by Saved("penWidth", 4f)
     var penOpacity by Saved("penOpacity", 100f)

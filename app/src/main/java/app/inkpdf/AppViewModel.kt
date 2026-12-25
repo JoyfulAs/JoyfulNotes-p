@@ -12,6 +12,7 @@ import java.time.LocalDate
 import androidx.core.content.FileProvider
 import app.inkpdf.data.Jump
 import app.inkpdf.data.JumpLog
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -83,7 +84,10 @@ import java.io.File
 class OpenBook(val book: Book, val doc: PdfDoc, val session: Session, val locked: Boolean = false)
 
 /** The second PDF, shown for reading beside the open one. */
-class SideBook(val id: String, val name: String, val doc: PdfDoc, val marks: Map<Int, PageMarks>) {
+class SideBook(val id: String, val name: String, val doc: PdfDoc, saved: Map<Int, PageMarks>) {
+    val marks = mutableStateMapOf<Int, PageMarks>().apply { putAll(saved) }
+    /** What each page held before it was written on here, newest last, for taking it back. */
+    val undone = mutableStateListOf<Pair<Int, PageMarks>>()
     val view = app.inkpdf.ui.SideView()
 }
 
@@ -575,6 +579,13 @@ class AppViewModel @Inject constructor(
         arrange(goTo = count) { PageOp.Add(count, listOf(last?.copy(turn = 0) ?: PageRef(PageRef.BLANK))) }
     }
 
+    /** True for a page added in JoyfulNotes, which may be taken out again. */
+    fun isAddedPage(index: Int): Boolean {
+        val current = open ?: return false
+        if (current.locked || current.book.plan.isEmpty()) return false
+        return runCatching { Pages.canDelete(Pages.decode(current.book.plan), index) }.getOrDefault(false)
+    }
+
     /** Changes the pages of the open book. The file you added is never touched. */
     fun editPages(op: PageOp) = arrange { op }
 
@@ -746,6 +757,20 @@ class AppViewModel @Inject constructor(
                 message = "Could not open that file. Is it a valid PDF?" to "تعذّرت قراءة هذا الملف."
             }
         }
+    }
+
+    /** Writing done on the second PDF, saved with that book. */
+    fun writeSide(book: SideBook, page: Int, after: PageMarks) {
+        book.undone.add(page to (book.marks[page] ?: PageMarks()))
+        if (book.undone.size > 50) book.undone.removeAt(0)
+        book.marks[page] = after
+        library.savePage(book.id, page, after)
+    }
+
+    fun undoSide(book: SideBook) {
+        val (page, before) = book.undone.removeLastOrNull() ?: return
+        book.marks[page] = before
+        library.savePage(book.id, page, before)
     }
 
     fun closeSide() {

@@ -1,5 +1,7 @@
 package app.inkpdf.ui
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Build
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.geometry.Offset
@@ -10,6 +12,7 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import app.inkpdf.AppViewModel
 import app.inkpdf.OpenBook
 import app.inkpdf.model.Area
+import app.inkpdf.model.colourAt
 import app.inkpdf.model.Flick
 import app.inkpdf.model.Kind
 import app.inkpdf.model.Nib
@@ -30,6 +33,7 @@ import app.inkpdf.model.straighten
 import app.inkpdf.model.transform
 import app.inkpdf.model.turnSelection
 import app.inkpdf.model.settledAngle
+import app.inkpdf.pdf.Priority
 import app.inkpdf.render.Painter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -74,6 +78,9 @@ class Editor(
     fun begin(down: PointerInputChange): Drag {
         val tool = settings.tool
         val page = state.pageAt(down.position)
+        session.held = null
+        // The colour picker takes the next touch, whatever tool is in hand.
+        if (session.picking) return Dropper(down.position)
         val drawing = tool == Tool.PEN || tool == Tool.HIGHLIGHT || tool == Tool.ERASE
         // The eraser end of a pen, or its side button, rubs out whichever tool is chosen.
         val rubbing = down.type == PointerType.Eraser || (down.type == PointerType.Stylus && penButton)
@@ -85,7 +92,7 @@ class Editor(
         // A finger on the middle of the ruler moves it; near an edge it draws along it.
         val ruler = session.ruler
         if (session.rulerOn && ruler != null && down.type == PointerType.Touch && ruler.grips(down.position.x, down.position.y)) {
-            return MoveRuler()
+            return MoveRuler(down.position)
         }
         if (settings.penOnly && drawing && down.type == PointerType.Touch) return Pan(down, page)
         if (tool == Tool.READ || page == null) return Pan(down, page)
@@ -129,11 +136,17 @@ class Editor(
         override fun hold() {
             val i = page ?: return
             selecting = true
+            val added = model.isAddedPage(i)
             scope.launch {
                 val text = session.text.page(i)
                 val word = text.wordAt(toPage(i, down.position))
                 if (word != null) {
                     session.textSelection = TextSelection(i, word, word)
+                    return@launch
+                }
+                // Nothing to select on a page added here: holding it offers to take it out.
+                if (added) {
+                    session.held = Held.OfPage(i, down.position)
                     return@launch
                 }
                 selecting = false
@@ -193,8 +206,14 @@ class Editor(
         }
     }
 
-    /** One finger slides the ruler, two turn it. */
-    private inner class MoveRuler : Drag() {
+    /** One finger slides the ruler, two turn it; a finger resting on it offers to delete it. */
+    private inner class MoveRuler(private val at: Offset) : Drag() {
+        override val holdAfter = 500L
+        override val holdOnlyAtStart = true
+        override fun hold() {
+            session.held = Held.OfRuler(at)
+        }
+
         override fun move(change: PointerInputChange) = shift(change.positionChange())
 
         private fun shift(by: Offset) {
@@ -216,6 +235,62 @@ class Editor(
 
         private fun settle() {
             session.ruler?.let { session.ruler = it.settled() }
+        }
+    }
+
+    /** Reads the colour of the page under the finger as it moves; lifting keeps it. */
+    private inner class Dropper(at: Offset) : Drag() {
+        private var place = at
+        private var sheet: Pair<Int, Bitmap>? = null
+        private var pixels = IntArray(0)
+        private var done = false
+
+        init {
+            session.picked = null
+            session.pickAt = at
+            val page = state.pageAt(at)
+            if (page != null) scope.launch {
+                val drawn = open.doc.render(page, 1600, Priority.VISIBLE) ?: return@launch
+                // What was written on the page can be picked too, when it is showing.
+                val whole = drawn.copy(Bitmap.Config.ARGB_8888, true)
+                if (session.inkView == 0) Painter.marks(Canvas(whole), model.marksOf(page), whole.width.toFloat())
+                pixels = IntArray(whole.width * whole.height)
+                whole.getPixels(pixels, 0, whole.width, 0, 0, whole.width, whole.height)
+                sheet = page to whole
+                read()
+                if (done) session.pickAt = null
+            } else session.pickAt = null
+        }
+
+        private fun read() {
+            val (page, image) = sheet ?: return
+            if (state.pageAt(place) != page) return
+            val p = toPage(page, place)
+            session.picked = colourAt(
+                pixels, image.width, image.height, (p.x * image.width).toInt(), (p.y * image.width).toInt(),
+                (dp(page, 6f) * image.width).toInt().coerceIn(2, 40),
+            )
+        }
+
+        override fun move(change: PointerInputChange) {
+            place = change.position
+            session.pickAt = place
+            read()
+        }
+
+        override fun end(tap: Boolean, change: PointerInputChange) {
+            done = true
+            if (sheet != null) {
+                place = change.position
+                read()
+                session.pickAt = null
+            }
+        }
+
+        override fun cancel() {
+            done = true
+            session.pickAt = null
+            session.picked = null
         }
     }
 

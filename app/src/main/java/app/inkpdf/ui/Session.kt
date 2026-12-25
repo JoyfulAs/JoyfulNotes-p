@@ -27,6 +27,12 @@ data class Draft(val page: Int, val note: Note, val isNew: Boolean)
 
 class Pin(val id: Long, val image: Bitmap, val width: Float, val at: Offset)
 
+/** What a long press has hold of, and where on the screen. */
+sealed class Held(val at: Offset) {
+    class OfRuler(at: Offset) : Held(at)
+    class OfPage(val page: Int, at: Offset) : Held(at)
+}
+
 /** Everything about the open book that is not saved. */
 class Session(val text: TextLayer) {
     var live by mutableStateOf<Pair<Int, Stroke>?>(null)
@@ -50,7 +56,10 @@ class Session(val text: TextLayer) {
     var speaking by mutableStateOf(false)
     var textView by mutableStateOf(false)
     var wheel by mutableStateOf(false) // the menu under the three dots
-    var choosingColour by mutableStateOf(false)
+    var picking by mutableStateOf(false) // the next touch on the page takes its colour
+    var pickAt by mutableStateOf<Offset?>(null) // where that finger is
+    var picked by mutableStateOf<Int?>(null) // the colour under it
+    var held by mutableStateOf<Held?>(null) // something held down, offering to be deleted
 
     var focus by mutableStateOf(false) // every control hidden
     var ruler by mutableStateOf<Ruler?>(null)

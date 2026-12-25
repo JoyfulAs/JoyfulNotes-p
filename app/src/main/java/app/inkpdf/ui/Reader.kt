@@ -103,6 +103,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import app.inkpdf.model.PageOp
 import app.inkpdf.AppViewModel
 import app.inkpdf.OpenBook
 import app.inkpdf.pdf.Priority
@@ -149,6 +152,8 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
             peek -> peek = false
             session.focus -> session.focus = false
             session.finding -> model.endSearch()
+            session.picking -> session.picking = false
+            session.held != null -> session.held = null
             session.textView -> session.textView = false
             session.textSelection != null || session.selection != null -> session.clearPicks()
             else -> model.close()
@@ -176,6 +181,7 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
             if (session.readingLine) ReadingLine()
             RulerOverlay(open)
             Pins(session)
+            HeldMenu(model, open)
             if (composing != null) {
                 TypingBox(composing, state, settings.pageTone == "NIGHT")
                 TypingBar(model, composing, Modifier.align(Alignment.BottomCenter))
@@ -254,6 +260,7 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
             }
             if (!focused && composing == null && !session.finding) WheelMenu(model, open, state) { model.exportAsking = true }
             if (model.calculator) CalculatorWindow(model, open, state)
+            Eyedropper(model, open)
         } }
 
         if (!focused && !compactLandscape && composing == null) {
@@ -287,21 +294,6 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
         }
     }
     Dialogs(model, open, state)
-    if (session.choosingColour) {
-        // The colour goes to whichever of the two is being used to write.
-        val marking = settings.tool == Tool.HIGHLIGHT
-        AddColor(
-            if (marking) settings.highlightColor else settings.penColor, { session.choosingColour = false },
-            tr("Color picker", "منتقي الألوان"), tr("Write with it", "اكتب به"),
-        ) { picked ->
-            if (marking) settings.highlightColor = picked
-            else {
-                settings.penColor = picked
-                settings.tool = Tool.PEN
-            }
-            session.choosingColour = false
-        }
-    }
     ShareDialog(model, open)
     if (model.editingPages) PageEditor(model, open, { model.editingPages = false }) { state.jump(it, "page-editor") }
     if (model.exportAsking) {
@@ -469,9 +461,13 @@ private fun Toolbar(
 }
 
 /** Everything for finding a page, in a pop-up. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Pages(model: AppViewModel, open: OpenBook, current: Int, edit: () -> Unit, pick: (Int) -> Unit) {
     var tab by remember(open) { mutableStateOf("pages") }
+    var held by remember(open) { mutableStateOf<Int?>(null) }
+    var deleting by remember(open) { mutableStateOf<Int?>(null) }
+    deleting?.let { page -> ConfirmDeletePage(page, { deleting = null }) { model.editPages(PageOp.Delete(page)) } }
     val colors = MaterialTheme.colorScheme
     val pageCount = open.doc.pageCount
     Column(Modifier.fillMaxWidth().fillMaxHeight(0.72f)) {
@@ -523,7 +519,9 @@ private fun Pages(model: AppViewModel, open: OpenBook, current: Int, edit: () ->
                     val selected = i == current
                     val label = tr("Page ", "صفحة ") + (i + 1)
                     Column(
-                        Modifier.fillMaxWidth().clickable { pick(i) }.semantics(mergeDescendants = true) { contentDescription = label },
+                        Modifier.fillMaxWidth()
+                            .combinedClickable(onLongClick = { if (model.isAddedPage(i)) held = i }) { pick(i) }
+                            .semantics(mergeDescendants = true) { contentDescription = label },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
@@ -538,6 +536,16 @@ private fun Pages(model: AppViewModel, open: OpenBook, current: Int, edit: () ->
                                 .withMarks { model.marks[i] },
                         ) {
                             image?.let { Image(it, null, Modifier.fillMaxWidth()) }
+                            DropdownMenu(held == i, { held = null }) {
+                                DropdownMenuItem(
+                                    text = { Text(tr("Delete", "حذف")) },
+                                    leadingIcon = { Icon(InkIcons.Trash, null) },
+                                    onClick = {
+                                        held = null
+                                        deleting = i
+                                    },
+                                )
+                            }
                         }
                         Text(
                             (i + 1).toString(), fontSize = 13.sp,

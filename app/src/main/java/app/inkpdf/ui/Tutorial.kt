@@ -244,7 +244,7 @@ private val LESSONS = listOf(
             f(I.Theme, "Accent colour", "اللون المميز", "Six colours for the buttons, in Settings", "ستة ألوان للأزرار، من الإعدادات"),
             f(I.Swipe, "Bottom bar order", "ترتيب الشريط السفلي", "Put the tools in the order you like, in Settings", "رتّب الأدوات كما تحب من الإعدادات"),
             f(I.More, "Buttons outside the menu", "أزرار خارج القائمة", "Open the three dots, tap More, then hold a button to keep it outside (up to 3)", "افتح النقاط الثلاث، واضغط المزيد، ثم اضغط مطولاً على زر لإبقائه بالخارج (حتى 3)"),
-            f(I.Grid, "Your wheel", "دائرتك", "The three dots open six buttons you choose. More shows every tool, the color picker too", "النقاط الثلاث تفتح ستة أزرار تختارها، والمزيد يعرض كل الأدوات ومنها منتقي الألوان"),
+            f(I.Grid, "Your wheel", "دائرتك", "The three dots open six buttons you choose. More shows every tool, and a picker that takes a colour from the page", "النقاط الثلاث تفتح ستة أزرار تختارها، والمزيد يعرض كل الأدوات ومنها التقاط لون من الصفحة"),
             f(I.Pen, "Low-latency ink", "رسم سريع", "Ink that keeps up with your hand", "حبر يواكب حركة يدك"),
         ),
     ),

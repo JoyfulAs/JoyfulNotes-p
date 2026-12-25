@@ -177,7 +177,10 @@ internal fun bookTiles(
         Tile("settings", InkIcons.Sliders, tr("Settings", "الإعدادات")) { model.about = true },
     )
     val math = listOf(
-        Tile("colour", InkIcons.Palette, tr("Color picker", "منتقي الألوان")) { session.choosingColour = true },
+        Tile("colour", InkIcons.Palette, tr("Color picker", "منتقي الألوان")) {
+            session.picked = null
+            session.picking = true
+        },
         Tile("graph", InkIcons.Graph, tr("Graph", "الرسم البياني")) { model.openCalculator("graph") },
         Tile("convert", InkIcons.Convert, tr("Unit converter", "محول الوحدات")) { model.openCalculator("units") },
         Tile("solve", InkIcons.Solve, tr("Equation solver", "حل المعادلات")) { model.openCalculator("solve") },

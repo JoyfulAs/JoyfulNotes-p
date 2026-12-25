@@ -5,6 +5,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -124,17 +126,6 @@ private fun Field(value: String, change: (String) -> Unit, label: String, modifi
     )
 }
 
-/** A field that takes letters too, for x and function names. */
-@Composable
-private fun FormulaField(value: String, change: (String) -> Unit, label: String, modifier: Modifier = Modifier) {
-    OutlinedTextField(
-        value, change, modifier, label = { Text(label) }, singleLine = true,
-        isError = value.isNotBlank() && formula(value) == null,
-        textStyle = TextStyle(textDirection = TextDirection.Ltr, fontSize = 16.sp),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, autoCorrectEnabled = false),
-    )
-}
-
 @Composable
 private fun Result(text: String) {
     Text(text, Modifier.fillMaxWidth(), fontSize = 17.sp, style = TextStyle(textDirection = TextDirection.Ltr))
@@ -162,8 +153,50 @@ private fun Chips(choices: List<Pair<String, String>>, chosen: String, choose: (
 
 private val SECOND_CURVE = Color(0xFF2D8CF0)
 
+private val GRAPH_KEYS = listOf(
+    listOf("x", "^", "^2", "(", ")", "⌫"),
+    listOf("sin", "cos", "tan", "√", "|x|", "AC"),
+    listOf("7", "8", "9", "÷", "ln", "log"),
+    listOf("4", "5", "6", "×", "π", "e"),
+    listOf("1", "2", "3", "−", "◀", "▶"),
+    listOf("0", ".", "+", "✓"),
+)
+
+/** What a graph key writes into the formula. */
+private fun written(key: String) = when (key) {
+    "sin", "cos", "tan", "ln", "log" -> "$key("
+    "√" -> "√("
+    "|x|" -> "abs("
+    else -> key
+}
+
 @Composable
 internal fun GraphPage(state: GraphState) {
+    val typist = remember { Typist() }
+    fun read(name: String) = when (name) { "f" -> state.first; "g" -> state.second; "a" -> state.from; else -> state.to }
+    fun write(name: String, text: String) {
+        when (name) {
+            "f" -> state.first = text
+            "g" -> state.second = text
+            "a" -> state.from = text
+            else -> state.to = text
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val height = (maxHeight * 0.56f / GRAPH_KEYS.size).coerceIn(24.dp, 40.dp)
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f)) { GraphView(state, typist) }
+            typist.chosen?.let { name ->
+                MiniKeys(GRAPH_KEYS, height) { key ->
+                    if (key == "✓") typist.chosen = null else write(name, typist.press(written(key), read(name)))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GraphView(state: GraphState, typist: Typist) {
     val colors = MaterialTheme.colorScheme
     val first = remember(state.first) { formula(state.first) }
     val second = remember(state.second) { formula(state.second) }
@@ -171,12 +204,12 @@ internal fun GraphPage(state: GraphState) {
     val b = number(state.to)
 
     Scrolling {
-        FormulaField(state.first, { state.first = it }, "y = f(x)", Modifier.fillMaxWidth())
-        FormulaField(state.second, { state.second = it }, "y = g(x)", Modifier.fillMaxWidth())
+        KeyField(typist, "f", "y = f(x)", state.first, Modifier.fillMaxWidth(), state.first.isNotBlank() && first == null)
+        KeyField(typist, "g", "y = g(x)", state.second, Modifier.fillMaxWidth(), state.second.isNotBlank() && second == null)
         val label = tr("Graph", "الرسم البياني")
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Canvas(
-                Modifier.fillMaxWidth().height(320.dp).clipToBounds().semantics { contentDescription = label }
+                Modifier.fillMaxWidth().height(if (typist.chosen == null) 300.dp else 150.dp).clipToBounds().semantics { contentDescription = label }
                     .pointerInput(Unit) {
                         detectTransformGestures { _, pan, zoom, _ ->
                             state.zoom = (state.zoom * zoom).coerceIn(0.01, 5000.0)
@@ -259,8 +292,8 @@ internal fun GraphPage(state: GraphState) {
         }
         Text(tr("Between two values of x", "بين قيمتين لـ x"), fontWeight = FontWeight.SemiBold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Field(state.from, { state.from = it }, "a", Modifier.weight(1f))
-            Field(state.to, { state.to = it }, "b", Modifier.weight(1f))
+            KeyField(typist, "a", "a", state.from, Modifier.weight(1f))
+            KeyField(typist, "b", "b", state.to, Modifier.weight(1f))
         }
         if (first != null && a != null && b != null && a != b) {
             val low = minOf(a, b)
@@ -459,8 +492,38 @@ internal val CONSTANTS = listOf(
     "ε₀ = 8.8541878128E-12 F/m", "μ₀ = 1.25663706212E-6 T·m/A", "k = 8.9875517923E9 N·m²/C²",
 )
 
+private val UNIT_KEYS = listOf(
+    listOf("7", "8", "9", "⌫", "AC"),
+    listOf("4", "5", "6", "÷", "⇅"),
+    listOf("1", "2", "3", "−", "π"),
+    listOf("0", ".", "◀", "▶", "✓"),
+)
+
 @Composable
 internal fun UnitPage(state: UnitState) {
+    val typist = remember { Typist().apply { pick("value", state.value, replace = true) } }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val height = (maxHeight * 0.46f / UNIT_KEYS.size).coerceIn(24.dp, 44.dp)
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f)) { UnitView(state, typist) }
+            if (typist.chosen != null) MiniKeys(UNIT_KEYS, height) { key ->
+                when (key) {
+                    "✓" -> typist.chosen = null
+                    // The other way round.
+                    "⇅" -> {
+                        val from = state.from
+                        state.from = state.to
+                        state.to = from
+                    }
+                    else -> state.value = typist.press(key, state.value)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UnitView(state: UnitState, typist: Typist) {
     val names = listOf(
         "length" to tr("Length", "الطول"), "mass" to tr("Mass", "الكتلة"), "time" to tr("Time", "الزمن"),
         "temperature" to tr("Temperature", "الحرارة"), "speed" to tr("Speed", "السرعة"), "area" to tr("Area", "المساحة"),
@@ -476,7 +539,7 @@ internal fun UnitPage(state: UnitState) {
             state.from = 0
             state.to = 1
         }
-        Field(state.value, { state.value = it }, tr("Value", "القيمة"), Modifier.fillMaxWidth())
+        KeyField(typist, "value", tr("Value", "القيمة"), state.value, Modifier.fillMaxWidth(), replace = true)
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Column {
                 Chips(units.mapIndexed { i, u -> "$i" to u.name }, units.indexOf(from).toString()) { state.from = it.toInt() }

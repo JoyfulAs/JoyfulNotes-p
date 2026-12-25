@@ -1,0 +1,91 @@
+package app.inkpdf.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.dp
+import app.inkpdf.AppViewModel
+import app.inkpdf.OpenBook
+
+/** Puts [colour] among the colours of the pen or highlighter and takes that tool up with it. */
+private fun keepColour(settings: Settings, tool: Tool, colour: Int) {
+    val pen = tool == Tool.PEN
+    val presets = if (pen) PEN_COLORS else HIGHLIGHT_COLORS
+    val own = colorList(if (pen) settings.customPen else settings.customHighlight)
+    if (colour !in presets && colour !in own) {
+        val next = (own + colour).takeLast(24).joinToString(",")
+        if (pen) settings.customPen = next else settings.customHighlight = next
+    }
+    val bar = barFor(settings, tool)
+    // Six fit on the bar; the newest takes the last place.
+    if (colour !in bar.colors) bar.showColors(bar.colors.take(5) + colour)
+    bar.pickColor(colour)
+    settings.tool = tool
+}
+
+/**
+ * The colour picker: touch the page, slide to the colour wanted, lift, and keep it for the pen or
+ * the highlighter.
+ */
+@Composable
+fun BoxScope.Eyedropper(model: AppViewModel, open: OpenBook) {
+    val session = open.session
+    if (!session.picking) return
+    val finger = session.pickAt
+    val picked = session.picked
+    if (finger != null && picked != null) Canvas(Modifier.fillMaxSize()) {
+        // A ring of the colour above the finger, where the finger does not hide it.
+        val centre = Offset(finger.x, finger.y - 72.dp.toPx())
+        drawCircle(rgb(picked), 30.dp.toPx(), centre)
+        drawCircle(Color.White, 31.dp.toPx(), centre, style = Stroke(3.dp.toPx()))
+        drawCircle(Color.Black, 33.dp.toPx(), centre, style = Stroke(1.dp.toPx()))
+        drawCircle(Color.Black, 6.dp.toPx(), finger, style = Stroke(1.5.dp.toPx()))
+    }
+    Surface(
+        Modifier.align(Alignment.BottomCenter).padding(horizontal = 8.dp, vertical = 12.dp),
+        RoundedCornerShape(20.dp), MaterialTheme.colorScheme.background, shadowElevation = 12.dp,
+    ) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (picked == null || finger != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(tr("Touch a colour on the page", "المس لوناً على الصفحة"))
+                    TextButton({ session.picking = false }) { Text(tr("Cancel", "إلغاء")) }
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.size(36.dp).background(rgb(picked), CircleShape).border(1.dp, MaterialTheme.colorScheme.outline, CircleShape))
+                    Text("#" + Integer.toHexString(picked).padStart(6, '0').uppercase())
+                    TextButton({ session.picking = false }) { Text(tr("Cancel", "إلغاء")) }
+                }
+                Row {
+                    listOf(Tool.PEN to tr("Add to pen", "أضف إلى القلم"), Tool.HIGHLIGHT to tr("Add to highlighter", "أضف إلى التظليل")).forEach { (tool, name) ->
+                        TextButton({
+                            keepColour(model.settings, tool, picked)
+                            session.picking = false
+                        }) { Text(name) }
+                    }
+                }
+            }
+        }
+    }
+}

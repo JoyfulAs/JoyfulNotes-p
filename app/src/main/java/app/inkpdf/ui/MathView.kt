@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -26,6 +28,21 @@ import app.inkpdf.model.Template
 
 private val CURSOR = Color(0xFF6A3BD1)
 
+/** The value Ans stands for on the line being written; earlier lines have none. */
+internal val LocalAns = compositionLocalOf<String?> { null }
+
+/** Ans with the number it stands for over it. */
+@Composable
+private fun AnsChip(value: String, size: Float, ink: Color) {
+    Column(
+        Modifier.padding(horizontal = 1.dp).background(ink.copy(alpha = 0.12f), RoundedCornerShape(5.dp)).padding(horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Glyph(if (value.length > 12) value.take(11) + "…" else value, size * 0.62f, ink)
+        Glyph("Ans", size * 0.8f, ink)
+    }
+}
+
 /** A row of the expression drawn as in a textbook, with the cursor when it is in this row. */
 @Composable
 internal fun MathLine(row: MathRow, cursor: MathRow?, index: Int, size: Float, ink: Color) {
@@ -40,7 +57,10 @@ internal fun MathLine(row: MathRow, cursor: MathRow?, index: Int, size: Float, i
         row.items.forEachIndexed { i, item ->
             if (cursor === row && index == i) caret()
             when (item) {
-                is Item.Symbol -> Glyph(item.shown, size, ink)
+                is Item.Symbol -> {
+                    val last = LocalAns.current
+                    if (item.code == "Ans" && last != null) AnsChip(last, size, ink) else Glyph(item.shown, size, ink)
+                }
                 is Item.Box -> Shape(item, cursor, index, size, ink)
             }
         }
@@ -131,6 +151,9 @@ private fun Shape(box: Item.Box, cursor: MathRow?, index: Int, size: Float, ink:
                 place(0)
                 Glyph(")", size, ink)
             }
+            Template.RECURRING -> Box(
+                Modifier.drawBehind { drawLine(ink, Offset(0f, 2f), Offset(this.size.width, 2f), 1.5f * density) }.padding(top = 3.dp),
+            ) { place(0) }
             Template.LIMIT -> {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Glyph("lim", size, ink)
