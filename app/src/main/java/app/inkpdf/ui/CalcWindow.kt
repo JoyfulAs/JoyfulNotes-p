@@ -96,12 +96,19 @@ fun BoxScope.CalculatorWindow(model: AppViewModel, open: OpenBook, state: Viewer
         val frame by rememberUpdatedState(Frame(x, y, wide, tall))
         val density = LocalDensity.current.density
 
+        // Several movements can arrive before the next drawing, so they are added to what was last asked
+        // for; taking hold and letting go bring that back to where the window really is.
+        fun settle() {
+            if (calc.docked) return
+            calc.x = frame.x
+            calc.y = frame.y
+        }
         fun Modifier.moves() = pointerInput(Unit) {
-            detectDragGestures { change, amount ->
+            detectDragGestures(onDragStart = { settle() }, onDragEnd = { settle() }) { change, amount ->
                 change.consume()
                 if (calc.docked) return@detectDragGestures
-                calc.x = frame.x + amount.x / density
-                calc.y = frame.y + amount.y / density
+                calc.x = (calc.x ?: frame.x) + amount.x / density
+                calc.y = (calc.y ?: frame.y) + amount.y / density
             }
         }
         fun Modifier.at(left: Float, top: Float) =
@@ -126,18 +133,23 @@ fun BoxScope.CalculatorWindow(model: AppViewModel, open: OpenBook, state: Viewer
                         if (!flat) Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp)) { Tabs(calc) }
                         Box(Modifier.weight(1f).fillMaxWidth()) {
                             if (calc.page == "keys") {
-                                Keys(model, flat, calc.expanded || (calc.tall ?: 0f) >= 620f) { Actions(model, open, state) }
+                                // A window tall enough for every key shows every key.
+                                Keys(model, flat, calc.expanded || tall >= 640f) { Actions(model, open, state) }
                             } else Page(model)
                         }
-                        if (!flat && !docked) Grip { dx, dy ->
-                            val now = frame
-                            val wider = fit(now.wide + dx / density, 300f, across - 2 * margin)
-                            val taller = fit(now.tall + dy / density, 360f, down - 2 * margin)
+                        if (!flat && !docked) Grip(
+                            start = {
+                                settle()
+                                calc.wide = frame.wide
+                                calc.tall = frame.tall
+                            },
+                        ) { dx, dy ->
+                            val wider = fit((calc.wide ?: frame.wide) + dx / density, 300f, across - 2 * margin)
+                            val taller = fit((calc.tall ?: frame.tall) + dy / density, 360f, down - 2 * margin)
                             calc.wide = wider
                             calc.tall = taller
                             // Grows from its top corner, moving up only when there is no room below.
-                            calc.x = now.x
-                            calc.y = minOf(now.y, down - margin - taller)
+                            calc.y = minOf(calc.y ?: frame.y, down - margin - taller)
                         }
                     }
                 }
@@ -178,8 +190,10 @@ private fun TopStrip(model: AppViewModel, flat: Boolean, tablet: Boolean, drag: 
             if (calc.expanded) tr("Make smaller", "تصغير الحجم") else tr("Make larger", "تكبير الحجم"),
         ) {
             calc.expanded = !calc.expanded
+            // Back to its own place, so the new size is all on the screen.
             calc.wide = null
             calc.tall = null
+            calc.x = null
             calc.y = null
         }
         StripButton(InkIcons.Minimize, tr("Minimize calculator", "طي الآلة الحاسبة")) { calc.minimized = true }
@@ -220,13 +234,14 @@ private fun RowScope.Tabs(calc: CalcState) {
 
 /** The corner that is pulled to resize. */
 @Composable
-private fun Grip(resize: (Float, Float) -> Unit) {
+private fun Grip(start: () -> Unit, resize: (Float, Float) -> Unit) {
     val name = tr("Resize calculator", "تغيير حجم الآلة الحاسبة")
     val latest by rememberUpdatedState(resize)
+    val begin by rememberUpdatedState(start)
     Box(Modifier.fillMaxWidth().height(16.dp), contentAlignment = AbsoluteAlignment.CenterRight) {
         Canvas(
             Modifier.size(44.dp, 16.dp).semantics { contentDescription = name }.pointerInput(Unit) {
-                detectDragGestures { change, amount ->
+                detectDragGestures(onDragStart = { begin() }) { change, amount ->
                     change.consume()
                     latest(amount.x, amount.y)
                 }
