@@ -58,9 +58,23 @@ def tap(label):
     time.sleep(1)
 
 
+def layout(name):
+    """Screenshot, plus where every control sits, so the log shows the layout too."""
+    shot(name)
+    seen = [(n.get("text") or n.get("content-desc"), n.get("bounds")) for n in nodes()]
+    print(f"LAYOUT {name}: " + " | ".join(f"{t} {b}" for t, b in seen if t))
+
+
 def menu():
     """Opens the wheel of the three dots, then every tool from the paper tag under it."""
     tap("Menu")
+    if find("More", wait=10, soft=True) is None:
+        # Says which it was: the dots not answering at all, or only this once.
+        print("MENU did not open on the first tap", flush=True)
+        layout("menu-missed")
+        tap("Menu")
+        tap("More")
+        fail("the menu needed a second tap")
     tap("More")
 
 
@@ -280,13 +294,6 @@ view("smoke.pdf")
 find("/ 5")
 time.sleep(3)
 expect(red_ink("6a-added-again")[0] > drawn * 0.8, "removing the book lost its ink")
-
-def layout(name):
-    """Screenshot, plus where every control sits, so the log shows the layout too."""
-    shot(name)
-    seen = [(n.get("text") or n.get("content-desc"), n.get("bounds")) for n in nodes()]
-    print(f"LAYOUT {name}: " + " | ".join(f"{t} {b}" for t, b in seen if t))
-
 
 # Page edits: the ink must follow its page.
 def editor():
@@ -564,14 +571,17 @@ tap("Close side PDF")
 find("/ 5")
 alive()
 # Holding the ruler offers to delete it.
+print("STEP ruler", flush=True)
 menu()
 tap("Ruler")
+print("STEP ruler on", flush=True)
 x, y = find("Ruler angle")
 adb("shell", "input", "swipe", str(x - 190), str(y), str(x - 190), str(y), "900")
 tap("Delete ruler")
 tap("Delete")
 time.sleep(1)
 expect(not find("Ruler angle", wait=3, soft=True), "the ruler was not deleted")
+print("STEP ruler deleted", flush=True)
 # The colour picker reads the page under the finger.
 menu()
 tap("Color picker")
