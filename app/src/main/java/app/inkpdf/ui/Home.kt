@@ -130,9 +130,6 @@ private fun Header(model: AppViewModel, dark: Boolean) {
         IconButton(onClick = { model.showTools = true }) {
             Icon(InkIcons.Tools, tr("PDF tools", "أدوات PDF"))
         }
-        IconButton(onClick = { model.calculator = true }) {
-            Icon(InkIcons.Calculator, tr("Calculator", "الآلة الحاسبة"))
-        }
         IconButton(onClick = { model.about = true }) {
             Icon(InkIcons.Sliders, tr("Settings", "الإعدادات"))
         }

@@ -1,52 +1,61 @@
 package app.inkpdf.ui
 
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -54,249 +63,277 @@ import app.inkpdf.AppViewModel
 import app.inkpdf.model.AngleUnit
 import app.inkpdf.model.Calc
 import app.inkpdf.model.CalcError
+import app.inkpdf.model.CalcTools
 import app.inkpdf.model.Complex
-import app.inkpdf.model.Values
+import app.inkpdf.model.Exact
+import app.inkpdf.model.Template
+import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.roundToInt
 
-/** What the calculator remembers while the app is running. */
-class CalcState {
-    var page by mutableStateOf("calc")
+internal val BODY = Color(0xFF17191D)
+internal val SCREEN = Color(0xFFDCE8DF)
+internal val SCREEN_INK = Color(0xFF101418)
+internal val KEY = Color(0xFF4A4A52)
+internal val DIGIT = Color(0xFF2A2C36)
+internal val SHIFTED = Color(0xFFFFC52F)
+internal val ALPHAD = Color(0xFFAE94F5)
+internal val CLEAR = Color(0xFFE8904C)
 
-    var typed by mutableStateOf("")
-    var cursor by mutableStateOf(0)
-    var second by mutableStateOf(false)
-    var answer by mutableStateOf(Complex(0.0))
-    var memory by mutableStateOf(Complex(0.0))
-    var shown by mutableStateOf<Complex?>(null)
-    var error by mutableStateOf<CalcError.Kind?>(null)
-    var asFraction by mutableStateOf(false)
-    val history = mutableStateListOf<Pair<String, String>>()
+internal fun unitOf(model: AppViewModel) =
+    AngleUnit.entries.firstOrNull { it.name == model.settings.calcUnit } ?: AngleUnit.DEG
 
-    val graph = GraphState()
-    val solver = SolverState()
-    val matrices = MatrixState()
-    val data = DataState()
-    val units = UnitState()
-
-    fun values() = Values(answer = answer, memory = memory)
-
-    fun put(text: String) {
-        // After an answer, a sign carries on from it and a number starts afresh.
-        if (shown != null) {
-            typed = if (text in CARRY_ON) "Ans" else ""
-            cursor = typed.length
-        }
-        shown = null
-        error = null
-        typed = typed.substring(0, cursor) + text + typed.substring(cursor)
-        cursor += text.length
-    }
-
-    fun back() {
-        shown = null
-        error = null
-        if (cursor == 0) return
-        val before = typed.substring(0, cursor)
-        // A function goes in one press, name and bracket together.
-        val cut = WORDS.firstOrNull { before.endsWith(it) }?.length ?: 1
-        typed = before.dropLast(cut) + typed.substring(cursor)
-        cursor -= cut
-    }
-
-    fun move(by: Int) {
-        shown = null
-        cursor = (cursor + by).coerceIn(0, typed.length)
-    }
-
-    fun clear() {
-        typed = ""
-        cursor = 0
-        shown = null
-        error = null
-    }
-
-    fun work(unit: AngleUnit): Complex? {
-        if (typed.isBlank()) return null
-        return try {
-            val made = Calc.evaluate(typed, unit, values())
-            answer = made
-            shown = made
-            error = null
-            history.add(typed to Calc.format(made))
-            if (history.size > 30) history.removeAt(0)
-            made
-        } catch (e: CalcError) {
-            error = e.kind
-            null
-        }
-    }
-
-    private companion object {
-        val CARRY_ON = setOf("+", "−", "×", "÷", "^", "^2", "^3", "^(-1)", "!", "%")
-        val WORDS = listOf(
-            "asinh(", "acosh(", "atanh(", "asin(", "acos(", "atan(", "sinh(", "cosh(", "tanh(", "sin(", "cos(", "tan(",
-            "logb(", "log(", "ln(", "root(", "abs(", "arg(", "conj(", "nCr(", "nPr(", "gcd(", "lcm(", "√(", "∛(", "Ans",
-        )
-    }
-}
-
-private val PAGES = listOf(
-    "calc" to ("Calculator" to "الآلة"), "graph" to ("Graph" to "الرسم"), "solve" to ("Equations" to "المعادلات"),
-    "matrix" to ("Matrices" to "المصفوفات"), "stats" to ("Statistics" to "الإحصاء"), "units" to ("Units" to "الوحدات"),
+internal val TITLES = mapOf(
+    "keys" to ("Calculator" to "الآلة الحاسبة"), "modes" to ("Mode" to "الوضع"), "graph" to ("Graph" to "الرسم"),
+    "solve" to ("Equations" to "المعادلات"), "matrix" to ("Matrices" to "المصفوفات"), "stats" to ("Statistics" to "الإحصاء"),
+    "units" to ("Units" to "الوحدات"), "const" to ("Constants" to "الثوابت"), "si" to ("Prefixes" to "البادئات"),
+    "distr" to ("Distributions" to "التوزيعات"), "complex" to ("Complex" to "الأعداد المركبة"),
+    "history" to ("History" to "السجل"), "help" to ("Help" to "المساعدة"),
 )
 
-/** A scientific calculator with what a final school year asks for. */
-@OptIn(ExperimentalLayoutApi::class)
+/** The pale screen: what is switched on, the line being written, and its answer with what can be done with it. */
 @Composable
-fun Calculator(model: AppViewModel) {
-    val state = model.calc
-    BackHandler { model.calculator = false }
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Centered(READABLE_WIDTH, Modifier.safeDrawingPadding()) {
-            Column(Modifier.fillMaxSize()) {
-                Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { model.calculator = false }) {
-                        Icon(InkIcons.Back, tr("Close calculator", "إغلاق الآلة الحاسبة"))
-                    }
-                    // Two rows on a phone, so every part is in sight without scrolling.
-                    FlowRow(Modifier.weight(1f), Arrangement.spacedBy(6.dp), maxItemsInEachRow = 3) {
-                        PAGES.forEach { (id, name) ->
-                            FilterChip(state.page == id, { state.page = id }, {
-                                Text(tr(name.first, name.second), Modifier.fillMaxWidth(), textAlign = TextAlign.Center, maxLines = 1)
-                            }, Modifier.weight(1f))
-                        }
-                    }
-                }
-                when (state.page) {
-                    "graph" -> GraphPage(state.graph)
-                    "solve" -> SolverPage(state.solver)
-                    "matrix" -> MatrixPage(state.matrices)
-                    "stats" -> DataPage(state.data)
-                    "units" -> UnitPage(state.units)
-                    else -> KeysPage(model)
-                }
+internal fun Screen(state: CalcState, unit: AngleUnit, modifier: Modifier, actions: @Composable () -> Unit) {
+    Column(modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).background(SCREEN).padding(8.dp)) {
+        // What is switched on, as the small words along the top of a calculator's screen.
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            listOfNotNull(
+                "S".takeIf { state.shift }, "A".takeIf { state.alpha }, "hyp".takeIf { state.hyp }, state.waiting,
+                "M".takeIf { state.memory != Complex(0.0) }, unit.name,
+            ).forEach { Text(it, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SCREEN_INK) }
+        }
+        val across = rememberScrollState()
+        val changes = state.changes
+        LaunchedEffect(changes, across.maxValue) {
+            // Keeps the cursor in sight while typing at the end.
+            if (state.input.row === state.input.root && state.input.index == state.input.root.items.size) across.scrollTo(across.maxValue)
+        }
+        Box(Modifier.weight(1f).fillMaxWidth().horizontalScroll(across), contentAlignment = Alignment.CenterStart) {
+            androidx.compose.runtime.key(changes) {
+                MathLine(state.input.root, if (state.finished) null else state.input.row, state.input.index, 22f, SCREEN_INK)
             }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+            if (state.value != null || state.words != null) actions()
+            Column(Modifier.weight(1f)) { Answer(state) }
         }
     }
 }
 
-/** A key: what it says, what it types, and how it looks. */
-private class Key(val label: String, val types: String = label, val strong: Boolean = false, val run: (() -> Unit)? = null)
-
 @Composable
-private fun KeysPage(model: AppViewModel) {
-    val state = model.calc
-    val settings = model.settings
-    val unit = AngleUnit.entries.firstOrNull { it.name == settings.calcUnit } ?: AngleUnit.DEG
-    val colors = MaterialTheme.colorScheme
-    val two = state.second
-
-    fun f(name: String) = Key(name, "$name(")
-    fun memory(sign: Double) {
-        val made = state.work(unit) ?: return
-        state.memory += made * Complex(sign)
+private fun ColumnScope.Answer(state: CalcState) {
+    val label = tr("Answer", "الإجابة")
+    val wrong = state.error
+    val words = state.words
+    val value = state.value
+    var spoken = ""
+    Box(Modifier.align(Alignment.End).horizontalScroll(rememberScrollState())) {
+        when {
+            wrong != null -> Text(
+                when (wrong) {
+                    CalcError.Kind.SYNTAX -> tr("Syntax error: check what you typed", "خطأ في الكتابة: راجع ما كتبته")
+                    CalcError.Kind.DIVIDE_BY_ZERO -> tr("Cannot divide by zero", "لا يمكن القسمة على صفر")
+                    CalcError.Kind.MATH -> tr("No answer here", "لا توجد إجابة هنا")
+                },
+                fontSize = 15.sp, color = Color(0xFFB3261E),
+            )
+            words != null -> {
+                spoken = words
+                Text(words, fontSize = 20.sp, color = SCREEN_INK, fontWeight = FontWeight.SemiBold)
+            }
+            value != null -> {
+                spoken = Calc.format(value)
+                Value(value, state)
+            }
+            else -> Text("", fontSize = 30.sp)
+        }
+        Box(Modifier.size(1.dp).semantics { contentDescription = "$label $spoken" })
     }
+}
 
-    val rows = listOf(
-        listOf(
-            Key("2nd", strong = two) { state.second = !two },
-            Key(unit.name) { settings.calcUnit = AngleUnit.entries[(unit.ordinal + 1) % 3].name },
-            Key("a/b", strong = state.asFraction) { state.asFraction = !state.asFraction },
-            Key("◀") { state.move(-1) },
-            Key("▶") { state.move(1) },
-        ),
-        if (two) listOf(f("asin"), f("acos"), f("atan"), Key("eˣ", "e^"), Key("10ˣ", "10^"))
-        else listOf(f("sin"), f("cos"), f("tan"), f("ln"), f("log")),
-        if (two) listOf(Key("∛", "∛("), Key("x³", "^3"), f("root"), f("logb"), Key("%"))
-        else listOf(Key("√", "√("), Key("x²", "^2"), Key("xʸ", "^"), Key("1/x", "^(-1)"), Key("n!", "!")),
-        if (two) listOf(f("sinh"), f("cosh"), f("tanh"), f("abs"), f("arg"))
-        else listOf(f("nCr"), f("nPr"), Key("π"), Key("e"), Key("i")),
-        if (two) listOf(Key("MC") { state.memory = Complex(0.0) }, Key("M−") { memory(-1.0) }, f("gcd"), f("lcm"), f("conj"))
-        else listOf(Key("M+") { memory(1.0) }, Key("MR", "M"), Key("("), Key(")"), Key(",")),
-        listOf(Key("7"), Key("8"), Key("9"), Key("⌫") { state.back() }, Key("AC") { state.clear() }),
-        listOf(Key("4"), Key("5"), Key("6"), Key("×"), Key("÷")),
-        listOf(Key("1"), Key("2"), Key("3"), Key("+"), Key("−")),
-        listOf(Key("0"), Key("."), Key("E"), Key("Ans"), Key("=", strong = true) { state.work(unit) }),
+/** A number as the chosen writing has it: a stacked fraction, a root, degrees, or plain figures. */
+@Composable
+private fun Value(value: Complex, state: CalcState) {
+    @Composable
+    fun plain(text: String) = Text(text, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = SCREEN_INK, maxLines = 1, softWrap = false, textAlign = TextAlign.End)
+    if (!value.isReal) return plain(Calc.format(value))
+    val v = value.re
+    @Composable
+    fun fraction(form: Exact.Form, whole: String = "") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (form.negative) plain("−")
+            if (whole.isNotEmpty()) plain(whole)
+            val bottom = form.bottom
+            if (bottom == null) plain(form.top)
+            else Stacked(SCREEN_INK, { Text(form.top, fontSize = 20.sp, color = SCREEN_INK) }, { Text(bottom, fontSize = 20.sp, color = SCREEN_INK) })
+        }
+    }
+    when (state.writing) {
+        Writing.EXACT -> Exact.of(v)?.let { fraction(it) } ?: plain(Calc.format(v))
+        Writing.DECIMAL -> plain(Calc.format(v))
+        Writing.MIXED -> {
+            val part = Exact.of(abs(v) - floor(abs(v)))
+            if (abs(v) >= 1 && part != null && part.bottom != null) fraction(part.copy(negative = v < 0), Calc.format(floor(abs(v))))
+            else Exact.of(v)?.let { fraction(it) } ?: plain(Calc.format(v))
+        }
+        Writing.ENGINEERING -> plain(Exact.engineering(v, state.engineeringShift))
+        Writing.SEXAGESIMAL -> plain(Exact.sexagesimal(v))
+    }
+}
+
+/** CALC: a value for each letter in the line. */
+@Composable
+internal fun AskLetters(model: AppViewModel) {
+    val state = model.calc
+    val typed = remember(state.asking) { state.asking.associateWith { mutableStateOf("") } }
+    AlertDialog(
+        onDismissRequest = { state.asking = emptyList() },
+        title = { Text("CALC") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                typed.forEach { (name, text) -> OutlinedTextField(text.value, { text.value = it }, label = { Text("$name =") }, singleLine = true) }
+            }
+        },
+        confirmButton = {
+            TextButton({
+                typed.forEach { (name, text) ->
+                    val made = runCatching { Calc.evaluate(text.value, unitOf(model)) }.getOrNull()
+                    if (made != null) state.letters[name] = made
+                }
+                state.asking = emptyList()
+                state.work(unitOf(model))
+            }) { Text(tr("Work it out", "احسب")) }
+        },
+        dismissButton = { TextButton({ state.asking = emptyList() }) { Text(tr("Cancel", "إلغاء")) } },
     )
+}
 
-    // Mathematics is written left to right in both languages.
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            // On a short screen the whole page scrolls; otherwise the keys share the room.
-            val short = maxHeight < 560.dp
-            Column(
-                Modifier.fillMaxSize().padding(horizontal = 8.dp).then(if (short) Modifier.verticalScroll(rememberScrollState()) else Modifier),
-                Arrangement.spacedBy(5.dp),
-            ) {
-                Display(state, if (short) Modifier.height(130.dp) else Modifier.weight(2.6f))
-                rows.forEach { row ->
-                    Row(
-                        Modifier.fillMaxWidth().then(if (short) Modifier.height(40.dp) else Modifier.weight(1f).heightIn(min = 36.dp)),
-                        Arrangement.spacedBy(5.dp),
-                    ) {
-                        row.forEach { key ->
-                            val digit = key.label.length == 1 && key.label[0] in "0123456789."
-                            Box(
-                                Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(12.dp))
-                                    .background(if (key.strong) colors.primary else if (digit) colors.surfaceVariant else colors.surface)
-                                    .clickable { key.run?.invoke() ?: state.put(key.types) },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    key.label, fontSize = if (digit) 22.sp else 16.sp, maxLines = 1,
-                                    fontWeight = if (digit) FontWeight.Medium else FontWeight.Normal,
-                                    color = if (key.strong) colors.onPrimary else colors.onSurface,
-                                )
-                            }
-                        }
+/** A line of a list; tapping it does something. */
+@Composable
+private fun Line(text: String, click: (() -> Unit)? = null) {
+    Text(
+        text, Modifier.fillMaxWidth().then(if (click != null) Modifier.clickable(onClick = click) else Modifier).padding(horizontal = 16.dp, vertical = 10.dp),
+        fontSize = 15.sp,
+    )
+}
+
+@Composable
+private fun Listing(content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 4.dp), content = content)
+}
+
+@Composable
+internal fun Page(model: AppViewModel) {
+    val state = model.calc
+    fun insert(shown: String, code: String = shown) {
+        state.page = "keys"
+        state.type(shown, code)
+    }
+    when (state.page) {
+        "graph" -> GraphPage(state.graph)
+        "solve" -> SolverPage(state.solver)
+        "matrix" -> MatrixPage(state.matrices)
+        "stats" -> DataPage(state.data)
+        "units" -> UnitPage(state.units)
+        "modes" -> Listing {
+            listOf("keys", "graph", "solve", "matrix", "stats", "distr", "complex", "units", "const", "history", "help").forEach { id ->
+                val name = TITLES.getValue(id)
+                Line(tr(name.first, name.second)) { state.page = id }
+            }
+        }
+        "const" -> Listing {
+            CONSTANTS.forEach { text ->
+                // "c = 2.99792458E8 m/s": the number goes into the line.
+                Line(text) { insert(text.substringBefore(" ="), "(" + text.substringAfter("= ").substringBefore(' ') + ")") }
+            }
+        }
+        "si" -> Listing {
+            listOf("T" to 12, "G" to 9, "M" to 6, "k" to 3, "c" to -2, "m" to -3, "µ" to -6, "n" to -9, "p" to -12).forEach { (name, power) ->
+                Line("$name   ×10^$power") { insert("×10^$power ", "*10^($power)") }
+            }
+        }
+        "history" -> Listing {
+            if (state.history.isEmpty()) Line(tr("Nothing worked out yet.", "لم تُحسب أي عملية بعد."))
+            state.history.asReversed().forEach { done ->
+                Column(Modifier.fillMaxWidth().clickable { state.bring(done); state.page = "keys" }.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Box(Modifier.horizontalScroll(rememberScrollState())) { MathLine(done.input.root, null, 0, 16f, Color.White) }
+                        Text("= ${done.shown}", Modifier.fillMaxWidth(), textAlign = TextAlign.End, fontWeight = FontWeight.Bold)
                     }
                 }
             }
+        }
+        "complex" -> Listing {
+            val z = state.answer
+            Line(tr("Type i with SHIFT ENG and ∠ with SHIFT (−). The last answer:", "اكتب i بـ SHIFT ENG و ∠ بـ SHIFT (−). الإجابة الأخيرة:"))
+            Line("z = ${Calc.format(z)}")
+            Line("|z| = ${Calc.format(z.modulus)}")
+            val angle = kotlin.math.atan2(z.im, z.re)
+            Line("arg z = ${Calc.format(angle * unitOf(model).perTurn / (2 * Math.PI))} ${unitOf(model).name}")
+            Line("z̄ = ${Calc.format(Complex(z.re, 0.0 - z.im))}")
+            Line("z² = ${Calc.format(z * z)}")
+        }
+        "distr" -> Distributions()
+        else -> Listing {
+            listOf(
+                "SHIFT / ALPHA" to tr("press first for the yellow or purple word above a key", "اضغطه أولاً للكلمة الصفراء أو البنفسجية فوق الزر"),
+                "▲▼◀▶" to tr("move inside fractions and roots; ▲ also brings back earlier work", "للتحرك داخل الكسور والجذور، و▲ يعيد العمليات السابقة"),
+                "CALC" to tr("asks for A, B, x… and works the line out", "يطلب قيم A و B و x… ثم يحسب"),
+                "SOLVE" to tr("finds x; write = with ALPHA CALC", "يوجد x، واكتب = بـ ALPHA CALC"),
+                "STO / RCL" to tr("then a letter key, to keep or bring back a number", "ثم زر الحرف لحفظ عدد أو استرجاعه"),
+                "S⇔D" to tr("fraction or root ⇔ decimal", "كسر أو جذر ⇔ عشري"),
+                "∫ Σ Π lim" to tr("use x as their letter", "تستخدم الحرف x"),
+            ).forEach { (key, what) -> Line("$key — $what") }
         }
     }
 }
 
 @Composable
-private fun Display(state: CalcState, modifier: Modifier) {
-    val colors = MaterialTheme.colorScheme
-    val history = rememberScrollState()
-    LaunchedEffect(state.history.size, history.maxValue) { history.scrollTo(history.maxValue) }
-    Column(modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-        // Earlier work; a tap puts its answer back into what is being typed.
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(history), horizontalAlignment = Alignment.End) {
-            state.history.forEach { (asked, got) ->
-                Text(
-                    "$asked = $got", Modifier.clickable { state.put(if (got.startsWith("-") || "i" in got) "($got)" else got) }.padding(vertical = 2.dp),
-                    fontSize = 13.sp, color = colors.onSurfaceVariant, textAlign = TextAlign.End,
-                )
+private fun Distributions() {
+    var kind by remember { mutableStateOf("normal") }
+    var first by remember { mutableStateOf("") }
+    var second by remember { mutableStateOf("") }
+    var third by remember { mutableStateOf("") }
+    fun number(text: String) = runCatching { Calc.evaluate(text).re }.getOrNull()
+    Listing {
+        Row(Modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(6.dp)) {
+            listOf("normal" to tr("Normal", "الطبيعي"), "binomial" to tr("Binomial", "ذو الحدين"), "poisson" to tr("Poisson", "بواسون")).forEach { (id, name) ->
+                TextButton({ kind = id; first = ""; second = ""; third = "" }) { Text(name, fontWeight = if (kind == id) FontWeight.Bold else FontWeight.Normal) }
             }
         }
-        val typed = state.typed
-        val line = buildAnnotatedString {
-            append(typed.substring(0, state.cursor))
-            withStyle(SpanStyle(color = colors.primary, fontWeight = FontWeight.Light)) { append("|") }
-            append(typed.substring(state.cursor))
+        val names = when (kind) {
+            "normal" -> listOf("x", "μ", "σ")
+            "binomial" -> listOf("k", "n", "p")
+            else -> listOf("k", "λ")
         }
-        Text(
-            line, Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            fontSize = 24.sp, maxLines = 1,
-        )
-        val answer = state.shown
-        val wrong = state.error
-        val text = when {
-            wrong != null -> when (wrong) {
-                CalcError.Kind.SYNTAX -> tr("Check what you typed", "راجع ما كتبته")
-                CalcError.Kind.DIVIDE_BY_ZERO -> tr("Cannot divide by zero", "لا يمكن القسمة على صفر")
-                CalcError.Kind.MATH -> tr("No answer here", "لا توجد إجابة هنا")
+        names.forEachIndexed { i, name ->
+            val text = listOf(first, second, third)[i]
+            OutlinedTextField(
+                text, { if (i == 0) first = it else if (i == 1) second = it else third = it },
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), label = { Text(name) }, singleLine = true,
+            )
+        }
+        val a = number(first)
+        val b = number(second)
+        val c = number(third)
+        if (kind == "normal" && a != null && b != null && c != null) {
+            val below = CalcTools.normal(a, b, c)
+            if (below.isFinite()) {
+                Line("P(X ≤ $first) = ${Calc.format(below)}")
+                Line("P(X > $first) = ${Calc.format(1 - below)}")
             }
-            answer == null -> ""
-            state.asFraction && answer.isReal -> Calc.fraction(answer.re) ?: Calc.format(answer)
-            else -> Calc.format(answer)
         }
-        val label = tr("Answer", "الإجابة")
-        Text(
-            text, Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).semantics { contentDescription = "$label $text" },
-            fontSize = if (wrong != null) 18.sp else 32.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-            textAlign = TextAlign.End, color = if (wrong != null) colors.error else Color.Unspecified,
-        )
+        if (a != null && b != null && a == floor(a) && a >= 0) {
+            val k = a.toInt().coerceAtMost(100_000)
+            val exact = when {
+                kind == "binomial" && c != null -> { j: Int -> CalcTools.binomial(j, b.toInt(), c) }
+                kind == "poisson" -> { j: Int -> CalcTools.poisson(j, b) }
+                else -> null
+            }
+            if (exact != null && exact(k).isFinite()) {
+                Line("P(X = $k) = ${Calc.format(exact(k))}")
+                Line("P(X ≤ $k) = ${Calc.format((0..k).sumOf { j -> exact(j).takeIf { it.isFinite() } ?: 0.0 })}")
+            }
+        }
     }
 }

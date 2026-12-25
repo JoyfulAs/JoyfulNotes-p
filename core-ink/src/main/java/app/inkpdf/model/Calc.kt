@@ -45,7 +45,16 @@ class CalcError(val kind: Kind) : Exception(kind.name) {
 enum class AngleUnit(val perTurn: Double) { DEG(360.0), RAD(2 * Math.PI), GRAD(400.0) }
 
 /** What the letters in an expression stand for while it is worked out. */
-data class Values(val x: Double = 0.0, val answer: Complex = Complex(0.0), val memory: Complex = Complex(0.0))
+data class Values(
+    val x: Double = 0.0, val answer: Complex = Complex(0.0), val memory: Complex = Complex(0.0),
+    /** The stored letters A to F, y and t; and x when an expression is not being worked over x. */
+    val letters: Map<String, Complex> = emptyMap(),
+    val before: Complex = Complex(0.0),
+    /** True while a graph, sum or integral is running x through its values. */
+    val running: Boolean = false,
+) {
+    fun at(x: Double) = copy(x = x, running = true)
+}
 
 /** An expression that has been read and can be worked out again and again, as a graph needs. */
 fun interface Formula {
@@ -78,12 +87,13 @@ object Calc {
     private val NAMES = listOf(
         "asinh", "acosh", "atanh", "asin", "acos", "atan", "sinh", "cosh", "tanh", "sin", "cos", "tan",
         "logb", "log", "ln", "sqrt", "cbrt", "root", "abs", "exp", "arg", "conj", "nCr", "nPr", "gcd", "lcm",
-        "Ans", "pi", "M", "e", "i", "x",
+        "acot", "cot", "floor", "ceil", "diff", "int", "sum", "prod", "lim", "mod", "RanInt", "Ran#",
+        "PreAns", "Ans", "pi", "inf", "M", "e", "i", "x", "y", "t", "A", "B", "C", "D", "E", "F",
     )
 
     private fun tokens(text: String): List<String> {
         val s = text.replace('×', '*').replace('÷', '/').replace('−', '-').replace("π", "pi")
-            .replace("√", "sqrt").replace("∛", "cbrt").replace('٫', '.').replace('،', ',')
+            .replace("√", "sqrt").replace("∛", "cbrt").replace("∞", "inf").replace('٫', '.').replace('،', ',')
             // An Arabic keyboard may type its own digits.
             .map { if (it in '٠'..'٩' || it in '۰'..'۹') Character.getNumericValue(it).digitToChar() else it }
             .joinToString("")
@@ -108,7 +118,7 @@ object Calc {
                     out += s.substring(i, j)
                     i = j
                 }
-                c in "+-*/^!%()," -> {
+                c in "+-*/^!%(),∠°′″" -> {
                     out += c.toString()
                     i++
                 }
@@ -153,6 +163,17 @@ object Calc {
                 left = when {
                     take("*") -> signed().let { b -> Formula { a.at(it) * b.at(it) } }
                     take("/") -> signed().let { b -> Formula { a.at(it) / b.at(it) } }
+                    take("mod") -> signed().let { b -> Formula { remainder(a.at(it), b.at(it)) } }
+                    // Written between its two numbers, as in 5C2; with a bracket it is read as a function.
+                    (peek() == "nCr" || peek() == "nPr") && tokens.getOrNull(at + 1) != "(" -> {
+                        val name = tokens[at++]
+                        val b = signed()
+                        Formula {
+                            val n = whole(a.at(it), 0, 1_000_000)
+                            val r = whole(b.at(it), 0, 1_000_000)
+                            Complex(if (name == "nCr") choose(n, r) else arrange(n, r))
+                        }
+                    }
                     // Side by side means times: 2π, 3(4), (1+x)(1-x).
                     startsValue(peek()) -> signed().let { b -> Formula { a.at(it) * b.at(it) } }
                     else -> return left
@@ -176,6 +197,13 @@ object Calc {
 
         private fun powered(): Formula {
             val base = followed()
+            if (take("∠")) {
+                val angle = signed()
+                return Formula {
+                    val r = toRadians(angle.at(it)).re
+                    base.at(it) * Complex(cos(r), sin(r))
+                }
+            }
             if (!take("^")) return base
             val exponent = signed()
             return Formula { power(base.at(it), exponent.at(it)) }
@@ -186,6 +214,19 @@ object Calc {
             while (true) {
                 val a = value
                 value = when {
+                    // Degrees, then optionally minutes and seconds.
+                    take("°") -> {
+                        var made = a
+                        for ((mark, part) in listOf("′" to 60.0, "″" to 3600.0)) {
+                            val t = peek() ?: break
+                            if (!t.first().isDigit() || tokens.getOrNull(at + 1) != mark) continue
+                            at += 2
+                            val more = t.toDouble() / part
+                            val so = made
+                            made = Formula { so.at(it) + Complex(more) }
+                        }
+                        made
+                    }
                     take("!") -> Formula { Complex(factorial(a.at(it))) }
                     take("%") -> Formula { a.at(it) * Complex(0.01) }
                     else -> return value
@@ -205,7 +246,11 @@ object Calc {
                 "pi" -> Formula { Complex(Math.PI) }
                 "e" -> Formula { Complex(Math.E) }
                 "i" -> Formula { Complex.I }
-                "x" -> Formula { Complex(it.x) }
+                "x" -> Formula { if (it.running) Complex(it.x) else it.letters["x"] ?: Complex(it.x) }
+                "y", "t", "A", "B", "C", "D", "E", "F" -> Formula { it.letters[token] ?: Complex(0.0) }
+                "PreAns" -> Formula { it.before }
+                "Ran#" -> Formula { Complex(Math.floor(Math.random() * 1000) / 1000) }
+                "inf" -> Formula { Complex(INFINITE) }
                 "Ans" -> Formula { it.answer }
                 "M" -> Formula { it.memory }
                 else -> {
@@ -213,15 +258,47 @@ object Calc {
                     val inputs = ArrayList<Formula>()
                     do inputs.add(sum()) while (take(","))
                     close()
-                    val wanted = if (token in TWO) 2 else 1
+                    val wanted = when (token) {
+                        in TWO -> 2
+                        in THREE -> 3
+                        else -> 1
+                    }
                     if (inputs.size != wanted) throw CalcError(CalcError.Kind.SYNTAX)
-                    Formula { values -> call(token, inputs.map { it.at(values) }) }
+                    when (token) {
+                        // These run x through values, so their first part is kept as a formula.
+                        "diff", "int", "sum", "prod", "lim" -> Formula { values -> over(token, inputs, values) }
+                        else -> Formula { values -> call(token, inputs.map { it.at(values) }) }
+                    }
                 }
             }
         }
 
         private fun close() {
             if (!take(")") && !done() && peek() != ",") throw CalcError(CalcError.Kind.SYNTAX)
+        }
+
+        private fun over(name: String, inputs: List<Formula>, values: Values): Complex {
+            val body = inputs[0]
+            fun value(x: Double) = real(body.at(values.at(x)))
+            val a = real(inputs[1].at(values))
+            val made = when (name) {
+                "diff" -> CalcTools.slope(::value, a)
+                "int" -> CalcTools.integral(::value, a, real(inputs[2].at(values)))
+                "lim" -> CalcTools.limit(::value, a)
+                else -> {
+                    val from = whole(Complex(a), -MANY, MANY)
+                    val to = whole(inputs[2].at(values), -MANY, MANY)
+                    if (to - from > 100_000) throw CalcError(CalcError.Kind.MATH)
+                    var total = Complex(if (name == "sum") 0.0 else 1.0)
+                    for (k in from..to) {
+                        val term = body.at(values.at(k.toDouble()))
+                        total = if (name == "sum") total + term else total * term
+                    }
+                    return total
+                }
+            }
+            if (!made.isFinite()) throw CalcError(CalcError.Kind.MATH)
+            return Complex(made)
         }
 
         private fun toRadians(z: Complex) = z * Complex(2 * Math.PI / unit.perTurn)
@@ -242,6 +319,21 @@ object Calc {
                 "asin" -> fromRadians(kotlin.math.asin(within(z, -1.0, 1.0)))
                 "acos" -> fromRadians(kotlin.math.acos(within(z, -1.0, 1.0)))
                 "atan" -> fromRadians(kotlin.math.atan(real(z)))
+                "cot" -> {
+                    val r = real(toRadians(z))
+                    if (abs(sin(r)) < 1e-12) throw CalcError(CalcError.Kind.MATH)
+                    Complex(cos(r) / sin(r))
+                }
+                "acot" -> fromRadians(Math.PI / 2 - kotlin.math.atan(real(z)))
+                "floor" -> Complex(floor(real(z) + 1e-12))
+                "ceil" -> Complex(kotlin.math.ceil(real(z) - 1e-12))
+                "mod" -> remainder(z, a[1])
+                "RanInt" -> {
+                    val low = whole(z, -MANY, MANY)
+                    val high = whole(a[1], -MANY, MANY)
+                    if (high < low) throw CalcError(CalcError.Kind.MATH)
+                    Complex(Math.floor(low + Math.random() * (high - low + 1)))
+                }
                 "sinh" -> Complex(sinh(real(z)))
                 "cosh" -> Complex(cosh(real(z)))
                 "tanh" -> Complex(kotlin.math.tanh(real(z)))
@@ -271,7 +363,18 @@ object Calc {
         }
     }
 
-    private val TWO = setOf("logb", "root", "nCr", "nPr", "gcd", "lcm")
+    private val TWO = setOf("logb", "root", "nCr", "nPr", "gcd", "lcm", "diff", "lim", "RanInt")
+    private val THREE = setOf("int", "sum", "prod")
+
+    /** Stands for ∞ in a limit. */
+    const val INFINITE = 1e300
+
+    private fun remainder(a: Complex, b: Complex): Complex {
+        val p = real(a)
+        val q = real(b)
+        if (q == 0.0) throw CalcError(CalcError.Kind.DIVIDE_BY_ZERO)
+        return Complex(p - q * floor(p / q))
+    }
     private const val MANY = 1_000_000_000_000L
 
     private fun real(z: Complex): Double {

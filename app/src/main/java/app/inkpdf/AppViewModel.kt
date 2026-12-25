@@ -167,6 +167,16 @@ class AppViewModel @Inject constructor(
     var about by mutableStateOf(false)
     var calculator by mutableStateOf(false)
     val calc = CalcState() // kept while the calculator is closed
+    /** Why a gadget could not be put in the circle or kept outside, to say under the wheel. */
+    var circleFull by mutableStateOf<Pair<String, String>?>(null)
+
+    /** The calculator opens on its keys, unless one of its other tools was asked for. */
+    fun openCalculator(page: String = "keys") {
+        calc.page = page
+        calc.minimized = false
+        calculator = true
+    }
+
     /** The "Check for updates" dialog; null when it is closed. */
 
     /** A newer release found by the daily check, waiting behind the button on the home screen. */
@@ -747,6 +757,8 @@ class AppViewModel @Inject constructor(
     fun close() {
         editingPages = false
         val current = open ?: return
+        calculator = false
+        calc.forgetPlace()
         flush()
         keepJob?.cancel()
         val generation = ++keepGeneration

@@ -49,6 +49,8 @@ class Session(val text: TextLayer) {
     var readingLine by mutableStateOf(false)
     var speaking by mutableStateOf(false)
     var textView by mutableStateOf(false)
+    var wheel by mutableStateOf(false) // the menu under the three dots
+    var choosingColour by mutableStateOf(false)
 
     var focus by mutableStateOf(false) // every control hidden
     var ruler by mutableStateOf<Ruler?>(null)

@@ -110,6 +110,7 @@ class Settings @Inject constructor(private val store: DataStore<Preferences>) {
     var tabs by Saved("tabs", "") // ids of the books kept open, oldest first
     var hintsSeen by Saved("hintsSeen", "") // names of the gesture hints already shown
     var pinned by Saved("pinned", "") // menu buttons kept outside, at most three
+    var circle by Saved("circle", "bookmark,pin,ink,calc") // the circle of the three dots, at most six
     var toolOrder by Saved("toolOrder", "") // the bottom bar, left to right
     var accent by Saved("accent", "RED")
     var calcUnit by Saved("calcUnit", "DEG")

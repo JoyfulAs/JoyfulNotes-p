@@ -54,6 +54,35 @@ object CalcTools {
         }.sortedWith(compareByDescending<Complex> { it.isReal }.thenByDescending { it.re }.thenByDescending { it.im })
     }
 
+    /** Where a polynomial is above zero and where below, as intervals of x such as "x < 1, x > 2". */
+    fun signs(coefficients: List<Double>): Pair<String, String>? {
+        val c = coefficients.dropWhile { it == 0.0 }
+        val all = roots(c) ?: return null
+        val cuts = ArrayList<Double>()
+        all.filter { it.isReal }.map { it.re }.sorted().forEach { if (cuts.none { k -> abs(k - it) < 1e-6 }) cuts.add(it) }
+        fun value(x: Double) = c.fold(0.0) { total, k -> total * x + k }
+        val above = ArrayList<String>()
+        val below = ArrayList<String>()
+        for (i in 0..cuts.size) {
+            val low = cuts.getOrNull(i - 1)
+            val high = cuts.getOrNull(i)
+            val probe = when {
+                low == null && high == null -> 0.0
+                low == null -> high!! - 1
+                high == null -> low + 1
+                else -> (low + high) / 2
+            }
+            val name = when {
+                low == null && high == null -> "x ∈ ℝ"
+                low == null -> "x < ${Calc.format(high!!)}"
+                high == null -> "x > ${Calc.format(low)}"
+                else -> "${Calc.format(low)} < x < ${Calc.format(high)}"
+            }
+            if (value(probe) > 0) above.add(name) else below.add(name)
+        }
+        return above.joinToString().ifEmpty { "∅" } to below.joinToString().ifEmpty { "∅" }
+    }
+
     /** Solves equations given as rows of coefficients followed by the answer; null without one solution. */
     fun solve(rows: List<List<Double>>): List<Double>? {
         val n = rows.size
@@ -110,19 +139,98 @@ object CalcTools {
     }
 
     /** The slope of the curve at [x], in the units of x. */
-    fun slope(formula: Formula, x: Double): Double {
-        val h = 1e-5 * maxOf(1.0, abs(x))
-        return (value(formula, x - 2 * h) - 8 * value(formula, x - h) + 8 * value(formula, x + h) -
-            value(formula, x + 2 * h)) / (12 * h)
+    fun slope(formula: Formula, x: Double): Double = slope({ value(formula, it) }, x)
+
+    fun slope(f: (Double) -> Double, x: Double): Double {
+        val h = 1e-4 * maxOf(1.0, abs(x))
+        return (f(x - 2 * h) - 8 * f(x - h) + 8 * f(x + h) - f(x + 2 * h)) / (12 * h)
     }
 
     /** The area under the curve from [a] to [b] by Simpson's rule; NaN if it has a gap there. */
-    fun integral(formula: Formula, a: Double, b: Double): Double {
+    fun integral(formula: Formula, a: Double, b: Double): Double = integral({ value(formula, it) }, a, b)
+
+    fun integral(f: (Double) -> Double, a: Double, b: Double): Double {
         val steps = 2000
         val h = (b - a) / steps
-        var total = value(formula, a) + value(formula, b)
-        for (i in 1 until steps) total += value(formula, a + i * h) * if (i % 2 == 1) 4 else 2
+        var total = f(a) + f(b)
+        for (i in 1 until steps) total += f(a + i * h) * if (i % 2 == 1) 4 else 2
         return total * h / 3
+    }
+
+    /** What [f] closes in on at [a], from both sides; NaN when the two disagree or nothing settles. */
+    fun limit(f: (Double) -> Double, a: Double): Double {
+        fun toward(point: (Int) -> Double): Double {
+            var last = Double.NaN
+            var best = Double.NaN
+            var gap = Double.MAX_VALUE
+            for (k in 2..9) {
+                val v = f(point(k))
+                if (!v.isFinite()) continue
+                // The nearest pair wins: going further only adds rounding noise.
+                if (!last.isNaN() && abs(v - last) < gap) {
+                    gap = abs(v - last)
+                    best = v
+                }
+                last = v
+            }
+            return if (gap <= 1e-4 * maxOf(1.0, abs(best))) best else Double.NaN
+        }
+        val made = if (abs(a) >= Calc.INFINITE) toward { Math.copySign(Math.pow(10.0, it.toDouble()), a) }
+        else {
+            val h = maxOf(1.0, abs(a))
+            val above = toward { a + h * Math.pow(10.0, -it.toDouble()) }
+            val below = toward { a - h * Math.pow(10.0, -it.toDouble()) }
+            if (abs(above - below) <= 1e-3 * maxOf(1.0, abs(above))) (above + below) / 2 else Double.NaN
+        }
+        // Tidies what is plainly a whole number or a simple fraction.
+        val near = Math.rint(made * 10000) / 10000
+        return if (abs(near - made) < 2e-6 * maxOf(1.0, abs(made))) near else made
+    }
+
+    /** The prime factors of a whole number above one, as 2²×3; null for anything else. */
+    fun factors(v: Double): String? {
+        if (v < 2 || v > 1e12 || v != Math.floor(v)) return null
+        var n = v.toLong()
+        val parts = ArrayList<String>()
+        var p = 2L
+        while (n > 1) {
+            if (p * p > n) p = n
+            var times = 0
+            while (n % p == 0L) {
+                n /= p
+                times++
+            }
+            if (times > 0) parts.add(if (times == 1) "$p" else "$p^$times")
+            p++
+        }
+        return parts.joinToString("×")
+    }
+
+    /** Chance of at most [x] in a normal distribution with mean [mean] and deviation [sd]. */
+    fun normal(x: Double, mean: Double, sd: Double): Double {
+        if (sd <= 0) return Double.NaN
+        val z = (x - mean) / sd
+        if (z < -8) return 0.0
+        if (z > 8) return 1.0
+        return 0.5 + integral({ kotlin.math.exp(-it * it / 2) }, 0.0, z) / sqrt(2 * Math.PI)
+    }
+
+    /** Chance of exactly [k] successes in [n] tries, each with chance [p]. */
+    fun binomial(k: Int, n: Int, p: Double): Double {
+        if (k < 0 || k > n || n > 100_000 || p < 0 || p > 1) return Double.NaN
+        if (p == 0.0) return if (k == 0) 1.0 else 0.0
+        if (p == 1.0) return if (k == n) 1.0 else 0.0
+        var log = k * kotlin.math.ln(p) + (n - k) * kotlin.math.ln(1 - p)
+        for (i in 1..k) log += kotlin.math.ln((n - k + i).toDouble() / i)
+        return kotlin.math.exp(log)
+    }
+
+    /** Chance of exactly [k] events when [mean] are expected. */
+    fun poisson(k: Int, mean: Double): Double {
+        if (k < 0 || k > 100_000 || mean <= 0) return Double.NaN
+        var log = k * kotlin.math.ln(mean) - mean
+        for (i in 2..k) log -= kotlin.math.ln(i.toDouble())
+        return kotlin.math.exp(log)
     }
 
     data class Stats(

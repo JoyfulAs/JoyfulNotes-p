@@ -20,18 +20,19 @@ object BarOrder {
     }
 }
 
-/** Menu buttons kept outside the menu, under its three dots. */
+/** Menu buttons the person has chosen: those kept outside, and those in the circle of the three dots. */
 object MenuPins {
     const val MOST = 3
+    const val CIRCLE = 6
 
-    fun read(saved: String): List<String> = saved.split(',').filter { it.isNotBlank() }.distinct().take(MOST)
+    fun read(saved: String, most: Int = MOST): List<String> = saved.split(',').filter { it.isNotBlank() }.distinct().take(most)
 
-    /** The saved form after holding [id]: taken out, or added; null when three are already outside. */
-    fun toggle(saved: String, id: String): String? {
-        val pins = read(saved)
+    /** The saved form after taking [id] out, or adding it; null when there is no room left. */
+    fun toggle(saved: String, id: String, most: Int = MOST): String? {
+        val pins = read(saved, most)
         return when {
             id in pins -> (pins - id).joinToString(",")
-            pins.size >= MOST -> null
+            pins.size >= most -> null
             else -> (pins + id).joinToString(",")
         }
     }

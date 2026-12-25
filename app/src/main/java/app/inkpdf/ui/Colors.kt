@@ -115,7 +115,7 @@ fun Swatches(
 
 /** Any colour at all: slide along the rainbow, then pick how light or strong. */
 @Composable
-fun AddColor(start: Int, dismiss: () -> Unit, add: (Int) -> Unit) {
+fun AddColor(start: Int, dismiss: () -> Unit, title: String? = null, button: String? = null, add: (Int) -> Unit) {
     val first = remember { FloatArray(3).also { android.graphics.Color.colorToHSV(0xFF000000.toInt() or start, it) } }
     var hue by remember { mutableFloatStateOf(first[0]) }
     var strength by remember { mutableFloatStateOf(first[1]) }
@@ -126,9 +126,9 @@ fun AddColor(start: Int, dismiss: () -> Unit, add: (Int) -> Unit) {
 
     AlertDialog(
         onDismissRequest = dismiss,
-        confirmButton = { TextButton(onClick = { add(chosen) }) { Text(tr("Add this color", "إضافة هذا اللون")) } },
+        confirmButton = { TextButton(onClick = { add(chosen) }) { Text(button ?: tr("Add this color", "إضافة هذا اللون")) } },
         dismissButton = { TextButton(onClick = dismiss) { Text(tr("Cancel", "إلغاء")) } },
-        title = { Text(tr("New color", "لون جديد")) },
+        title = { Text(title ?: tr("New color", "لون جديد")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Box(Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(12.dp)).background(rgb(chosen)))

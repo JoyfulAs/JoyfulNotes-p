@@ -6,6 +6,8 @@ Added in 0.908: typed writing on the page with styles and lists; document scanne
 
 Changed in 0.909: live page outline in the scanner, swipe-through editing in Images to PDF, zoom while typing, redesigned Pages screens. Fully offline. The in-app update, Google scanner, searchable scan text and word look-up are removed; the scanner is now built in, and is reached from PDF tools. The sticky note button and text note window are gone; typed writing replaces them.
 
+Added in 0.912: the three dots open a wheel of six chosen buttons with every tool under More, color picker among them; the calculator is a movable, resizable window over the page with tabs, minimize, copy and insert.
+
 Added in 0.911: scientific calculator with graphs, equations, matrices and statistics; menu buttons kept outside (at most 3); night pages; accent colour; bottom bar order; progress bar for long jobs; one smaller arm64 download.
 
 Added in 0.910: tabs (70), side PDF (73-76), one-time hints (96), text reading from scanned pages, turning selected ink and typed text.

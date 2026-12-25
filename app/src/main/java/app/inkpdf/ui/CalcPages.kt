@@ -324,6 +324,10 @@ internal fun SolverPage(state: SolverState) {
                             val fraction = if (z.isReal) Calc.fraction(z.re)?.let { "  ($it)" } else null
                             Result("x${"₁₂₃₄"[i]} = ${Calc.format(z)}${fraction.orEmpty()}")
                         }
+                        CalcTools.signs(values.map { it!! })?.let { (above, below) ->
+                            Result("> 0:  $above")
+                            Result("< 0:  $below")
+                        }
                         if (n == 2 && values[0] != 0.0) {
                             val (p, q, r) = values.map { it!! }
                             Result("Δ = ${show(q * q - 4 * p * r)}")
@@ -448,7 +452,7 @@ internal fun DataPage(state: DataState) {
     }
 }
 
-private val CONSTANTS = listOf(
+internal val CONSTANTS = listOf(
     "c = 2.99792458E8 m/s", "g = 9.80665 m/s²", "G = 6.6743E-11 N·m²/kg²", "h = 6.62607015E-34 J·s",
     "e = 1.602176634E-19 C", "mₑ = 9.1093837E-31 kg", "mₚ = 1.67262192E-27 kg", "mₙ = 1.67492750E-27 kg",
     "N_A = 6.02214076E23 /mol", "k_B = 1.380649E-23 J/K", "R = 8.314462618 J/(mol·K)", "F = 96485.33212 C/mol",

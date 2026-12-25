@@ -94,7 +94,6 @@ fun InkApp(model: AppViewModel, onDarkChange: (Boolean) -> Unit, onFullScreen: (
                     if (open == null && model.scanning) ScanCamera(model)
 
                     if (model.about && !showTutorial) About(model, dark) { model.about = false }
-                    if (model.calculator && !showTutorial) Calculator(model)
 
                     if (showTutorial) {
                         VisualTutorial(dark) {

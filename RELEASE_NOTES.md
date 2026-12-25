@@ -1,5 +1,10 @@
+## New in 0.912
+- The three dots open a wheel of six buttons you choose, with the logo in the middle. A paper tag, More, shows every tool, now with a color picker.
+- The calculator floats over your page: move it, resize it, make it larger or put it away. Tabs for graph, unit converter, equation solver and statistics.
+- Copy a result, or insert it on the page as typed text.
+
 ## New in 0.911
-- A scientific calculator: trigonometry, logs, powers, complex numbers, graphs, equations, matrices, vectors, statistics, units and constants. It works offline, from the home screen or a book's menu.
+- A scientific calculator: trigonometry, logs, powers, complex numbers, graphs, equations, matrices, vectors, statistics, units and constants. It works offline, from a book's menu.
 - Hold up to three menu buttons to keep them under the three dots. The zoom lock stands below them.
 - Night pages, a choice of accent colour, and your own order for the bottom bar.
 - Compressing and other long jobs show how much is done.

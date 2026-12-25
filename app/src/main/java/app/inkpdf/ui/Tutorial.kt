@@ -216,14 +216,16 @@ private val LESSONS = listOf(
     ),
     Lesson(
         "CALCULATOR" to "الآلة الحاسبة", "Maths at hand" to "الرياضيات بين يديك",
-        "A scientific calculator for the final school year. Open it from the home screen or the menu of a book." to
-            "آلة حاسبة علمية للثانوية. افتحها من الشاشة الرئيسية أو من قائمة الكتاب.",
+        "A scientific calculator that floats over your book. Open it from the three dots; the page stays where it was." to
+            "آلة حاسبة علمية تطفو فوق كتابك. افتحها من النقاط الثلاث، وتبقى صفحتك كما هي.",
         listOf(I.Calculator, I.Lines, I.Check),
         listOf(
-            f(I.Calculator, "Scientific keys", "أزرار علمية", "Trigonometry, logs, powers, roots, nCr, complex numbers and memory. 2nd shows more", "الدوال المثلثية واللوغاريتمات والأسس والجذور والتوافيق والأعداد المركبة والذاكرة. 2nd تعرض المزيد"),
+            f(I.Calculator, "Scientific keys", "أزرار علمية", "Fractions and roots drawn as in your book. SHIFT and ALPHA give the yellow and purple words; make it larger for every key", "الكسور والجذور مرسومة كما في كتابك. SHIFT و ALPHA للكلمات الصفراء والبنفسجية، وكبّرها لتظهر كل الأزرار"),
             f(I.Lines, "Graphs", "الرسم البياني", "Draw f(x) and g(x), find zeros, turning points, slopes and areas", "ارسم الدالتين وأوجد الأصفار ونقاط الانقلاب والميل والمساحة"),
             f(I.ListAll, "Equations and matrices", "المعادلات والمصفوفات", "Up to four unknowns, roots up to x⁴, determinants, inverses and vectors", "حتى أربعة مجاهيل وجذور حتى x⁴ ومحددات ومعكوس ومتجهات"),
             f(I.Grid, "Statistics and units", "الإحصاء والوحدات", "Mean, deviation, straight-line fit, unit conversion and constants", "المتوسط والانحراف وخط الانحدار وتحويل الوحدات والثوابت"),
+            f(I.Move, "A window you place", "نافذة تضعها أينما تريد", "Drag its top bar, pull its corner to resize, or put it away as a small tab. Its tabs hold graph, convert, solve and statistics", "اسحب شريطها العلوي، واسحب ركنها لتغيير حجمها، أو اطوها. وفي تبويباتها الرسم والتحويل والحل والإحصاء"),
+            f(I.Text, "Onto the page", "إلى الصفحة", "Copy a result, or insert it as typed text on your page", "انسخ الناتج أو أدرجه نصاً على صفحتك"),
         ),
     ),
     Lesson(
@@ -240,7 +242,8 @@ private val LESSONS = listOf(
             f(I.Sliders, "Your pen bar", "شريط أقلامك", "Tap the chosen size again to change it; colours and buttons are yours too", "اضغط المقاس المختار مرة أخرى لتغييره، والألوان والأزرار كما تحب"),
             f(I.Theme, "Accent colour", "اللون المميز", "Six colours for the buttons, in Settings", "ستة ألوان للأزرار، من الإعدادات"),
             f(I.Swipe, "Bottom bar order", "ترتيب الشريط السفلي", "Put the tools in the order you like, in Settings", "رتّب الأدوات كما تحب من الإعدادات"),
-            f(I.More, "Buttons outside the menu", "أزرار خارج القائمة", "Hold up to three menu buttons to keep them under the three dots", "اضغط مطولاً على ثلاثة أزرار بحد أقصى لتبقى تحت النقاط الثلاث"),
+            f(I.More, "Buttons outside the menu", "أزرار خارج القائمة", "Open the three dots, tap More, then hold a button to keep it outside (up to 3)", "افتح النقاط الثلاث، واضغط المزيد، ثم اضغط مطولاً على زر لإبقائه بالخارج (حتى 3)"),
+            f(I.Grid, "Your wheel", "دائرتك", "The three dots open six buttons you choose. More shows every tool, the color picker too", "النقاط الثلاث تفتح ستة أزرار تختارها، والمزيد يعرض كل الأدوات ومنها منتقي الألوان"),
             f(I.Pen, "Low-latency ink", "رسم سريع", "Ink that keeps up with your hand", "حبر يواكب حركة يدك"),
         ),
     ),

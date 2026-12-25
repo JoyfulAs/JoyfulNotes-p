@@ -201,7 +201,7 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
                     if (outside == 0 || settings.arabic) 72.dp else maxOf(72.dp, outsideTop + 56.dp * outside),
                 )
                 if (floatingTop && !session.finding) {
-                    FloatingTop(model, open, state, dark) { model.exportAsking = true }
+                    FloatingTop(model, open)
                 }
                 if (!session.finding) Column(
                     Modifier.align(Alignment.TopEnd).padding(top = outsideTop, end = 4.dp).then(steppedBack),
@@ -252,6 +252,8 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
                     Pill(model, open, state, Modifier, compactLandscape) { peek = !peek }
                 }
             }
+            if (!focused && composing == null && !session.finding) WheelMenu(model, open, state) { model.exportAsking = true }
+            if (model.calculator) CalculatorWindow(model, open, state)
         } }
 
         if (!focused && !compactLandscape && composing == null) {
@@ -285,6 +287,21 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
         }
     }
     Dialogs(model, open, state)
+    if (session.choosingColour) {
+        // The colour goes to whichever of the two is being used to write.
+        val marking = settings.tool == Tool.HIGHLIGHT
+        AddColor(
+            if (marking) settings.highlightColor else settings.penColor, { session.choosingColour = false },
+            tr("Color picker", "منتقي الألوان"), tr("Write with it", "اكتب به"),
+        ) { picked ->
+            if (marking) settings.highlightColor = picked
+            else {
+                settings.penColor = picked
+                settings.tool = Tool.PEN
+            }
+            session.choosingColour = false
+        }
+    }
     ShareDialog(model, open)
     if (model.editingPages) PageEditor(model, open, { model.editingPages = false }) { state.jump(it, "page-editor") }
     if (model.exportAsking) {

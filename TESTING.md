@@ -113,7 +113,8 @@ Check each on a phone (portrait) and a tablet (portrait and landscape):
 - [ ] Pages pop-up on a tablet, portrait and landscape
 
 ## 0.911
-- Calculator: open it from the home screen and from a book's menu. Try sin(30), √(-4), an equation, a graph and a list of numbers, in English and Arabic.
-- Hold a menu button: it appears under the three dots. A fourth is refused. Zoom in: the lock sits below them.
+- Calculator: open it from the wheel. Move, resize, make larger, minimize and close it; the page, zoom and ink must not change. Try sin(30), √(-4), an equation, a graph and a list of numbers, in English and Arabic, upright and sideways.
+- Insert into page: with and without a text box open.
+- Wheel: hold a button under More to put it in the circle (6) or keep it outside (3). A fourth outside is refused. Zoom in: the lock sits below them.
 - Settings: Night paper (write with black ink and highlight), each accent colour, and reorder the bottom bar.
 - Compress a large PDF: the bar should move from 0 to 100%.

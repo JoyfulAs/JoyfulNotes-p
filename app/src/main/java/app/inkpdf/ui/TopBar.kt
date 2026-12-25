@@ -84,9 +84,7 @@ fun TopBar(
             Text(clock(it), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, maxLines = 1)
         }
         IconButton(onClick = { session.finding = true }) { Icon(InkIcons.Search, tr("Search", "بحث")) }
-        BookMenu(model, open, state, dark, export) { show ->
-            IconButton(onClick = show) { Icon(InkIcons.More, tr("Menu", "القائمة")) }
-        }
+        IconButton(onClick = { session.wheel = true }) { Icon(InkIcons.More, tr("Menu", "القائمة")) }
     }
 }
 
@@ -101,7 +99,7 @@ private fun nextInkView(model: AppViewModel, session: Session) {
 
 /** The two things left of the top bar when it is hidden: the way home and the menu. */
 @Composable
-fun BoxScope.FloatingTop(model: AppViewModel, open: OpenBook, state: ViewerState, dark: Boolean, export: () -> Unit) {
+fun BoxScope.FloatingTop(model: AppViewModel, open: OpenBook) {
     @Composable
     fun round(icon: ImageVector, label: String, modifier: Modifier, click: () -> Unit) {
         Box(modifier.size(48.dp).clip(CircleShape).clickable(onClick = click), contentAlignment = Alignment.Center) {
@@ -112,18 +110,14 @@ fun BoxScope.FloatingTop(model: AppViewModel, open: OpenBook, state: ViewerState
         }
     }
     round(InkIcons.Home, tr("Back", "رجوع"), Modifier.align(Alignment.TopStart).padding(2.dp)) { model.close() }
-    Box(Modifier.align(Alignment.TopEnd).padding(2.dp)) {
-        BookMenu(model, open, state, dark, export) { show ->
-            round(InkIcons.More, tr("Menu", "القائمة"), Modifier, show)
-        }
-    }
+    round(InkIcons.More, tr("Menu", "القائمة"), Modifier.align(Alignment.TopEnd).padding(2.dp)) { open.session.wheel = true }
 }
 
-private class Tile(val id: String, val icon: ImageVector, val label: String, val on: Boolean = false, val action: () -> Unit)
+internal class Tile(val id: String, val icon: ImageVector, val label: String, val on: Boolean = false, val action: () -> Unit)
 
 /** Everything that can be done with the open book, in the groups the menu shows. */
 @Composable
-private fun bookTiles(
+internal fun bookTiles(
     model: AppViewModel, open: OpenBook, state: ViewerState, export: () -> Unit, chooseSide: () -> Unit,
 ): List<List<Tile>> {
     val settings = model.settings
@@ -132,7 +126,7 @@ private fun bookTiles(
     val bookmarkName = tr("Page ", "صفحة ") + (state.current + 1)
     val page = listOf(
         Tile("search", InkIcons.Search, tr("Search", "بحث")) { session.finding = true },
-        Tile("calc", InkIcons.Calculator, tr("Calculator", "الآلة الحاسبة")) { model.calculator = true },
+        Tile("calc", InkIcons.Calculator, tr("Calculator", "الآلة الحاسبة")) { model.openCalculator() },
         Tile("bookmark", InkIcons.Bookmark, if (bookmarked) tr("Remove bookmark", "إزالة العلامة") else tr("Bookmark", "علامة"), bookmarked) {
             model.toggleBookmark(state.current, bookmarkName)
         },
@@ -182,7 +176,15 @@ private fun bookTiles(
         Tile("copy", InkIcons.Crop, tr("Copy area", "نسخ منطقة")) { settings.tool = Tool.SNIP },
         Tile("settings", InkIcons.Sliders, tr("Settings", "الإعدادات")) { model.about = true },
     )
-    return listOf(page, view, words)
+    val math = listOf(
+        Tile("colour", InkIcons.Palette, tr("Color picker", "منتقي الألوان")) { session.choosingColour = true },
+        Tile("graph", InkIcons.Graph, tr("Graph", "الرسم البياني")) { model.openCalculator("graph") },
+        Tile("convert", InkIcons.Convert, tr("Unit converter", "محول الوحدات")) { model.openCalculator("units") },
+        Tile("solve", InkIcons.Solve, tr("Equation solver", "حل المعادلات")) { model.openCalculator("solve") },
+        Tile("stats", InkIcons.Stats, tr("Statistics", "الإحصاء")) { model.openCalculator("stats") },
+        Tile("matrix", InkIcons.Matrix, tr("Matrices", "المصفوفات")) { model.openCalculator("matrix") },
+    )
+    return listOf(page, view, words, math)
 }
 
 /** The buttons the person keeps outside the menu, one under another. */
@@ -203,77 +205,6 @@ fun PinnedButtons(model: AppViewModel, open: OpenBook, state: ViewerState, expor
             Box(contentAlignment = Alignment.Center) {
                 Icon(tile.icon, null, Modifier.size(20.dp), if (tile.on) colors.primary else colors.onSurfaceVariant)
             }
-        }
-    }
-}
-
-/** Everything that acts on the open book, as a sheet of labelled icons. */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
-@Composable
-private fun BookMenu(
-    model: AppViewModel, open: OpenBook, state: ViewerState, dark: Boolean,
-    export: () -> Unit, button: @Composable (() -> Unit) -> Unit,
-) {
-    val settings = model.settings
-    var menu by remember { mutableStateOf(false) }
-    Box { button { menu = true } }
-    var choosing by remember { mutableStateOf(false) }
-    if (choosing) SideChooser(model) { choosing = false }
-    if (!menu) return
-
-    // Swipe and fit are already on the page bar unless it is the short one.
-    val groups = bookTiles(model, open, state, export) { choosing = true }
-        .map { group -> group.filter { settings.shortPageBar || (it.id != "swipe" && it.id != "fit") } }
-    var full by remember { mutableStateOf(false) }
-    val pins = MenuPins.read(settings.pinned)
-    // Choices that are flipped on and off keep the sheet open, so the result can be seen on the tile.
-    val stays = setOf("grid")
-
-    ModalBottomSheet(onDismissRequest = { menu = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 20.dp)) {
-            groups.forEachIndexed { n, tiles ->
-                if (n > 0) HorizontalDivider(Modifier.padding(vertical = 6.dp))
-                FlowRow(maxItemsInEachRow = 4, modifier = Modifier.fillMaxWidth()) {
-                    tiles.forEach { tile ->
-                        val colors = MaterialTheme.colorScheme
-                        Column(
-                            Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
-                                .combinedClickable(
-                                    onLongClick = {
-                                        val next = MenuPins.toggle(settings.pinned, tile.id)
-                                        full = next == null
-                                        if (next != null) settings.pinned = next
-                                    },
-                                    onClick = {
-                                        if (tile.id !in stays) menu = false
-                                        tile.action()
-                                    },
-                                )
-                                .padding(vertical = 8.dp),
-                            Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally,
-                        ) {
-                            Box {
-                                Box(
-                                    Modifier.size(48.dp).clip(CircleShape)
-                                        .background(if (tile.on) colors.primary.copy(alpha = 0.22f) else colors.surfaceVariant),
-                                    contentAlignment = Alignment.Center,
-                                ) { Icon(tile.icon, null, Modifier.size(22.dp), if (tile.on) colors.primary else colors.onSurface) }
-                                // A dot marks the ones that are also outside.
-                                if (tile.id in pins) Box(Modifier.align(Alignment.TopEnd).size(10.dp).clip(CircleShape).background(colors.primary))
-                            }
-                            Text(tile.label, fontSize = 12.sp, maxLines = 2, textAlign = TextAlign.Center, lineHeight = 15.sp)
-                        }
-                    }
-                    // Keeps a short last row in line with the ones above.
-                    repeat((4 - tiles.size % 4) % 4) { Spacer(Modifier.weight(1f)) }
-                }
-            }
-            Text(
-                if (full) tr("Three buttons are already outside. Hold one of them to take it back.", "هناك ثلاثة أزرار بالخارج بالفعل. اضغط مطولاً على أحدها لإعادته.")
-                else tr("Hold a button to keep it outside, under the three dots (up to 3).", "اضغط مطولاً على زر لإبقائه بالخارج تحت النقاط الثلاث (حتى 3)."),
-                Modifier.fillMaxWidth().padding(top = 8.dp), fontSize = 12.sp, textAlign = TextAlign.Center,
-                color = if (full) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
