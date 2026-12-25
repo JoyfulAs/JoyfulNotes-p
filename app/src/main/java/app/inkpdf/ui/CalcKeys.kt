@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -254,7 +255,8 @@ private fun RowScope.Cap(
     fun size(of: Dp) = with(density) { of.toSp() } // the phone's text size must not push words off a key
     val words = row >= 30.dp
     Column(Modifier.weight(key.weight).fillMaxSize().padding(horizontal = 2.dp)) {
-        if (words) Row(Modifier.fillMaxWidth().height(13.dp), Arrangement.Center, Alignment.CenterVertically) {
+        // (Unnamed to screen readers: a drawn 3 must not pass for the 3 key.)
+        if (words) Row(Modifier.fillMaxWidth().height(13.dp).clearAndSetSemantics {}, Arrangement.Center, Alignment.CenterVertically) {
             val both = key.shifted.isNotEmpty() && key.alphad.isNotEmpty()
             if (key.shiftArt != null) KeyArt(key.shiftArt, SHIFTED, 0.55f)
             else Text(key.shifted, fontSize = size(9.dp), lineHeight = size(10.dp), color = SHIFTED, maxLines = 1, softWrap = false)
@@ -279,13 +281,13 @@ private fun RowScope.Cap(
             Modifier.fillMaxWidth().weight(1f).padding(bottom = 2.dp).clip(RoundedCornerShape(9.dp)).background(face)
                 .then(if (lit) Modifier.border(3.dp, Color.White, RoundedCornerShape(9.dp)) else Modifier)
                 .clickable(onClick = click)
-                .then(if (name != null) Modifier.semantics { contentDescription = name } else Modifier),
+                .then((name ?: label.takeIf { art != null })?.let { said -> Modifier.semantics { contentDescription = said } } ?: Modifier),
             contentAlignment = Alignment.Center,
         ) {
             val scale = (row / 36.dp).coerceIn(0.65f, 1.15f)
             val letters = size(if (big) (row * 0.42f).coerceIn(12.dp, 22.dp) else (row * 0.34f).coerceIn(10.dp, 14.dp))
             when {
-                art != null -> KeyArt(art, ink, scale)
+                art != null -> Box(Modifier.clearAndSetSemantics {}) { KeyArt(art, ink, scale) }
                 label == "Ans" -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("Ans", fontSize = letters, lineHeight = letters, color = ink, maxLines = 1)
                     // The last answer, so it is known before it is used.
