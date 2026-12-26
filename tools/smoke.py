@@ -1,4 +1,6 @@
 """Installs the release APK on a running emulator and walks the main path, with screenshots."""
+import base64
+import io
 import os
 import re
 import subprocess
@@ -19,6 +21,10 @@ def adb(*args, check=True):
 def shot(name):
     with open(f"shots/{name}.png", "wb") as out:
         out.write(adb("exec-out", "screencap", "-p"))
+    # Also a small copy in the log, for looking at the screens where the artifact cannot be fetched.
+    small = io.BytesIO()
+    Image.open(f"shots/{name}.png").convert("RGB").resize((432, 960)).save(small, "JPEG", quality=55)
+    print(f"IMG {name} {base64.b64encode(small.getvalue()).decode()}", flush=True)
 
 
 def nodes():
@@ -774,5 +780,21 @@ time.sleep(2)
 layout("15-shelf")
 names = [n.get("text") or n.get("content-desc") or "" for n in nodes()]
 expect(any("(compressed)" in n for n in names), "the compressed copy is not on the shelf")
+alive()
+# The same main screens in the dark, to look at.
+adb("shell", "cmd", "uimode", "night", "yes")
+adb("shell", "am", "force-stop", APP)
+view("smoke.pdf")
+find("/ 5")
+time.sleep(3)
+layout("16-dark-reader")
+menu()
+layout("16-dark-wheel")
+adb("shell", "input", "keyevent", "4")
+time.sleep(1)
+tap("Back")
+time.sleep(2)
+layout("16-dark-home")
+adb("shell", "cmd", "uimode", "night", "no")
 alive()
 print("SMOKE TEST PASSED")
