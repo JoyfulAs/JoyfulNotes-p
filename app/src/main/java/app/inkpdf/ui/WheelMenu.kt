@@ -183,7 +183,7 @@ private fun Wheel(model: AppViewModel, across: Dp, rings: List<List<Tile?>>, shu
             }
             rings.forEachIndexed { r, ring ->
                 val wide = if (!two) 84f else if (r == 0) 62f else 66f
-                val tall = if (two) 50f else 64f
+                val tall = if (two) 58f else 66f // enough for a name on two lines
                 ring.forEachIndexed { i, tile ->
                     val angle = Math.toRadians(-90.0 + 360.0 / ring.size * i)
                     val x = half + middles[r] * cos(angle).toFloat() - wide / 2
@@ -225,7 +225,7 @@ private fun Tray(model: AppViewModel, tiles: List<Tile>, across: Dp, shut: () ->
             .padding(vertical = 6.dp, horizontal = 6.dp),
     ) {
         tiles.forEach { tile ->
-            Box(Modifier.weight(1f).height(52.dp), contentAlignment = Alignment.Center) { Gadget(model, tile, true, shut) }
+            Box(Modifier.weight(1f).height(58.dp), contentAlignment = Alignment.Center) { Gadget(model, tile, true, shut) }
         }
     }
 }
@@ -252,12 +252,12 @@ private fun Gadget(model: AppViewModel, tile: Tile, small: Boolean, shut: () -> 
                 },
             )
             .semantics(mergeDescendants = true) { contentDescription = tile.label }
-            .padding(horizontal = 6.dp, vertical = 3.dp),
+            .padding(horizontal = 6.dp, vertical = 1.dp),
         Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally,
     ) {
         // A switched-on tool sits in a filled pill, so it reads without relying on colour of a thin line.
         Box(
-            Modifier.size(if (small) 34.dp else 40.dp, if (small) 24.dp else 30.dp)
+            Modifier.size(if (small) 34.dp else 40.dp, if (small) 22.dp else 30.dp)
                 .clip(CircleShape).background(if (tile.on) MaterialTheme.colorScheme.primary else Color.Transparent),
             contentAlignment = Alignment.Center,
         ) {
