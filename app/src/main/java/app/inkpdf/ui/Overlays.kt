@@ -182,7 +182,7 @@ fun PickBar(model: AppViewModel, open: OpenBook) {
                     Box(
                         Modifier.padding(horizontal = 4.dp).size(28.dp).clip(CircleShape)
                             .background(Color(0xFF000000.toInt() or color))
-                            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
                             .clickable {
                                 model.edit(selection.page) { marks ->
                                     marks.copy(

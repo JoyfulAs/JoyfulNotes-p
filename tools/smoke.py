@@ -23,7 +23,9 @@ def shot(name):
         out.write(adb("exec-out", "screencap", "-p"))
     # Also a small copy in the log, for looking at the screens where the artifact cannot be fetched.
     small = io.BytesIO()
-    Image.open(f"shots/{name}.png").convert("RGB").resize((432, 960)).save(small, "JPEG", quality=55)
+    picture = Image.open(f"shots/{name}.png").convert("RGB")
+    picture.thumbnail((960, 960))  # keeps a sideways screen sideways
+    picture.save(small, "JPEG", quality=55)
     print(f"IMG {name} {base64.b64encode(small.getvalue()).decode()}", flush=True)
 
 

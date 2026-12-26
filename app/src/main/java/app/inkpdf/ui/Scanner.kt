@@ -249,7 +249,7 @@ fun ScanScreen(model: AppViewModel, draft: ScanDraft) {
                     val name = tr("Scanned page ", "الصفحة الممسوحة ") + (i + 1)
                     Box(
                         Modifier.width(56.dp).aspectRatio(0.75f).clip(RoundedCornerShape(6.dp))
-                            .border(2.dp, if (i == index) colors.primary else colors.outline, RoundedCornerShape(6.dp))
+                            .border(2.dp, if (i == index) colors.primary else colors.outlineVariant, RoundedCornerShape(6.dp))
                             .clickable { at = i }.semantics { contentDescription = name },
                         contentAlignment = Alignment.Center,
                     ) { thumb?.let { Image(it, null, Modifier.fillMaxSize().padding(3.dp), contentScale = ContentScale.Fit) } }

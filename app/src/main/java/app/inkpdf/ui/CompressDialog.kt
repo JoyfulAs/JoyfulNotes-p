@@ -1,5 +1,6 @@
 package app.inkpdf.ui
 
+import androidx.activity.compose.BackHandler
 import android.text.format.Formatter
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
@@ -57,8 +58,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import app.inkpdf.AppViewModel
 import app.inkpdf.OpenBook
 import app.inkpdf.Squeeze
@@ -70,24 +69,24 @@ import app.inkpdf.pdf.Priority
 @Composable
 fun CompressDialog(model: AppViewModel, open: OpenBook) {
     val stage = model.squeeze ?: return
-    Dialog(model::dropCompress, DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = model::dropCompress) { Icon(InkIcons.Close, tr("Close without saving", "إغلاق بدون حفظ")) }
-                    Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
-                        Text(tr("Compress file", "ضغط الملف"), fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
-                        Text(
-                            open.book.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
-                        )
-                    }
+    // A page over the reader, not a dialog window: a window of its own was cut off under the status bar.
+    BackHandler(onBack = model::dropCompress)
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = model::dropCompress) { Icon(InkIcons.Close, tr("Close without saving", "إغلاق بدون حفظ")) }
+                Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                    Text(tr("Compress file", "ضغط الملف"), fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
+                    Text(
+                        open.book.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
+                    )
                 }
-                when (stage) {
-                    is Squeeze.Choosing -> Levels(model, stage)
-                    is Squeeze.Working -> Waiting(model)
-                    is Squeeze.Ready -> Result(model, open, stage)
-                }
+            }
+            when (stage) {
+                is Squeeze.Choosing -> Levels(model, stage)
+                is Squeeze.Working -> Waiting(model)
+                is Squeeze.Ready -> Result(model, open, stage)
             }
         }
     }

@@ -308,13 +308,14 @@ fun TypingBar(model: AppViewModel, composing: Composing, modifier: Modifier = Mo
     }
 
     @Composable
-    fun divider() = Box(Modifier.padding(horizontal = 4.dp).width(1.dp).size(1.dp, 24.dp).background(colors.outline))
+    fun divider() = Box(Modifier.padding(horizontal = 4.dp).width(1.dp).size(1.dp, 24.dp).background(colors.outlineVariant))
 
     fun change(to: Note) { composing.note = to }
 
     Surface(modifier.fillMaxWidth(), color = colors.background, shadowElevation = 8.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            val along = rememberScrollState()
+            Row(Modifier.weight(1f).fadeEnd(along, true).horizontalScroll(along).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 // First, so they are seen without scrolling: the three other ways of putting something here.
                 named(InkIcons.Pen, tr("Pen", "قلم"), tr("Write with the pen", "الكتابة بالقلم")) {
                     model.finishTyping()
@@ -391,7 +392,7 @@ fun TypingBar(model: AppViewModel, composing: Composing, modifier: Modifier = Mo
                         key(tr("Text color ", "لون النص ") + Integer.toHexString(c), click = { change(note.copy(color = c)) }) {
                             Box(
                                 Modifier.size(28.dp).border(2.dp, if (note.color == c) colors.primary else Color.Transparent, CircleShape)
-                                    .padding(4.dp).background(rgb(c), CircleShape).border(1.dp, colors.outline, CircleShape)
+                                    .padding(4.dp).background(rgb(c), CircleShape).border(1.dp, colors.outlineVariant, CircleShape)
                             )
                         }
                     }

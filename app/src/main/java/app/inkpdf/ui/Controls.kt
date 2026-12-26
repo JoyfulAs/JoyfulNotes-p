@@ -225,7 +225,7 @@ fun PenBar(
                 }
 
             @Composable
-            fun divider() = Box(Modifier.padding(horizontal = 6.dp).width(1.dp).height(24.dp).background(colors.outline))
+            fun divider() = Box(Modifier.padding(horizontal = 6.dp).width(1.dp).height(24.dp).background(colors.outlineVariant))
 
             if (settings.barUndo) {
                 icon(InkIcons.Undo, tr("Undo stroke", "تراجع عن الخط"), enabled = model.canUndo) { model.undo()?.let(showPage) }
@@ -364,7 +364,7 @@ fun PenBar(
                     button(label, hold = { changing = choice }, click = { bar.pickColor(choice); model.offerHint(Hint.COLOUR) }) {
                         Box(
                             Modifier.size(if (compact) 29.dp else 34.dp).border(2.dp, if (on) colors.primary else Color.Transparent, CircleShape)
-                                .padding(4.dp).background(rgb(choice), CircleShape).border(1.dp, colors.outline, CircleShape)
+                                .padding(4.dp).background(rgb(choice), CircleShape).border(1.dp, colors.outlineVariant, CircleShape)
                         )
                     }
                 }

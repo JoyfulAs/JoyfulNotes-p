@@ -86,7 +86,7 @@ fun StudySheet(model: AppViewModel, close: () -> Unit) {
                                     when {
                                         picked == i -> colors.primary
                                         value > 0 -> colors.primary.copy(alpha = 0.45f)
-                                        else -> colors.outline
+                                        else -> colors.outlineVariant
                                     }
                                 )
                         )
@@ -95,7 +95,7 @@ fun StudySheet(model: AppViewModel, close: () -> Unit) {
             }
             val pages = model.studyPages[today - (minutes.lastIndex - picked)] ?: 0
             Text(
-                date(picked) + tr(": ${minutes[picked]} min, $pages pages", ": ${minutes[picked]} دقيقة، $pages صفحة"),
+                date(picked) + tr(": ${minutes[picked]} min, $pages ${if (pages == 1) "page" else "pages"}", ": ${minutes[picked]} دقيقة، $pages صفحة"),
                 fontWeight = FontWeight.SemiBold,
             )
             Text(tr("Focus timer", "مؤقت التركيز"), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)

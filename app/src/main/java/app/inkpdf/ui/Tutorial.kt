@@ -272,7 +272,8 @@ fun VisualTutorial(dark: Boolean, onFinish: () -> Unit) {
                 label = "tutorial",
             ) { shown ->
                 val lesson = LESSONS[shown]
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)) {
+                val down = rememberScrollState()
+                Column(Modifier.fillMaxSize().fadeEnd(down, false).verticalScroll(down).padding(horizontal = 24.dp)) {
                     Hero(dark, lesson.icons)
                     Spacer(Modifier.height(22.dp))
                     Text(tr(lesson.tag.first, lesson.tag.second), color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold)

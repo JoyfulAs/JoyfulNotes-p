@@ -181,7 +181,7 @@ private fun Styles(
             val shape = RoundedCornerShape(14.dp)
             Column(
                 Modifier.width(86.dp).clip(shape)
-                    .border(2.dp, if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, shape)
+                    .border(2.dp, if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, shape)
                     .clickable { pick(value) }.padding(8.dp),
                 Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally,
             ) {
@@ -296,7 +296,7 @@ private fun Presets(
             val (nib, color, width, opacity) = preset.split(",")
             Box(
                 Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF000000.toInt() or color.toInt()))
-                    .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
                     .combinedClickable(
                         onClick = { use(nib, color.toInt(), width.toFloat(), opacity.toFloat()) },
                         onLongClick = { store(list.filter { it != preset }.joinToString(";")) },

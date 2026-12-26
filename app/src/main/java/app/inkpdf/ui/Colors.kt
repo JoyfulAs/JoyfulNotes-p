@@ -55,7 +55,7 @@ private val RAINBOW = listOf(
 fun Dot(color: Int, on: Boolean, label: String, click: () -> Unit) {
     Box(
         Modifier.size(48.dp).clip(CircleShape)
-            .border(2.dp, if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline, CircleShape)
+            .border(2.dp, if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant, CircleShape)
             .clickable(onClick = click).padding(if (on) 6.dp else 3.dp)
             .background(rgb(color), CircleShape)
             .semantics { contentDescription = label }

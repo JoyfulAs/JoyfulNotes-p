@@ -182,7 +182,7 @@ private fun Wheel(model: AppViewModel, across: Dp, rings: List<List<Tile?>>, shu
                 )
             }
             rings.forEachIndexed { r, ring ->
-                val wide = if (!two) 76f else if (r == 0) 54f else 58f
+                val wide = if (!two) 84f else if (r == 0) 62f else 66f
                 val tall = if (two) 50f else 64f
                 ring.forEachIndexed { i, tile ->
                     val angle = Math.toRadians(-90.0 + 360.0 / ring.size * i)
@@ -252,7 +252,7 @@ private fun Gadget(model: AppViewModel, tile: Tile, small: Boolean, shut: () -> 
                 },
             )
             .semantics(mergeDescendants = true) { contentDescription = tile.label }
-            .padding(horizontal = 2.dp),
+            .padding(horizontal = 6.dp, vertical = 3.dp),
         Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally,
     ) {
         // A switched-on tool sits in a filled pill, so it reads without relying on colour of a thin line.
@@ -265,10 +265,6 @@ private fun Gadget(model: AppViewModel, tile: Tile, small: Boolean, shut: () -> 
                 tile.icon, null, Modifier.size(if (small) 20.dp else 24.dp),
                 if (tile.on) MaterialTheme.colorScheme.onPrimary else CHALK,
             )
-            // A dot marks the ones that are also in the circle or outside.
-            if (small && (tile.id in pins || tile.id in circle)) {
-                Box(Modifier.align(Alignment.TopEnd).size(5.dp).clip(CircleShape).background(FAINT))
-            }
         }
         Text(
             tile.label, color = CHALK, fontSize = if (small) 9.5.sp else 11.5.sp, lineHeight = if (small) 11.sp else 13.sp,

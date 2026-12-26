@@ -221,7 +221,7 @@ fun PageEditor(model: AppViewModel, open: OpenBook, close: () -> Unit, pickPage:
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF000000.toInt() or value))
                                     .border(if (color == value) 3.dp else 1.dp,
-                                        if (color == value) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                        if (color == value) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
                                         RoundedCornerShape(12.dp)).clickable(role = Role.RadioButton) { color = value }
                                     .semantics {
                                         contentDescription = name
@@ -272,7 +272,7 @@ private fun ColorPicker(selected: Int, onColorSelected: (Int) -> Unit) {
         hues.forEach { (value, name) ->
             Box(Modifier.size(32.dp).clip(CircleShape).background(Color(0xFF000000.toInt() or value))
                 .border(if (selected == value) 3.dp else 1.dp,
-                    if (selected == value) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                    if (selected == value) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
                     CircleShape).clickable(role = Role.RadioButton) { onColorSelected(value) }
                 .semantics {
                     contentDescription = name

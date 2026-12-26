@@ -1,5 +1,7 @@
 package app.inkpdf.ui
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.Icon
@@ -72,19 +74,19 @@ fun BoxScope.Eyedropper(model: AppViewModel, open: OpenBook) {
         RoundedCornerShape(20.dp), MaterialTheme.colorScheme.background, shadowElevation = 12.dp,
     ) {
         Column(
-            Modifier.widthIn(max = 420.dp).padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            Modifier.widthIn(max = 420.dp).width(IntrinsicSize.Max).padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
             Arrangement.spacedBy(6.dp),
         ) {
             val ready = picked != null && finger == null
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (ready) Box(
                     Modifier.size(40.dp).background(rgb(picked!!), CircleShape)
-                        .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
                 )
                 Text(
                     if (ready) "#" + Integer.toHexString(picked!!).padStart(6, '0').uppercase()
                     else tr("Touch a colour on the page", "المس لوناً على الصفحة"),
-                    Modifier.weight(1f, fill = false), fontWeight = FontWeight.SemiBold,
+                    Modifier.weight(1f), fontWeight = FontWeight.SemiBold,
                 )
                 IconButton({ session.picking = false }) { Icon(InkIcons.Close, tr("Cancel", "إلغاء"), Modifier.size(20.dp)) }
             }

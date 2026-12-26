@@ -227,7 +227,7 @@ fun WithSide(model: AppViewModel, modifier: Modifier, main: @Composable (Modifie
             ) {
                 Box(
                     (if (beside) Modifier.size(4.dp, 36.dp) else Modifier.size(36.dp, 4.dp))
-                        .background(MaterialTheme.colorScheme.outline, CircleShape),
+                        .background(MaterialTheme.colorScheme.outlineVariant, CircleShape),
                 )
             }
         }
@@ -402,7 +402,7 @@ private fun Floating(model: AppViewModel, side: SideBook) {
         // Only the bars and the corner take touches while touches pass through, so this Column takes none.
         Column(
             Modifier.absoluteOffset { IntOffset((x * density).roundToInt(), (y * density).roundToInt()) }
-                .size(wide.dp, tall.dp).clip(shape).border(1.dp, colors.outline, shape),
+                .size(wide.dp, tall.dp).clip(shape).border(1.dp, colors.outlineVariant, shape),
         ) {
             val move = tr("Move side PDF", "تحريك الملف الجانبي")
             Row(

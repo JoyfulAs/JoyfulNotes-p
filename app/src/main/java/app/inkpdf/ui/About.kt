@@ -247,7 +247,7 @@ private fun BarPreview(order: List<String>, moved: String?) {
     val said = tr("Bar preview: ", "معاينة الشريط: ") + tools.joinToString { it.second.second }
     Column(
         Modifier.fillMaxWidth().padding(vertical = 10.dp).clip(RoundedCornerShape(16.dp))
-            .border(1.dp, colors.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+            .border(1.dp, colors.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
             // One description for the whole picture, so its tools are not mistaken for the real ones.
             .clearAndSetSemantics { contentDescription = said },
     ) {

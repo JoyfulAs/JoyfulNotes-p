@@ -10,6 +10,7 @@
 - A tidier circle menu, smaller floating buttons on phones, and only the bookmark outside to start with (one button can be kept outside).
 - Deleting the ruler or an added page now turns the button into "Confirm?" with a line under it, with no pop-up.
 - Settings shows the bottom bar as it will look while you arrange it.
+- A polish pass: circle labels no longer cut off, softer highlight, switches that can be seen when off, plainer progress lines, and fading edges where a row or page scrolls on.
 - Typing: three more typefaces (Arvo, Grand Hotel, Young Serif), a sample beside each font's name, and Pen, Sign and Voice buttons with their names at the start of the bar.
 
 ## New in 0.913

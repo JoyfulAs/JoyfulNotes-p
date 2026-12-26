@@ -94,7 +94,7 @@ object InkIcons {
     val Camera = line("M4 8h3l2-3h6l2 3h3v11H4zM12 10a3.5 3.5 0 1 0 0 7a3.5 3.5 0 0 0 0-7z")
     val Rotate = line("M20 11a8 8 0 1 0-2.3 6.6M20 5v6h-6")
     val Compress = line("M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5")
-    val Fonts = line("M2.5 19L8 5l5.5 14M4.7 14h6.6M21.5 11v8M21.5 14a3.2 3.2 0 1 0 0 3.5")
+    val Fonts = line("M2.5 19L8 5l5.5 14M4.7 14h6.6M21.5 12.5v6.5M21.5 14a3.3 3.3 0 1 0 0 3.5")
     val Autograph = line("M3 14c3-7 6-9 6.5-6S7 15 9 15s3-5 4.500-4s0 4 2 4s2.500-2 5.500-2M3 20h18")
     val Backspace = line("M9 6h11v12H9l-6-6zM12.5 9.5l5 5m0-5-5 5")
 }

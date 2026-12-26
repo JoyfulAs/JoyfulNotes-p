@@ -400,7 +400,7 @@ private fun Toolbar(
             val alpha = if (enabled) 1f else 0.3f
             Column(
                 modifier.clip(RoundedCornerShape(12.dp))
-                    .background(if (selected) colors.primaryContainer.copy(alpha = 0.42f) else Color.Transparent)
+                    .background(if (selected) colors.primaryContainer else Color.Transparent)
                     .clickable(enabled, onClick = click)
                     .semantics { this.selected = selected },
                 Arrangement.Center, Alignment.CenterHorizontally,
@@ -410,7 +410,7 @@ private fun Toolbar(
                     if (dot != null) {
                         Box(
                             Modifier.align(Alignment.TopEnd).size((6 + 8 * width.coerceIn(0f, 1f)).dp).clip(CircleShape)
-                                .background(Color(0xFF000000.toInt() or dot)).border(1.dp, colors.outline, CircleShape)
+                                .background(Color(0xFF000000.toInt() or dot)).border(1.dp, colors.outlineVariant, CircleShape)
                         )
                     }
                 }
@@ -520,7 +520,7 @@ private fun Pages(model: AppViewModel, open: OpenBook, current: Int, edit: () ->
                             Modifier.fillMaxWidth().aspectRatio(1f / open.doc.aspects[i])
                                 .border(
                                     if (selected) 3.dp else 1.dp,
-                                    if (selected) colors.primary else colors.outline.copy(alpha = 0.6f),
+                                    if (selected) colors.primary else colors.outlineVariant.copy(alpha = 0.6f),
                                     RoundedCornerShape(6.dp),
                                 )
                                 .padding(2.dp).clip(RoundedCornerShape(5.dp)).background(Color.White)

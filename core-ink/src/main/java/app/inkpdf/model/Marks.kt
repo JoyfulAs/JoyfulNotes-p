@@ -33,7 +33,7 @@ enum class NoteFont(val title: String, val file: String?) {
     DEFAULT("Default", null),
     CAIRO("Cairo", "cairo"),
     KUFI("Kufi", "kufi"),
-    EDU("Edu AU VIC WA NT Hand", "edu"),
+    EDU("Edu Hand", "edu"),
     PLAYFAIR("Playfair Display", "playfair"),
     ARVO("Arvo", "arvo"),
     GRAND_HOTEL("Grand Hotel", "grandhotel"),
