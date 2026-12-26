@@ -6,6 +6,11 @@
 - Adding a page is quicker: the PDF is read once instead of three times.
 - New square root and delete icons on the calculator.
 - The accent color choice is gone from Settings.
+- "Compress file" (three dots, then More) makes the open file smaller. See the result before deciding, then keep it under the same name or save it as a copy. It compresses the app's own copy of the file, not the one elsewhere on your phone, and leaves pages you inserted as they are.
+- A tidier circle menu, smaller floating buttons on phones, and only the bookmark outside to start with (one button can be kept outside).
+- Deleting the ruler or an added page now turns the button into "Confirm?" with a line under it, with no pop-up.
+- Settings shows the bottom bar as it will look while you arrange it.
+- Typing: three more typefaces (Arvo, Grand Hotel, Young Serif), a sample beside each font's name, and Pen, Sign and Voice buttons with their names at the start of the bar.
 
 ## New in 0.913
 - Scanning: pinch or double tap a page to check it can be read, and retake just that page. Saved pages are sharper, and you are told when one looks blurred.

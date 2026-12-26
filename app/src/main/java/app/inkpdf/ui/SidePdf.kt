@@ -1,5 +1,6 @@
 package app.inkpdf.ui
 
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
@@ -258,7 +259,11 @@ private fun SideHeader(model: AppViewModel, side: SideBook) {
     val view = side.view
     Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background), verticalAlignment = Alignment.CenterVertically) {
         Text(side.name, Modifier.weight(1f).padding(start = 10.dp), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        TextButton({ toggleWriting(model, view) }) {
+        // Filled while the pen is working on this side, so the two states cannot be mistaken.
+        TextButton(
+            { toggleWriting(model, view) },
+            colors = if (view.writing) ButtonDefaults.filledTonalButtonColors() else ButtonDefaults.textButtonColors(),
+        ) {
             Text(if (view.writing) tr("Done", "تم") else tr("Write here", "اكتب هنا"), fontSize = 12.sp)
         }
         if (view.writing) IconButton({ model.undoSide(side) }, enabled = side.undone.isNotEmpty()) {
@@ -443,7 +448,9 @@ private fun Floating(model: AppViewModel, side: SideBook) {
                 ) {
                     Text(
                         if (view.writing) tr("Done", "تم") else tr("Write here", "اكتب هنا"),
-                        fontSize = 13.sp, color = colors.primary, maxLines = 1,
+                        Modifier.clip(CircleShape).background(if (view.writing) colors.primaryContainer else Color.Transparent)
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        fontSize = 13.sp, color = if (view.writing) colors.onPrimaryContainer else colors.primary, maxLines = 1,
                     )
                 }
                 if (view.writing) {

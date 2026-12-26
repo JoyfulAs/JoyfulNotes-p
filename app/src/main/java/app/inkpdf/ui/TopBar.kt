@@ -3,8 +3,6 @@ package app.inkpdf.ui
 import app.inkpdf.model.MenuPins
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.material3.Surface
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -65,6 +63,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.inkpdf.AppViewModel
 import app.inkpdf.OpenBook
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.border
 
 @Composable
 fun TopBar(
@@ -97,20 +99,43 @@ private fun nextInkView(model: AppViewModel, session: Session) {
     }
 }
 
+/** Phones have little page to spare, so what floats over it is drawn smaller there. */
+@Composable
+internal fun onPhone(): Boolean = LocalConfiguration.current.smallestScreenWidthDp < 600
+
+/** How much height one floating button takes: its touch area, which is larger than what is drawn. */
+@Composable
+internal fun floatingStep(): Dp = if (onPhone()) 44.dp else 48.dp
+
+/** A small see-through disc over the page. The touch area stays large enough for a thumb. */
+@Composable
+internal fun FloatingButton(
+    icon: ImageVector, label: String, modifier: Modifier = Modifier, on: Boolean = false, click: () -> Unit,
+) {
+    val source = remember { MutableInteractionSource() }
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier.size(floatingStep()).clip(CircleShape).clickable(source, null, onClick = click)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        val phone = onPhone()
+        Box(
+            Modifier.pressScale(source).size(if (phone) 32.dp else 40.dp).clip(CircleShape)
+                .background(colors.background.copy(alpha = if (phone) 0.78f else 0.9f))
+                .border(1.dp, colors.onBackground.copy(alpha = 0.14f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, null, Modifier.size(if (phone) 17.dp else 20.dp), if (on) colors.primary else colors.onBackground)
+        }
+    }
+}
+
 /** The two things left of the top bar when it is hidden: the way home and the menu. */
 @Composable
 fun BoxScope.FloatingTop(model: AppViewModel, open: OpenBook) {
-    @Composable
-    fun round(icon: ImageVector, label: String, modifier: Modifier, click: () -> Unit) {
-        Box(modifier.size(48.dp).clip(CircleShape).clickable(onClick = click), contentAlignment = Alignment.Center) {
-            Box(
-                Modifier.size(36.dp).clip(CircleShape).background(MaterialTheme.colorScheme.background.copy(alpha = 0.85f)),
-                contentAlignment = Alignment.Center,
-            ) { Icon(icon, label, Modifier.size(20.dp)) }
-        }
-    }
-    round(InkIcons.Home, tr("Back", "رجوع"), Modifier.align(Alignment.TopStart).padding(2.dp)) { model.close() }
-    round(InkIcons.More, tr("Menu", "القائمة"), Modifier.align(Alignment.TopEnd).padding(2.dp)) { open.session.wheel = true }
+    FloatingButton(InkIcons.Home, tr("Back", "رجوع"), Modifier.align(Alignment.TopStart).padding(2.dp)) { model.close() }
+    FloatingButton(InkIcons.More, tr("Menu", "القائمة"), Modifier.align(Alignment.TopEnd).padding(2.dp)) { open.session.wheel = true }
 }
 
 internal class Tile(val id: String, val icon: ImageVector, val label: String, val on: Boolean = false, val action: () -> Unit)
@@ -124,7 +149,7 @@ internal fun bookTiles(
     val session = open.session
     val bookmarked = model.bookmarked(state.current)
     val bookmarkName = tr("Page ", "صفحة ") + (state.current + 1)
-    val page = listOf(
+    val page = listOfNotNull(
         Tile("search", InkIcons.Search, tr("Search", "بحث")) { session.finding = true },
         Tile("calc", InkIcons.Calculator, tr("Calculator", "الآلة الحاسبة")) { model.openCalculator() },
         Tile("bookmark", InkIcons.Bookmark, if (bookmarked) tr("Remove bookmark", "إزالة العلامة") else tr("Bookmark", "علامة"), bookmarked) {
@@ -135,6 +160,9 @@ internal fun bookTiles(
         Tile("side", InkIcons.Pages, tr("Side PDF", "ملف جانبي"), model.side != null) {
             if (model.side != null) model.closeSide() else chooseSide()
         },
+        // A locked file is read as it is, so there is nothing to compress.
+        if (open.locked) null
+        else Tile("compress", InkIcons.Compress, tr("Compress file", "ضغط الملف")) { model.startCompress() },
     )
     val grid = when (settings.grid) {
         "LINES" -> tr("Lines", "سطور")
@@ -199,16 +227,7 @@ fun PinnedButtons(model: AppViewModel, open: OpenBook, state: ViewerState, expor
     if (pins.isEmpty()) return
     val tiles = bookTiles(model, open, state, export) { choosing = true }.flatten().associateBy { it.id }
     pins.mapNotNull { tiles[it] }.forEach { tile ->
-        val colors = MaterialTheme.colorScheme
-        Surface(
-            Modifier.size(48.dp).clip(CircleShape).clickable(onClick = tile.action)
-                .semantics { contentDescription = tile.label },
-            CircleShape, colors.background, shadowElevation = 4.dp,
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(tile.icon, null, Modifier.size(20.dp), if (tile.on) colors.primary else colors.onSurfaceVariant)
-            }
-        }
+        FloatingButton(tile.icon, tile.label, on = tile.on, click = tile.action)
     }
 }
 

@@ -221,6 +221,60 @@ class Library @Inject constructor(
     fun savePosition(id: String, page: Int, rtl: Boolean, swipe: Boolean, fitPage: Boolean) =
         later { dao.position(id, page, rtl, swipe, fitPage) }
 
+    suspend fun book(id: String): Book? = now { dao.book(id)?.toBook() }
+
+    /**
+     * Puts a compressed copy in place of the app's own copy of the file, under the same name. The file it
+     * was imported from, elsewhere on the phone, is not touched. Page order and marks stay as they are.
+     */
+    suspend fun replaceWithCompressed(id: String, compressed: File) {
+        // Beside the target first, so that a crash or a full disk leaves the old file whole.
+        val temp = File(books, "$id.compressing")
+        try {
+            compressed.copyTo(temp, overwrite = true)
+            if (!temp.renameTo(file(id))) error("Could not replace the file.")
+        } finally {
+            temp.delete()
+        }
+        // Everything made from the old file is made again when next needed.
+        matching("$id.pages-").forEach { it.delete() }
+        filled(id).delete()
+        cover(id).delete()
+        now {
+            dao.book(id)?.let { dao.save(it.copy(size = file(id).length())) }
+            Unit
+        }
+    }
+
+    /** Puts the compressed file on the shelf as a book of its own, with the marks, bookmarks and added pages. */
+    suspend fun addCompressedCopy(id: String, compressed: File, suffix: String): Book {
+        val copy = UUID.randomUUID().toString().replace("-", "")
+        try {
+            compressed.copyTo(file(copy), overwrite = true)
+            matching("$id.add-").forEach { it.copyTo(added(copy, it.name.removePrefix("$id.")), overwrite = true) }
+            formValues(id).takeIf { it.isNotEmpty() }?.let { saveFormValues(copy, it) }
+            return now {
+                val old = checkNotNull(dao.book(id))
+                val time = System.currentTimeMillis()
+                val name = old.name.replace(Regex("(?i)\\.pdf$"), "") + " ($suffix).pdf"
+                val entity = old.copy(
+                    id = copy, name = name, uri = COPY + copy, size = file(copy).length(),
+                    added = time, opened = time, hidden = false, starred = false,
+                )
+                database.withTransaction {
+                    dao.save(entity)
+                    dao.pages(id).forEach { dao.put(PageEntity(copy, it.page, it.strokes, it.notes)) }
+                    dao.bookmarks(id).forEach { dao.put(BookmarkEntity(copy, it.page, it.name, it.added)) }
+                }
+                entity.toBook()
+            }
+        } catch (e: Throwable) {
+            removeFiles(copy)
+            matching("$copy.add-").forEach { it.delete() }
+            throw e
+        }
+    }
+
     private fun matching(prefix: String) = books.listFiles { f -> f.name.startsWith(prefix) }.orEmpty()
 
     private fun removeFiles(id: String) {
@@ -238,7 +292,8 @@ class Library @Inject constructor(
      */
     fun remove(id: String) = later {
         val book = dao.book(id)
-        if (book?.isNote == true) {
+        // A compressed copy, like a note, exists nowhere else.
+        if (book?.isNote == true || book?.uri?.startsWith(COPY) == true) {
             // Removing a note from the shelf is not permanent deletion. Its PDF and inserted
             // pages are the only source copy, so keep them for a later restore/reopen.
             filled(id).delete()
@@ -448,5 +503,10 @@ class Library @Inject constructor(
             target.writeText(temp.readText())
             temp.delete()
         }
+    }
+
+    private companion object {
+        /** How a compressed copy says where it came from: nowhere that could be read again. */
+        const val COPY = "copy:"
     }
 }

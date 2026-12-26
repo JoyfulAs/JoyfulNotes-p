@@ -22,7 +22,7 @@ object BarOrder {
 
 /** Menu buttons the person has chosen: those kept outside, and those in the circle of the three dots. */
 object MenuPins {
-    const val MOST = 3
+    const val MOST = 1
     const val CIRCLE = 6
 
     fun read(saved: String, most: Int = MOST): List<String> = saved.split(',').filter { it.isNotBlank() }.distinct().take(most)

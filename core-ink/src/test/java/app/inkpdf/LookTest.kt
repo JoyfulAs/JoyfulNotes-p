@@ -27,9 +27,10 @@ class LookTest {
     }
 
     @Test
-    fun atMostThreeButtonsStayOutside() {
+    fun onlyOneButtonStaysOutside() {
         assertEquals("calc", MenuPins.toggle("", "calc"))
-        assertEquals("a,c", MenuPins.toggle("a,b,c", "b"))
-        assertNull(MenuPins.toggle("a,b,c", "d"))
+        assertEquals("", MenuPins.toggle("calc", "calc"))
+        assertEquals(listOf("a"), MenuPins.read("a,b,c"))
+        assertNull(MenuPins.toggle("a", "d"))
     }
 }

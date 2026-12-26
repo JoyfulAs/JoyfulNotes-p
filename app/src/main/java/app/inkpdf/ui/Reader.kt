@@ -1,5 +1,6 @@
 package app.inkpdf.ui
 
+import androidx.compose.foundation.layout.widthIn
 import app.inkpdf.model.BarOrder
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -200,18 +201,18 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
                 // The buttons kept outside the menu stand under its three dots, with the zoom lock below them.
                 val outside = if (session.finding) 0
                 else MenuPins.read(settings.pinned).size + if (state.zoomed) 1 else 0
-                val outsideTop = if (floatingTop) 56.dp else if (compactLandscape) 52.dp else 64.dp
+                val step = floatingStep()
+                val outsideTop = if (floatingTop) step + 4.dp else if (compactLandscape) 52.dp else 64.dp
                 // In English they share the right edge with the page scroller, which starts below them.
                 ScrubBar(
                     state, open.doc.pageCount,
-                    if (outside == 0 || settings.arabic) 72.dp else maxOf(72.dp, outsideTop + 56.dp * outside),
+                    if (outside == 0 || settings.arabic) 72.dp else maxOf(72.dp, outsideTop + step * outside),
                 )
                 if (floatingTop && !session.finding) {
                     FloatingTop(model, open)
                 }
                 if (!session.finding) Column(
                     Modifier.align(Alignment.TopEnd).padding(top = outsideTop, end = 4.dp).then(steppedBack),
-                    Arrangement.spacedBy(8.dp),
                 ) {
                     PinnedButtons(model, open, state) { model.exportAsking = true }
                     if (state.zoomed) LockButton(model)
@@ -294,6 +295,7 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
         }
     }
     Dialogs(model, open, state)
+    CompressDialog(model, open)
     ShareDialog(model, open)
     if (model.editingPages) PageEditor(model, open, { model.editingPages = false }) { state.jump(it, "page-editor") }
     if (model.exportAsking) {
@@ -313,24 +315,14 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
 private fun LockButton(model: AppViewModel) {
     val on = model.settings.zoomLock
     val label = if (on) tr("Unlock zoom", "فتح قفل التكبير") else tr("Lock zoom", "قفل التكبير")
-    Surface(
-        Modifier.size(48.dp).clip(CircleShape).clickable { model.settings.zoomLock = !on }
-            .semantics { contentDescription = label },
-        CircleShape, MaterialTheme.colorScheme.background, shadowElevation = 4.dp,
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                if (on) InkIcons.Lock else InkIcons.Unlock, null, Modifier.size(20.dp),
-                if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
+    FloatingButton(if (on) InkIcons.Lock else InkIcons.Unlock, label, on = on) { model.settings.zoomLock = !on }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Pill(model: AppViewModel, open: OpenBook, state: ViewerState, modifier: Modifier, compact: Boolean, peek: () -> Unit) {
-    val cell = Modifier.size(if (compact) 36.dp else 44.dp)
+    val phone = onPhone()
+    val cell = Modifier.size(if (compact || phone) 36.dp else 44.dp)
     val settings = model.settings
     var keypad by remember { mutableStateOf(false) }
     if (keypad) {
@@ -349,8 +341,8 @@ private fun Pill(model: AppViewModel, open: OpenBook, state: ViewerState, modifi
     val fit = tr("Switch between fit page and fit width", "التبديل بين ملاءمة الصفحة وملاءمة العرض")
 
     Surface(
-        modifier, shape = RoundedCornerShape(28.dp), shadowElevation = 6.dp,
-        color = MaterialTheme.colorScheme.background,
+        modifier, shape = RoundedCornerShape(28.dp), shadowElevation = if (phone) 3.dp else 6.dp,
+        color = MaterialTheme.colorScheme.background.copy(alpha = if (phone) 0.9f else 1f),
     ) {
         // The arrows are physical: in a right-to-left book the left arrow goes forward.
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -361,13 +353,13 @@ private fun Pill(model: AppViewModel, open: OpenBook, state: ViewerState, modifi
                 // Tap the number for the number pad; hold it to see the pages around.
                 Text(
                     (state.current + 1).toString(),
-                    Modifier.width(44.dp)
+                    Modifier.width(if (phone) 32.dp else 44.dp)
                         .combinedClickable(onLongClick = peek, onClick = { keypad = true })
                         .semantics { contentDescription = pageNumber },
-                    fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+                    fontSize = if (phone) 14.sp else 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
                 )
                 Text(
-                    "/ ${open.doc.pageCount}", fontSize = 14.sp,
+                    "/ ${open.doc.pageCount}", fontSize = if (phone) 12.sp else 14.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 IconButton(onClick = { state.goTo(state.current + if (rtlBook) -state.step else state.step) }, modifier = cell) {
@@ -467,7 +459,6 @@ private fun Pages(model: AppViewModel, open: OpenBook, current: Int, edit: () ->
     var tab by remember(open) { mutableStateOf("pages") }
     var held by remember(open) { mutableStateOf<Int?>(null) }
     var deleting by remember(open) { mutableStateOf<Int?>(null) }
-    deleting?.let { page -> ConfirmDeletePage(page, { deleting = null }) { model.editPages(PageOp.Delete(page)) } }
     val colors = MaterialTheme.colorScheme
     val pageCount = open.doc.pageCount
     Column(Modifier.fillMaxWidth().fillMaxHeight(0.72f)) {
@@ -536,14 +527,33 @@ private fun Pages(model: AppViewModel, open: OpenBook, current: Int, edit: () ->
                                 .withMarks { model.marks[i] },
                         ) {
                             image?.let { Image(it, null, Modifier.fillMaxWidth()) }
-                            DropdownMenu(held == i, { held = null }) {
+                            // One tap asks "Confirm?" in place; the next one deletes.
+                            DropdownMenu(held == i, {
+                                held = null
+                                deleting = null
+                            }) {
+                                val armed = deleting == i
                                 DropdownMenuItem(
-                                    text = { Text(tr("Delete", "حذف")) },
-                                    leadingIcon = { Icon(InkIcons.Trash, null) },
-                                    onClick = {
-                                        held = null
-                                        deleting = i
+                                    text = {
+                                        Text(
+                                            if (armed) tr("Confirm?", "تأكيد؟") else tr("Delete", "حذف"),
+                                            color = if (armed) colors.error else colors.onSurface,
+                                            fontWeight = if (armed) FontWeight.Bold else FontWeight.Normal,
+                                        )
                                     },
+                                    leadingIcon = { Icon(InkIcons.Trash, null, tint = if (armed) colors.error else colors.onSurfaceVariant) },
+                                    onClick = {
+                                        if (!armed) deleting = i
+                                        else {
+                                            held = null
+                                            deleting = null
+                                            model.editPages(PageOp.Delete(i))
+                                        }
+                                    },
+                                )
+                                if (armed) Text(
+                                    pageGoes(i), Modifier.widthIn(max = 220.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+                                    fontSize = 12.sp, lineHeight = 16.sp, color = colors.onSurfaceVariant,
                                 )
                             }
                         }

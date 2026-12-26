@@ -546,6 +546,131 @@ class AppViewModel @Inject constructor(
         }
     }
 
+    var squeeze by mutableStateOf<Squeeze?>(null)
+        private set
+    private var squeezeJob: Job? = null
+
+    /** How far the compression is, from 0 to 1. */
+    var squeezed by mutableStateOf(0f)
+        private set
+
+    private fun squeezeFolder() = File(getApplication<Application>().cacheDir, "squeeze")
+
+    fun startCompress() {
+        val current = open ?: return
+        if (current.locked || busy || squeeze != null) return
+        finishTyping()
+        stopSpeaking()
+        squeeze = Squeeze.Choosing()
+    }
+
+    /** Compresses a copy to one side; the book itself is not touched until it is kept. */
+    fun runCompress(level: CompressLevel) {
+        val current = open ?: return
+        if (squeeze !is Squeeze.Choosing) return
+        val id = current.book.id
+        squeezed = 0f
+        squeeze = Squeeze.Working(level)
+        squeezeJob = viewModelScope.launch {
+            var made: Squeeze.Ready? = null
+            try {
+                withContext(Dispatchers.IO) {
+                    val folder = squeezeFolder()
+                    folder.deleteRecursively()
+                    check(folder.mkdirs())
+                    val source = library.file(id)
+                    val out = File(folder, "$id-${System.nanoTime()}.pdf")
+                    val report = PdfTools.compress(source, out, level) {
+                        ensureActive() // this is where Cancel takes hold
+                        squeezed = it
+                    }
+                    val before = PdfDoc.open(getApplication<Application>(), source)
+                    val after = PdfDoc.open(getApplication<Application>(), out)
+                    made = Squeeze.Ready(level, out, before, after, source.length(), out.length(), report.pagesAsPictures)
+                }
+                squeeze = made
+            } catch (e: CancellationException) {
+                made?.let { release(it) }
+                throw e
+            } catch (e: ToolError) {
+                squeeze = Squeeze.Choosing(e.english to e.arabic)
+            } catch (e: Throwable) { // includes running out of memory on very large files
+                squeeze = Squeeze.Choosing(
+                    "That did not work. The file may be damaged or too large." to
+                        "لم ينجح ذلك. قد يكون الملف تالفاً أو كبيراً جداً.",
+                )
+            }
+        }
+    }
+
+    private fun release(ready: Squeeze.Ready) {
+        viewModelScope.launch {
+            ready.before.close()
+            ready.after.close()
+        }
+    }
+
+    /** Leaves "Compress file"; whatever was made is thrown away and the book stays as it was. */
+    fun dropCompress() {
+        squeezeJob?.cancel()
+        (squeeze as? Squeeze.Ready)?.let {
+            release(it)
+            it.file.delete()
+        }
+        squeeze = null
+    }
+
+    /** The compressed file takes the place of the one in the app, under the same name. */
+    fun keepCompressed() {
+        val current = open ?: return
+        val ready = squeeze as? Squeeze.Ready ?: return
+        if (busy) return
+        busy = true
+        squeeze = null
+        release(ready)
+        flush() // the page being read is saved before the book is opened again
+        val id = current.book.id
+        viewModelScope.launch {
+            var done = false
+            try {
+                withContext(Dispatchers.IO) { library.replaceWithCompressed(id, ready.file) }
+                done = true
+            } catch (e: Throwable) {
+                message = "Could not save the compressed file. Your file is unchanged." to
+                    "تعذر حفظ الملف المضغوط. ملفك لم يتغير."
+            } finally {
+                ready.file.delete()
+                busy = false
+            }
+            if (done) {
+                message = "Compressed." to "تم الضغط."
+                load { checkNotNull(library.book(id)) }
+            }
+        }
+    }
+
+    /** The compressed file goes on the shelf beside this one, which stays as it is. */
+    fun saveCompressedCopy(suffix: String) {
+        val current = open ?: return
+        val ready = squeeze as? Squeeze.Ready ?: return
+        if (busy) return
+        busy = true
+        squeeze = null
+        release(ready)
+        flush()
+        viewModelScope.launch {
+            try {
+                val copy = withContext(Dispatchers.IO) { library.addCompressedCopy(current.book.id, ready.file, suffix) }
+                message = "Saved as “${copy.name}” in your library." to "حُفظ باسم «${copy.name}» في مكتبتك."
+            } catch (e: Throwable) {
+                message = "Could not save the copy." to "تعذر حفظ النسخة."
+            } finally {
+                ready.file.delete()
+                busy = false
+            }
+        }
+    }
+
     fun saveToolResult(target: Uri?) {
         val result = toolResult ?: return
         toolResult = null
@@ -810,6 +935,7 @@ class AppViewModel @Inject constructor(
     }
 
     fun close() {
+        dropCompress()
         editingPages = false
         val current = open ?: return
         calculator = false

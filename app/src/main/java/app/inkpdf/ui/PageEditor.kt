@@ -143,16 +143,21 @@ fun PageEditor(model: AppViewModel, open: OpenBook, close: () -> Unit, pickPage:
             )
             Thumbnails(
                 Modifier.weight(1f), model, open, selected, confirmDelete,
-                { pickPage(it) },
+                {
+                    confirmDelete = null
+                    pickPage(it)
+                },
                 { index -> if (Pages.canDelete(plan, index)) confirmDelete = index },
                 { from, to -> model.editPages(PageOp.Move(from, to)) },
             )
+            val armed = selectedCanDelete && confirmDelete == selected
+            if (armed) Explain(pageGoes(selected), Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 16.dp, vertical = 8.dp))
             Surface(color = MaterialTheme.colorScheme.surfaceVariant) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     val free = !model.busy
                     @Composable
-                    fun action(icon: ImageVector, name: String, click: () -> Unit) {
-                        val tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (free) 1f else 0.38f)
+                    fun action(icon: ImageVector, name: String, color: Color = MaterialTheme.colorScheme.onSurface, click: () -> Unit) {
+                        val tint = color.copy(alpha = if (free) 1f else 0.38f)
                         Column(
                             Modifier.weight(1f).clickable(free, onClick = click).padding(vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -170,28 +175,19 @@ fun PageEditor(model: AppViewModel, open: OpenBook, close: () -> Unit, pickPage:
                     action(InkIcons.File, tr("Insert PDF", "إدراج PDF")) { adder.launch(arrayOf("application/pdf")) }
                     // Only for pages added here: pages of the original PDF are protected.
                     if (selectedCanStyle) action(InkIcons.Note, tr("Paper", "الورق")) { paperEditor = true }
-                    if (selectedCanDelete) action(InkIcons.Trash, tr("Delete", "حذف")) { confirmDelete = selected }
+                    if (selectedCanDelete) action(
+                        InkIcons.Trash, if (armed) tr("Confirm?", "تأكيد؟") else tr("Delete", "حذف"),
+                        if (armed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                    ) {
+                        if (!armed) confirmDelete = selected
+                        else {
+                            confirmDelete = null
+                            model.editPages(PageOp.Delete(selected))
+                        }
+                    }
                 }
             }
         }
-    }
-
-    confirmDelete?.let { index ->
-        AlertDialog(onDismissRequest = { confirmDelete = null },
-            title = { Text(tr("Delete added page ${index + 1}?", "حذف الصفحة المضافة ${index + 1}؟")) },
-            text = {
-                Text(
-                    tr(
-                        "Only this page will be removed. Original PDF pages are protected.",
-                        "ستُحذف هذه الصفحة فقط. صفحات PDF الأصلية محمية.",
-                    ),
-                )
-            },
-            confirmButton = { TextButton(onClick = {
-                confirmDelete = null
-                model.editPages(PageOp.Delete(index))
-            }) { Text(tr("Delete page", "حذف الصفحة")) } },
-            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text(tr("Cancel", "إلغاء")) } })
     }
 
     if (paperEditor && selectedCanStyle) {

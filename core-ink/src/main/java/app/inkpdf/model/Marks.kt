@@ -35,6 +35,9 @@ enum class NoteFont(val title: String, val file: String?) {
     KUFI("Kufi", "kufi"),
     EDU("Edu AU VIC WA NT Hand", "edu"),
     PLAYFAIR("Playfair Display", "playfair"),
+    ARVO("Arvo", "arvo"),
+    GRAND_HOTEL("Grand Hotel", "grandhotel"),
+    YOUNG_SERIF("Young Serif", "youngserif"),
 }
 
 data class PageMarks(val strokes: List<Stroke> = emptyList(), val notes: List<Note> = emptyList()) {

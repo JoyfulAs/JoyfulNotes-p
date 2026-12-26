@@ -117,6 +117,6 @@ Check each on a phone (portrait) and a tablet (portrait and landscape):
 ## 0.911
 - Calculator: open it from the wheel. Move, resize, make larger, minimize and close it; the page, zoom and ink must not change. Try sin(30), √(-4), an equation, a graph and a list of numbers, in English and Arabic, upright and sideways.
 - Insert into page: with and without a text box open.
-- Wheel: hold a button under More to put it in the circle (6) or keep it outside (3). A fourth outside is refused. Zoom in: the lock sits below them.
+- Wheel: hold a button under More to put it in the circle (6) or keep it outside (one; choosing another takes its place). Zoom in: the lock sits below them.
 - Settings: Night paper (write with black ink and highlight), each accent colour, and reorder the bottom bar.
 - Compress a large PDF: the bar should move from 0 to 100%.

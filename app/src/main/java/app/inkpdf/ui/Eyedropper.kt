@@ -1,5 +1,12 @@
 package app.inkpdf.ui
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,7 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,25 +71,32 @@ fun BoxScope.Eyedropper(model: AppViewModel, open: OpenBook) {
         Modifier.align(Alignment.BottomCenter).padding(horizontal = 8.dp, vertical = 12.dp),
         RoundedCornerShape(20.dp), MaterialTheme.colorScheme.background, shadowElevation = 12.dp,
     ) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (picked == null || finger != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(tr("Touch a colour on the page", "المس لوناً على الصفحة"))
-                    TextButton({ session.picking = false }) { Text(tr("Cancel", "إلغاء")) }
-                }
-            } else {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.size(36.dp).background(rgb(picked), CircleShape).border(1.dp, MaterialTheme.colorScheme.outline, CircleShape))
-                    Text("#" + Integer.toHexString(picked).padStart(6, '0').uppercase())
-                    TextButton({ session.picking = false }) { Text(tr("Cancel", "إلغاء")) }
-                }
-                Row {
-                    listOf(Tool.PEN to tr("Add to pen", "أضف إلى القلم"), Tool.HIGHLIGHT to tr("Add to highlighter", "أضف إلى التظليل")).forEach { (tool, name) ->
-                        TextButton({
-                            keepColour(model.settings, tool, picked)
+        Column(
+            Modifier.widthIn(max = 420.dp).padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            Arrangement.spacedBy(6.dp),
+        ) {
+            val ready = picked != null && finger == null
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (ready) Box(
+                    Modifier.size(40.dp).background(rgb(picked!!), CircleShape)
+                        .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+                )
+                Text(
+                    if (ready) "#" + Integer.toHexString(picked!!).padStart(6, '0').uppercase()
+                    else tr("Touch a colour on the page", "المس لوناً على الصفحة"),
+                    Modifier.weight(1f, fill = false), fontWeight = FontWeight.SemiBold,
+                )
+                IconButton({ session.picking = false }) { Icon(InkIcons.Close, tr("Cancel", "إلغاء"), Modifier.size(20.dp)) }
+            }
+            if (ready) Row(Modifier.padding(end = 10.dp, bottom = 6.dp), Arrangement.spacedBy(8.dp)) {
+                listOf(Tool.PEN to tr("Add to pen", "أضف إلى القلم"), Tool.HIGHLIGHT to tr("Add to highlighter", "أضف إلى التظليل")).forEach { (tool, name) ->
+                    FilledTonalButton(
+                        {
+                            keepColour(model.settings, tool, picked!!)
                             session.picking = false
-                        }) { Text(name) }
-                    }
+                        },
+                        contentPadding = PaddingValues(horizontal = 14.dp),
+                    ) { Text(name, fontSize = 13.sp, maxLines = 1) }
                 }
             }
         }

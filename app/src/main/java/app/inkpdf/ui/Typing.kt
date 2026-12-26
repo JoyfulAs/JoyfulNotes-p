@@ -1,5 +1,6 @@
 package app.inkpdf.ui
 
+import androidx.compose.foundation.layout.Column
 import app.inkpdf.model.NightPage
 import app.inkpdf.render.Fonts
 import app.inkpdf.model.NoteFont
@@ -286,6 +287,15 @@ fun TypingBar(model: AppViewModel, composing: Composing, modifier: Modifier = Mo
     fun icon(image: ImageVector, label: String, on: Boolean = false, click: () -> Unit) =
         key(label, on, click) { Icon(image, null, Modifier.size(22.dp), it) }
 
+    /** A picture with its name under it, for the buttons that are easy to take for one another. */
+    @Composable
+    fun named(image: ImageVector, name: String, label: String, click: () -> Unit) = key(label, false, click) {
+        Column(Modifier.widthIn(min = 52.dp).padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(image, null, Modifier.size(22.dp), it)
+            Text(name, color = it, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1)
+        }
+    }
+
     @Composable
     fun letter(
         text: String, label: String, bit: Int,
@@ -305,6 +315,14 @@ fun TypingBar(model: AppViewModel, composing: Composing, modifier: Modifier = Mo
     Surface(modifier.fillMaxWidth(), color = colors.background, shadowElevation = 8.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                // First, so they are seen without scrolling: the three other ways of putting something here.
+                named(InkIcons.Pen, tr("Pen", "قلم"), tr("Write with the pen", "الكتابة بالقلم")) {
+                    model.finishTyping()
+                    model.settings.tool = Tool.PEN
+                }
+                named(InkIcons.Autograph, tr("Sign", "توقيع"), tr("Signature", "توقيع")) { model.otherNote(NoteType.SIGNATURE) }
+                named(InkIcons.Mic, tr("Voice", "صوت"), tr("Voice note", "ملاحظة صوتية")) { model.otherNote(NoteType.VOICE) }
+                divider()
                 letter("B", tr("Bold", "عريض"), TextStyleBits.BOLD, FontWeight.Bold)
                 letter("I", tr("Italic", "مائل"), TextStyleBits.ITALIC, italic = true)
                 letter("U", tr("Underline", "تسطير"), TextStyleBits.UNDERLINE, line = TextDecoration.Underline)
@@ -333,9 +351,7 @@ fun TypingBar(model: AppViewModel, composing: Composing, modifier: Modifier = Mo
                 divider()
                 Box {
                     var choosing by remember { mutableStateOf(false) }
-                    key(tr("Fonts", "الخطوط"), note.font != 0, { choosing = true }) {
-                        Text(tr("Fonts", "الخطوط"), color = it, fontSize = 13.sp, maxLines = 1)
-                    }
+                    icon(InkIcons.Fonts, tr("Fonts", "الخطوط"), note.font != 0) { choosing = true }
                     DropdownMenu(choosing, { choosing = false }, properties = PopupProperties(focusable = false)) {
                         NoteFont.entries.forEachIndexed { i, font ->
                             DropdownMenuItem(
@@ -344,6 +360,14 @@ fun TypingBar(model: AppViewModel, composing: Composing, modifier: Modifier = Mo
                                         if (i == 0) tr("Default", "الافتراضي") else font.title,
                                         fontFamily = if (i == 0) null else FontFamily(Fonts.typeface(i)),
                                         color = if (note.font == i) colors.primary else colors.onSurface,
+                                    )
+                                },
+                                // A taste of the typeface itself, so they can be told apart before reading the name.
+                                leadingIcon = {
+                                    Text(
+                                        if (font == NoteFont.KUFI) "أب" else "Aa",
+                                        fontFamily = if (i == 0) null else FontFamily(Fonts.typeface(i)),
+                                        fontSize = 20.sp, color = if (note.font == i) colors.primary else colors.onSurfaceVariant,
                                     )
                                 },
                                 onClick = {
@@ -372,8 +396,6 @@ fun TypingBar(model: AppViewModel, composing: Composing, modifier: Modifier = Mo
                     }
                 }
                 divider()
-                icon(InkIcons.Pen, tr("Signature", "توقيع")) { model.otherNote(NoteType.SIGNATURE) }
-                icon(InkIcons.Mic, tr("Voice note", "ملاحظة صوتية")) { model.otherNote(NoteType.VOICE) }
                 icon(InkIcons.Trash, tr("Delete this text", "حذف هذا النص")) { model.finishTyping(delete = true) }
             }
             // Always in reach, whatever the bar is scrolled to.
