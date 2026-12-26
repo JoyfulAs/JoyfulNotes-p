@@ -6,7 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.draw.clip
@@ -148,18 +147,24 @@ private fun Modifier.twoFingers(view: SideView, move: (Offset) -> Unit) = pointe
 /** The page area with the second PDF beside it, under it, or in a window floating over it. */
 @Composable
 fun WithSide(model: AppViewModel, modifier: Modifier, main: @Composable (Modifier) -> Unit) {
-    // The page keeps its place on screen and its state however the second PDF is shown.
-    val latest by rememberUpdatedState(main)
-    val page = remember { movableContentOf<Modifier> { latest(it) } }
-    val side = model.side
-    if (side == null) {
-        page(modifier)
-        return
-    }
-    val view = side.view
-    BoxWithConstraints(modifier) {
+    // The page is composed in this one place whether or not a second PDF is open, so it keeps its state.
+    // Moving it between places left it deaf to the menu once the second PDF was closed.
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    BoxWithConstraints(modifier.onSizeChanged { size = it }) {
+        val side = model.side
         val beside = maxWidth > maxHeight || maxWidth >= 600.dp
-        var size by remember { mutableStateOf(IntSize.Zero) }
+        val docked = side?.takeIf { !it.view.over }
+        // What the page and the second PDF share once the divider has its strip.
+        val room = (if (beside) maxWidth else maxHeight) - 18.dp
+        main(
+            when {
+                docked == null -> Modifier.fillMaxSize()
+                beside -> Modifier.width(room * (1f - docked.view.share)).fillMaxHeight().clipToBounds()
+                else -> Modifier.height(room * (1f - docked.view.share)).fillMaxWidth().clipToBounds()
+            },
+        )
+        if (side == null) return@BoxWithConstraints
+        val view = side.view
         val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val divider: @Composable () -> Unit = {
             val name = tr("Resize", "تغيير المقاس")
@@ -183,27 +188,21 @@ fun WithSide(model: AppViewModel, modifier: Modifier, main: @Composable (Modifie
                 )
             }
         }
-        val all = Modifier.fillMaxSize().onSizeChanged { size = it }
         if (view.over) {
-            Box(all) {
-                page(Modifier.fillMaxSize())
-                // Out of the way while the menu is open.
-                if (model.open?.session?.wheel != true) Floating(model, side)
-            }
+            // Out of the way while the menu is open.
+            if (model.open?.session?.wheel != true) Floating(model, side)
         } else if (beside) {
-            Row(all) {
-                page(Modifier.weight(1f - view.share).fillMaxHeight().clipToBounds())
+            Row(Modifier.align(Alignment.TopEnd).width(18.dp + room * view.share).fillMaxHeight()) {
                 divider()
-                Column(Modifier.weight(view.share).fillMaxHeight()) {
+                Column(Modifier.weight(1f).fillMaxHeight()) {
                     SideHeader(model, side)
                     SidePages(model, side, Modifier.weight(1f))
                 }
             }
         } else {
-            Column(all) {
-                page(Modifier.weight(1f - view.share).fillMaxWidth().clipToBounds())
+            Column(Modifier.align(Alignment.BottomStart).height(18.dp + room * view.share).fillMaxWidth()) {
                 divider()
-                Column(Modifier.weight(view.share).fillMaxWidth()) {
+                Column(Modifier.weight(1f).fillMaxWidth()) {
                     SideHeader(model, side)
                     SidePages(model, side, Modifier.weight(1f))
                 }
