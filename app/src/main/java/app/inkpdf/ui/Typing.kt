@@ -323,32 +323,7 @@ fun TypingBar(model: AppViewModel, composing: Composing, modifier: Modifier = Mo
                 named(InkIcons.Autograph, tr("Sign", "توقيع"), tr("Signature", "توقيع")) { model.otherNote(NoteType.SIGNATURE) }
                 named(InkIcons.Mic, tr("Voice", "صوت"), tr("Voice note", "ملاحظة صوتية")) { model.otherNote(NoteType.VOICE) }
                 divider()
-                letter("B", tr("Bold", "عريض"), TextStyleBits.BOLD, FontWeight.Bold)
-                letter("I", tr("Italic", "مائل"), TextStyleBits.ITALIC, italic = true)
-                letter("U", tr("Underline", "تسطير"), TextStyleBits.UNDERLINE, line = TextDecoration.Underline)
-                letter("S", tr("Strike through", "يتوسطه خط"), TextStyleBits.STRIKE, line = TextDecoration.LineThrough)
-                icon(InkIcons.Highlight, tr("Highlight text", "تمييز النص"), composing.active(TextStyleBits.MARK)) {
-                    composing.style(TextStyleBits.MARK)
-                }
-                divider()
-                val list = Typing.listAt(composing.writing())
-                icon(InkIcons.Bullets, tr("Bullet list", "قائمة نقطية"), list == ListKind.BULLET) {
-                    composing.take(Typing.list(composing.writing(), ListKind.BULLET))
-                }
-                icon(InkIcons.Numbers, tr("Numbered list", "قائمة مرقمة"), list == ListKind.NUMBER) {
-                    composing.take(Typing.list(composing.writing(), ListKind.NUMBER))
-                }
-                icon(InkIcons.Boxes, tr("Checklist", "قائمة مهام"), list == ListKind.CHECK) {
-                    composing.take(Typing.list(composing.writing(), ListKind.CHECK))
-                }
-                if (list == ListKind.CHECK) {
-                    icon(InkIcons.Check, tr("Tick or untick", "تحديد أو إلغاء")) { composing.take(Typing.tick(composing.writing())) }
-                }
-                icon(
-                    when (note.align) { 1 -> InkIcons.AlignMiddle; 2 -> InkIcons.AlignEnd; else -> InkIcons.AlignStart },
-                    tr("Alignment", "المحاذاة"),
-                ) { change(note.copy(align = (note.align + 1) % 3)) }
-                divider()
+                // The typeface comes before the styles, where it can be found without scrolling.
                 Box {
                     var choosing by remember { mutableStateOf(false) }
                     icon(InkIcons.Fonts, tr("Fonts", "الخطوط"), note.font != 0) { choosing = true }
@@ -379,6 +354,32 @@ fun TypingBar(model: AppViewModel, composing: Composing, modifier: Modifier = Mo
                         }
                     }
                 }
+                letter("B", tr("Bold", "عريض"), TextStyleBits.BOLD, FontWeight.Bold)
+                letter("I", tr("Italic", "مائل"), TextStyleBits.ITALIC, italic = true)
+                letter("U", tr("Underline", "تسطير"), TextStyleBits.UNDERLINE, line = TextDecoration.Underline)
+                letter("S", tr("Strike through", "يتوسطه خط"), TextStyleBits.STRIKE, line = TextDecoration.LineThrough)
+                icon(InkIcons.Highlight, tr("Highlight text", "تمييز النص"), composing.active(TextStyleBits.MARK)) {
+                    composing.style(TextStyleBits.MARK)
+                }
+                divider()
+                val list = Typing.listAt(composing.writing())
+                icon(InkIcons.Bullets, tr("Bullet list", "قائمة نقطية"), list == ListKind.BULLET) {
+                    composing.take(Typing.list(composing.writing(), ListKind.BULLET))
+                }
+                icon(InkIcons.Numbers, tr("Numbered list", "قائمة مرقمة"), list == ListKind.NUMBER) {
+                    composing.take(Typing.list(composing.writing(), ListKind.NUMBER))
+                }
+                icon(InkIcons.Boxes, tr("Checklist", "قائمة مهام"), list == ListKind.CHECK) {
+                    composing.take(Typing.list(composing.writing(), ListKind.CHECK))
+                }
+                if (list == ListKind.CHECK) {
+                    icon(InkIcons.Check, tr("Tick or untick", "تحديد أو إلغاء")) { composing.take(Typing.tick(composing.writing())) }
+                }
+                icon(
+                    when (note.align) { 1 -> InkIcons.AlignMiddle; 2 -> InkIcons.AlignEnd; else -> InkIcons.AlignStart },
+                    tr("Alignment", "المحاذاة"),
+                ) { change(note.copy(align = (note.align + 1) % 3)) }
+                divider()
                 key(tr("Smaller text", "تصغير الخط"), click = { change(note.copy(size = (note.size - 0.004f).coerceAtLeast(0.016f))) }) {
                     Text("A−", color = it, fontSize = 15.sp)
                 }
