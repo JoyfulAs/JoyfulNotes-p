@@ -20,6 +20,9 @@ fun createBlankPdf(target: File, widthPt: Float, heightPt: Float) {
     }
 }
 
+/** Memory first, as that is far quicker than the disk, which only a big file spills onto. */
+private fun buffers() = MemoryUsageSetting.setupMixed(32L * 1024 * 1024)
+
 /**
  * Writes [target] with the pages listed in [plan]. The source files are only read. The original's
  * own pages are reordered in place, so its contents list and links keep working.
@@ -27,7 +30,7 @@ fun createBlankPdf(target: File, widthPt: Float, heightPt: Float) {
 fun buildPages(original: File, added: (String) -> File, plan: List<PageRef>, target: File) {
     val others = HashMap<String, PDDocument>()
     try {
-        PDDocument.load(original, MemoryUsageSetting.setupTempFileOnly()).use { doc ->
+        PDDocument.load(original, buffers()).use { doc ->
             val own = (0 until doc.numberOfPages).map { doc.getPage(it) }
             require(own.isNotEmpty()) { "The source PDF has no pages." }
             // Things a page inherits from the page tree would be lost when it is moved.
@@ -50,7 +53,7 @@ fun buildPages(original: File, added: (String) -> File, plan: List<PageRef>, tar
                     }
                     else -> {
                         val source = others.getOrPut(ref.source) {
-                            PDDocument.load(added(ref.source), MemoryUsageSetting.setupTempFileOnly())
+                            PDDocument.load(added(ref.source), buffers())
                         }
                         require(ref.index in 0 until source.numberOfPages) {
                             "The page plan refers to a missing imported page."

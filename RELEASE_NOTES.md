@@ -3,6 +3,9 @@
 - Hold the ruler or a page you added to delete it.
 - Side PDF: "Write here" writes on the second file inside its pane or window; pinch or double tap to zoom it; one button makes the floating window see-through.
 - The color picker takes a color from the page and adds it to the pen or highlighter.
+- Adding a page is quicker: the PDF is read once instead of three times.
+- New square root and delete icons on the calculator.
+- The accent color choice is gone from Settings.
 
 ## New in 0.913
 - Scanning: pinch or double tap a page to check it can be read, and retake just that page. Saved pages are sharper, and you are told when one looks blurred.

@@ -1,5 +1,10 @@
 package app.inkpdf.ui
 
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -89,11 +94,14 @@ private fun Shape(box: Item.Box, cursor: MathRow?, index: Int, size: Float, ink:
     @Composable
     fun place(i: Int, at: Float = size) = MathLine(box.rows[i], cursor, index, at, ink)
 
-    /** A root sign with a bar over what is under it. */
+    /** A root sign drawn in one stroke, as tall and as wide as what is under it. */
     @Composable
-    fun rooted() {
-        Glyph("√", size * 1.15f, ink)
-        Box(Modifier.drawBehind { drawLine(ink, Offset(-2f, 3f), Offset(this.size.width, 3f), 1.5f * density) }.padding(top = 3.dp, end = 2.dp)) { place(0) }
+    fun rooted(i: Int) {
+        val sign = (size * 0.62f).dp
+        Box(
+            Modifier.drawBehind { radical(ink, sign.toPx(), 1.7.dp.toPx()) }
+                .padding(start = sign + 1.dp, top = 5.dp, end = 4.dp, bottom = 1.dp),
+        ) { place(i) }
     }
 
     androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -103,11 +111,10 @@ private fun Shape(box: Item.Box, cursor: MathRow?, index: Int, size: Float, ink:
                 place(0)
                 Stacked(ink, { place(1, small) }, { place(2, small) })
             }
-            Template.ROOT -> rooted()
+            Template.ROOT -> rooted(0)
             Template.NROOT -> {
                 Box(Modifier.padding(bottom = (size * 0.6f).dp)) { place(0, small) }
-                Glyph("√", size * 1.15f, ink)
-                Box(Modifier.drawBehind { drawLine(ink, Offset(-2f, 3f), Offset(this.size.width, 3f), 1.5f * density) }.padding(top = 3.dp, end = 2.dp)) { place(1) }
+                rooted(1)
             }
             Template.POWER -> Box(Modifier.padding(bottom = (size * 0.75f).dp)) { place(0, small) }
             Template.LOG_BASE -> {
@@ -168,4 +175,18 @@ private fun Shape(box: Item.Box, cursor: MathRow?, index: Int, size: Float, ink:
             }
         }
     }
+}
+
+/** The radical: a short tick, down to the foot, up to the top, the bar, and its end turned down. */
+internal fun DrawScope.radical(ink: Color, sign: Float, line: Float) {
+    val half = line / 2
+    val path = Path().apply {
+        moveTo(half, size.height * 0.6f)
+        lineTo(sign * 0.26f, size.height * 0.54f)
+        lineTo(sign * 0.55f, size.height - line)
+        lineTo(sign * 0.95f, half)
+        lineTo(size.width - half, half)
+        lineTo(size.width - half, half + line * 2.2f)
+    }
+    drawPath(path, ink, style = Stroke(line, cap = StrokeCap.Round, join = StrokeJoin.Round))
 }

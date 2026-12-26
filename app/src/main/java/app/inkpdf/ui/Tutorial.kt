@@ -241,7 +241,6 @@ private val LESSONS = listOf(
             f(I.Moon, "Light or dark", "فاتح أو داكن", "Follow your phone or pick one", "حسب هاتفك أو باختيارك"),
             f(I.Read, "English or Arabic", "عربي أو إنجليزي", "The whole app, right to left included", "التطبيق كله، بما فيه الاتجاه"),
             f(I.Sliders, "Your pen bar", "شريط أقلامك", "Tap the chosen size again to change it; colours and buttons are yours too", "اضغط المقاس المختار مرة أخرى لتغييره، والألوان والأزرار كما تحب"),
-            f(I.Theme, "Accent colour", "اللون المميز", "Six colours for the buttons, in Settings", "ستة ألوان للأزرار، من الإعدادات"),
             f(I.Swipe, "Bottom bar order", "ترتيب الشريط السفلي", "Put the tools in the order you like, in Settings", "رتّب الأدوات كما تحب من الإعدادات"),
             f(I.More, "Buttons outside the menu", "أزرار خارج القائمة", "Open the three dots, tap More, then hold a button to keep it outside (up to 3)", "افتح النقاط الثلاث، واضغط المزيد، ثم اضغط مطولاً على زر لإبقائه بالخارج (حتى 3)"),
             f(I.Grid, "Your wheel", "دائرتك", "The three dots open six buttons you choose. More shows every tool, and a picker that takes a colour from the page", "النقاط الثلاث تفتح ستة أزرار تختارها، والمزيد يعرض كل الأدوات ومنها التقاط لون من الصفحة"),

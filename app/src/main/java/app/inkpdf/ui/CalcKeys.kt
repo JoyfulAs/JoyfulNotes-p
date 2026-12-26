@@ -1,5 +1,9 @@
 package app.inkpdf.ui
 
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -321,10 +325,10 @@ internal fun KeyArt(kind: String, ink: Color, s: Float) {
     }
     @Composable
     fun rooted() {
-        Mark("√", ink, 19 * s)
-        Column(verticalArrangement = Arrangement.spacedBy((2 * s).dp)) {
-            Box(Modifier.size((12 * s).dp, (1.6f * s).dp).background(ink))
-            Slot(ink, 8 * s, 10 * s, Modifier.padding(start = (1 * s).dp))
+        Canvas(Modifier.size((24 * s).dp, (20 * s).dp)) {
+            val unit = size.width / 24
+            radical(ink, 11 * unit, 1.9f * unit)
+            drawRoundRect(ink, Offset(12.5f * unit, 6 * unit), Size(8 * unit, 11.5f * unit), CornerRadius(unit))
         }
     }
     val high = Modifier.padding(bottom = (9 * s).dp)
@@ -398,21 +402,25 @@ internal fun KeyArt(kind: String, ink: Color, s: Float) {
                 Slot(ink, 8 * s, 9 * s)
                 Mark("dx", ink, 11 * s)
             }
-            // The key that takes back one thing: a flag with a cross in it.
-            "delete" -> Canvas(Modifier.size((26 * s).dp, (16 * s).dp)) {
-                val w = size.width
-                val h = size.height
-                val flag = Path().apply {
-                    moveTo(0f, h / 2)
-                    lineTo(w * 0.3f, 0f)
-                    lineTo(w, 0f)
-                    lineTo(w, h)
-                    lineTo(w * 0.3f, h)
+            // The key that takes back one thing: a solid arrow-shaped key with a cross cut out of it.
+            "delete" -> Canvas(Modifier.size((28 * s).dp, (19 * s).dp)) {
+                val unit = size.width / 28
+                val shape = Path().apply {
+                    moveTo(1.5f * unit, size.height / 2)
+                    lineTo(9.5f * unit, 1.5f * unit)
+                    lineTo(size.width - 1.5f * unit, 1.5f * unit)
+                    lineTo(size.width - 1.5f * unit, size.height - 1.5f * unit)
+                    lineTo(9.5f * unit, size.height - 1.5f * unit)
                     close()
                 }
-                drawPath(flag, ink, style = Stroke(1.6.dp.toPx()))
-                drawLine(ink, Offset(w * 0.48f, h * 0.27f), Offset(w * 0.8f, h * 0.73f), 1.6.dp.toPx())
-                drawLine(ink, Offset(w * 0.8f, h * 0.27f), Offset(w * 0.48f, h * 0.73f), 1.6.dp.toPx())
+                drawPath(shape, ink)
+                // The same outline stroked with round joins softens the corners.
+                drawPath(shape, ink, style = Stroke(3 * unit, join = StrokeJoin.Round))
+                val x = 17.5f * unit
+                val y = size.height / 2
+                val arm = 3.8f * unit
+                drawLine(CLEAR, Offset(x - arm, y - arm), Offset(x + arm, y + arm), 2.4f * unit, StrokeCap.Round)
+                drawLine(CLEAR, Offset(x + arm, y - arm), Offset(x - arm, y + arm), 2.4f * unit, StrokeCap.Round)
             }
         }
     }

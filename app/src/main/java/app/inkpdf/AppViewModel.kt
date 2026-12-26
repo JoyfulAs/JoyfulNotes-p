@@ -612,7 +612,9 @@ class AppViewModel @Inject constructor(
                 if (made is PageOp.Delete && aspects.size <= 1) return@launch
                 val before = current.book.plan.ifEmpty { Pages.encode(Pages.original(aspects.size)) }
                 val (currentPlan, op) = withContext(Dispatchers.IO) {
-                    pinPaperSizes(Pages.decode(before), made) { library.base(id, current.book.plan) }
+                    // Sizes come from the open file, so it is not read again just to measure it.
+                    val (sized, change) = sizedFrom(current.doc, Pages.decode(before), made)
+                    pinPaperSizes(sized, change) { library.base(id, current.book.plan) }
                 }
                 if (open?.session !== current.session) return@launch
                 // Protect source PDF pages at the model boundary as well as in the UI.
@@ -628,7 +630,9 @@ class AppViewModel @Inject constructor(
                 val shifted = bookmarks.mapNotNull { b -> Pages.follow(b.page, op)?.let { BookmarkEntity(b.bookId, it, b.name, b.added) } }
                 val (doc, fields) = withContext(Dispatchers.IO) {
                     library.arrange(id, encoded, plan.size, at, moved, shifted)
-                    val found = fieldsOf(id, encoded)
+                    // Blank paper brings no form fields: a file without any still has none, unread.
+                    val imports = op is PageOp.Add && op.pages.any { it.source !in PageRef.PAPERS }
+                    val found = if (current.session.fields.isEmpty() && !imports) emptyList() else fieldsOf(id, encoded)
                     if (found.isNotEmpty()) runCatching { writeFilled(id, encoded, library.formValues(id)) }
                     PdfDoc.open(getApplication<Application>(), library.current(id, encoded)) to found
                 }
@@ -654,6 +658,21 @@ class AppViewModel @Inject constructor(
                 busy = false
             }
         }
+    }
+
+    /** Gives paper pages still without a size the one they, or the page before a new one, are shown at. */
+    private fun sizedFrom(doc: PdfDoc, plan: List<PageRef>, op: PageOp): Pair<List<PageRef>, PageOp> {
+        fun sized(ref: PageRef, page: Int, turn: Int): PageRef {
+            if (ref.source !in PageRef.PAPERS || (ref.widthPt > 0f && ref.heightPt > 0f)) return ref
+            val (wide, high) = doc.size(page) ?: return ref
+            val (w, h) = if (turn % 2 == 0) wide to high else high to wide
+            return if (w in 1f..1440f && h in 1f..1440f) ref.copy(widthPt = w, heightPt = h) else ref
+        }
+        val pinned = plan.mapIndexed { i, ref -> sized(ref, i, ref.turn) }
+        val next = if (op is PageOp.Add) {
+            op.copy(pages = op.pages.map { sized(it, (op.at - 1).coerceIn(0, plan.lastIndex), 0) })
+        } else op
+        return pinned to next
     }
 
     fun createNote(title: String, template: String, backgroundArgb: Int, widthPt: Float, heightPt: Float) =

@@ -34,28 +34,12 @@ val LightColors = lightColorScheme(
     outline = Color(0xFFE3E3E4), outlineVariant = Color(0xFFE3E3E4),
 )
 
-/** An accent in the two strengths the light and dark themes need to stay readable. */
-class Accent(val id: String, val english: String, val arabic: String, val light: Color, val dark: Color)
-
-val ACCENTS = listOf(
-    Accent("RED", "Red", "أحمر", AccentLight, AccentDark),
-    Accent("ORANGE", "Orange", "برتقالي", Color(0xFFB04A00), Color(0xFFFFA24C)),
-    Accent("GREEN", "Green", "أخضر", Color(0xFF17743A), Color(0xFF4FD18B)),
-    Accent("TEAL", "Teal", "تركواز", Color(0xFF00736A), Color(0xFF4DD6C4)),
-    Accent("BLUE", "Blue", "أزرق", Color(0xFF1565C0), Color(0xFF6FB1FF)),
-    Accent("PURPLE", "Purple", "بنفسجي", Color(0xFF6A3BD1), Color(0xFFB9A0FF)),
-)
-
-/** The colours of the app with the chosen accent. */
-fun colorsFor(dark: Boolean, accent: String): ColorScheme {
-    val chosen = ACCENTS.firstOrNull { it.id == accent } ?: ACCENTS.first()
+/** The colours of the app. */
+fun colorsFor(dark: Boolean): ColorScheme {
     val base = if (dark) DarkColors else LightColors
-    val color = if (dark) chosen.dark else chosen.light
     return base.copy(
-        primary = color,
-        onPrimary = if (dark) lerp(color, Color.Black, 0.85f) else Color.White,
-        // Behind the chosen tool: the accent, washed into the background.
-        primaryContainer = lerp(base.background, color, if (dark) 0.6f else 0.45f),
+        // Behind the chosen tool: the red, washed into the background.
+        primaryContainer = lerp(base.background, base.primary, if (dark) 0.6f else 0.45f),
         onPrimaryContainer = base.onBackground,
     )
 }

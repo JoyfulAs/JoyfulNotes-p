@@ -100,23 +100,6 @@ fun About(model: AppViewModel, dark: Boolean, close: () -> Unit) {
                             FilterChip(settings.theme == value, { settings.theme = value }, { Text(label) })
                         }
                     }
-                    Text(tr("Accent colour", "اللون المميز"), Modifier.padding(top = 8.dp), fontWeight = FontWeight.Medium)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        ACCENTS.forEach { accent ->
-                            val name = tr(accent.english, accent.arabic)
-                            val chosen = settings.accent == accent.id
-                            Box(
-                                Modifier.size(48.dp).clip(CircleShape).clickable { settings.accent = accent.id }
-                                    .semantics { contentDescription = name; selected = chosen },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Box(
-                                    Modifier.size(36.dp).clip(CircleShape).background(if (dark) accent.dark else accent.light),
-                                    contentAlignment = Alignment.Center,
-                                ) { if (chosen) Icon(InkIcons.Check, null, Modifier.size(20.dp), MaterialTheme.colorScheme.onPrimary) }
-                            }
-                        }
-                    }
                 }
                 item {
                     Heading(tr("Bottom bar order", "ترتيب الشريط السفلي"))
