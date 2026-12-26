@@ -29,7 +29,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -195,17 +194,33 @@ private fun Value(value: Complex, state: CalcState) {
     }
 }
 
+private val LETTER_KEYS = listOf(
+    listOf("7", "8", "9", "÷", "⌫"),
+    listOf("4", "5", "6", "×", "AC"),
+    listOf("1", "2", "3", "−", "√"),
+    listOf("0", ".", "◀", "▶", "✓"),
+)
+
 /** CALC: a value for each letter in the line. */
 @Composable
 internal fun AskLetters(model: AppViewModel) {
     val state = model.calc
     val typed = remember(state.asking) { state.asking.associateWith { mutableStateOf("") } }
+    // The first letter is ready to be typed with the calculator's keys, under the boxes.
+    val typist = remember(state.asking) { Typist().apply { state.asking.firstOrNull()?.let { pick(it, "") } } }
     AlertDialog(
         onDismissRequest = { state.asking = emptyList() },
         title = { Text("CALC") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                typed.forEach { (name, text) -> OutlinedTextField(text.value, { text.value = it }, label = { Text("$name =") }, singleLine = true) }
+            Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+                typed.forEach { (name, text) -> KeyField(typist, name, "$name =", text.value, Modifier.fillMaxWidth()) }
+                typist.chosen?.let { name ->
+                    MiniKeys(LETTER_KEYS, 36.dp) { key ->
+                        val text = typed[name]
+                        if (key == "✓") typist.chosen = null
+                        else if (text != null) text.value = typist.press(if (key == "√") "√(" else key, text.value)
+                    }
+                }
             }
         },
         confirmButton = {
@@ -308,11 +323,20 @@ private fun Distributions() {
     var first by remember { mutableStateOf("") }
     var second by remember { mutableStateOf("") }
     var third by remember { mutableStateOf("") }
+    val typist = remember { Typist() }
+    fun read(name: String) = when (name) { "0" -> first; "1" -> second; else -> third }
+    fun write(name: String, text: String) {
+        when (name) {
+            "0" -> first = text
+            "1" -> second = text
+            else -> third = text
+        }
+    }
     fun number(text: String) = runCatching { Calc.evaluate(text).re }.getOrNull()
-    Listing {
+    Keyed(typist, ::read, ::write) { Listing {
         Row(Modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(6.dp)) {
             listOf("normal" to tr("Normal", "الطبيعي"), "binomial" to tr("Binomial", "ذو الحدين"), "poisson" to tr("Poisson", "بواسون")).forEach { (id, name) ->
-                TextButton({ kind = id; first = ""; second = ""; third = "" }) { Text(name, fontWeight = if (kind == id) FontWeight.Bold else FontWeight.Normal) }
+                TextButton({ kind = id; first = ""; second = ""; third = ""; typist.chosen = null }) { Text(name, fontWeight = if (kind == id) FontWeight.Bold else FontWeight.Normal) }
             }
         }
         val names = when (kind) {
@@ -322,10 +346,7 @@ private fun Distributions() {
         }
         names.forEachIndexed { i, name ->
             val text = listOf(first, second, third)[i]
-            OutlinedTextField(
-                text, { if (i == 0) first = it else if (i == 1) second = it else third = it },
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), label = { Text(name) }, singleLine = true,
-            )
+            KeyField(typist, "$i", name, text, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp))
         }
         val a = number(first)
         val b = number(second)
@@ -349,5 +370,5 @@ private fun Distributions() {
                 Line("P(X ≤ $k) = ${Calc.format((0..k).sumOf { j -> exact(j).takeIf { it.isFinite() } ?: 0.0 })}")
             }
         }
-    }
+    } }
 }

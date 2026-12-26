@@ -89,6 +89,13 @@ import app.inkpdf.model.eraseWhole
 import app.inkpdf.model.smooth
 import app.inkpdf.render.Painter
 import kotlin.math.ceil
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.isSpecified
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import app.inkpdf.AppViewModel
 import app.inkpdf.SideBook
 import app.inkpdf.pdf.Priority
@@ -128,20 +135,55 @@ private fun toggleWriting(model: AppViewModel, view: SideView) {
     view.writing = !view.writing
 }
 
-/** Two fingers zoom the second PDF and move about it, whether or not one finger is writing. */
-private fun Modifier.twoFingers(view: SideView, move: (Offset) -> Unit) = pointerInput(view) {
+private const val CLOSEST = 4f
+
+/**
+ * Two fingers zoom the second PDF about the point between them and move about it, whether or not one
+ * finger is writing. [at] is how far it is scrolled, and [move] scrolls it and says how far it got:
+ * the rest waits for the page to have grown.
+ */
+private fun Modifier.twoFingers(view: SideView, at: () -> Offset, move: (Offset) -> Offset) = pointerInput(view) {
     awaitEachGesture {
         awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        var pinched = false
+        var owed = Offset.Zero
         while (true) {
             val event = awaitPointerEvent(PointerEventPass.Initial)
             val down = event.changes.count { it.pressed }
             if (down == 0) break
-            if (down < 2) continue
-            view.zoom = (view.zoom * event.calculateZoom()).coerceIn(1f, 3f)
-            move(event.calculatePan())
-            event.changes.forEach { it.consume() }
+            if (down >= 2) {
+                pinched = true
+                val before = view.zoom
+                view.zoom = (before * event.calculateZoom()).coerceIn(1f, CLOSEST)
+                val grown = view.zoom / before - 1f
+                val middle = event.calculateCentroid(useCurrent = false)
+                if (middle.isSpecified) {
+                    owed += (at() + owed + middle) * grown - event.calculatePan()
+                    val left = owed - move(owed)
+                    owed = if (grown > 0f) left else Offset.Zero
+                }
+            }
+            // The finger left behind after a pinch must not drag the page away.
+            if (pinched) event.changes.forEach { it.consume() }
         }
     }
+}
+
+/** Two taps zoom in on the place tapped, and two more show the whole width again. */
+private fun Modifier.twoTaps(view: SideView, scope: CoroutineScope, at: () -> Offset, move: (Offset) -> Offset) = pointerInput(view) {
+    detectTapGestures(
+        onDoubleTap = { tapped ->
+            val before = view.zoom
+            view.zoom = if (before > 1.2f) 1f else 2.5f
+            val moved = (at() + tapped) * (view.zoom / before - 1f)
+            scope.launch {
+                // Once the page has its new size there is room to move there.
+                withFrameNanos { }
+                withFrameNanos { }
+                move(moved)
+            }
+        },
+    )
 }
 
 /** The page area with the second PDF beside it, under it, or in a window floating over it. */
@@ -306,17 +348,21 @@ private fun Modifier.writes(model: AppViewModel, side: SideBook, index: Int, liv
 private fun SidePages(model: AppViewModel, side: SideBook, modifier: Modifier) {
     val across = rememberScrollState()
     val list = rememberLazyListState()
-    BoxWithConstraints(
-        modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).clipToBounds()
-            .twoFingers(side.view) {
-                across.dispatchRawDelta(-it.x)
-                list.dispatchRawDelta(-it.y)
-            },
-    ) {
-        val wide = maxWidth * side.view.zoom
-        Box(Modifier.horizontalScroll(across)) {
-            LazyColumn(Modifier.width(wide).fillMaxHeight(), list, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(side.doc.pageCount) { SidePage(model, side, it, Modifier.fillMaxWidth()) }
+    val scope = rememberCoroutineScope()
+    val at = { Offset(across.value.toFloat(), list.firstVisibleItemScrollOffset.toFloat()) }
+    val move = { by: Offset -> Offset(across.dispatchRawDelta(by.x), list.dispatchRawDelta(by.y)) }
+    // A page has no left or right of its own; kept left to right so fingers move it the same way in Arabic.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        BoxWithConstraints(
+            modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).clipToBounds()
+                .twoFingers(side.view, at, move)
+                .then(if (side.view.writing) Modifier else Modifier.twoTaps(side.view, scope, at, move)),
+        ) {
+            val wide = maxWidth * side.view.zoom
+            Box(Modifier.horizontalScroll(across)) {
+                LazyColumn(Modifier.width(wide).fillMaxHeight(), list, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(side.doc.pageCount) { SidePage(model, side, it, Modifier.fillMaxWidth()) }
+                }
             }
         }
     }
@@ -405,8 +451,10 @@ private fun Floating(model: AppViewModel, side: SideBook) {
                         Icon(InkIcons.Undo, null, Modifier.size(20.dp))
                     }
                 } else {
-                    tool(tr("Fainter", "أكثر شفافية"), view.opacity > 0.25f, { view.opacity = (view.opacity - 0.15f).coerceAtLeast(0.2f) }) { Text("◻", fontSize = 16.sp) }
-                    tool(tr("Stronger", "أقل شفافية"), view.opacity < 1f, { view.opacity = (view.opacity + 0.15f).coerceAtMost(1f) }) { Text("◼", fontSize = 16.sp) }
+                    // One button: each tap is fainter, and after the faintest it is solid again.
+                    tool(tr("See-through", "الشفافية"), click = { view.opacity = if (view.opacity > 0.3f) view.opacity - 0.25f else 1f }) {
+                        Text("${(view.opacity * 100).roundToInt()}%", fontSize = 13.sp, maxLines = 1)
+                    }
                     tool(tr("Touch through", "اللمس للصفحة"), click = {
                         view.through = !view.through
                         // See-through to write under it, solid again to read it.
@@ -418,20 +466,23 @@ private fun Floating(model: AppViewModel, side: SideBook) {
             val sideways = rememberScrollState()
             LaunchedEffect(page) { scroll.scrollTo(0) }
             Box(Modifier.weight(1f).fillMaxWidth()) {
+                val scope = rememberCoroutineScope()
+                val at = { Offset(sideways.value.toFloat(), scroll.value.toFloat()) }
+                val drag = { by: Offset -> Offset(sideways.dispatchRawDelta(by.x), scroll.dispatchRawDelta(by.y)) }
                 BoxWithConstraints(Modifier.fillMaxSize().alpha(view.opacity).clipToBounds()) {
                     val sheet = maxWidth * view.zoom
                     if (view.through) {
                         SidePage(model, side, page, Modifier.fillMaxWidth())
                     } else {
-                        Box(
-                            Modifier.fillMaxSize().background(colors.surfaceVariant)
-                                .pointerInput(Unit) { detectTapGestures { } }
-                                .twoFingers(view) {
-                                    sideways.dispatchRawDelta(-it.x)
-                                    scroll.dispatchRawDelta(-it.y)
-                                }
-                                .verticalScroll(scroll).horizontalScroll(sideways),
-                        ) { SidePage(model, side, page, Modifier.width(sheet)) }
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Box(
+                                Modifier.fillMaxSize().background(colors.surfaceVariant)
+                                    .pointerInput(Unit) { detectTapGestures { } }
+                                    .twoFingers(view, at, drag)
+                                    .then(if (view.writing) Modifier else Modifier.twoTaps(view, scope, at, drag))
+                                    .verticalScroll(scroll).horizontalScroll(sideways),
+                            ) { SidePage(model, side, page, Modifier.width(sheet)) }
+                        }
                     }
                 }
                 val size = tr("Resize side PDF", "تغيير حجم الملف الجانبي")

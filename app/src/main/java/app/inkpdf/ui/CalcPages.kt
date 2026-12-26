@@ -16,16 +16,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -48,7 +47,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -114,17 +112,6 @@ private fun formula(text: String): Formula? = if (text.isBlank()) null else try 
 }
 
 private fun show(v: Double) = if (v.isFinite()) Calc.format(if (abs(v) < 1e-10) 0.0 else v) else "—"
-
-@Composable
-private fun Field(value: String, change: (String) -> Unit, label: String, modifier: Modifier = Modifier, lines: Int = 1, wrong: Boolean = false) {
-    OutlinedTextField(
-        value, change, modifier, label = { Text(label, maxLines = 1) }, singleLine = lines == 1, maxLines = lines,
-        isError = wrong,
-        textStyle = TextStyle(textDirection = TextDirection.Ltr, fontSize = 16.sp),
-        // The phone keyboard has the digits and signs, and one tap changes to letters.
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-    )
-}
 
 @Composable
 private fun Result(text: String) {
@@ -321,7 +308,10 @@ private val UNKNOWNS = listOf("x", "y", "z", "w")
 internal fun SolverPage(state: SolverState) {
     val together = state.kind.startsWith("s")
     val n = state.kind.removePrefix("s").toInt()
-    Scrolling {
+    val typist = remember { Typist() }
+    // Another kind of equation has other boxes, so the keys wait for one to be picked.
+    LaunchedEffect(state.kind) { typist.chosen = null }
+    Keyed(typist, { state.cells[it.toInt()] }, { name, text -> state.cells[name.toInt()] = text }) { Scrolling {
         Note(tr("One equation with powers of x", "معادلة واحدة بقوى x"))
         Chips(listOf("1" to "x", "2" to "x²", "3" to "x³", "4" to "x⁴"), state.kind) { state.kind = it }
         Note(tr("Equations solved together", "معادلات آنية"))
@@ -333,7 +323,7 @@ internal fun SolverPage(state: SolverState) {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             repeat(n + 1) { c ->
                                 val i = r * 5 + c
-                                Field(state.cells[i], { state.cells[i] = it }, if (c < n) UNKNOWNS[c] else "=", Modifier.weight(1f))
+                                KeyField(typist, "$i", if (c < n) UNKNOWNS[c] else "=", state.cells[i], Modifier.weight(1f))
                             }
                         }
                     }
@@ -347,7 +337,7 @@ internal fun SolverPage(state: SolverState) {
                     // Highest power first, as it is written.
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         (n downTo 0).forEach { power ->
-                            Field(state.cells[power], { state.cells[power] = it }, POWERS[power].ifEmpty { "c" }, Modifier.weight(1f))
+                            KeyField(typist, "$power", POWERS[power].ifEmpty { "c" }, state.cells[power], Modifier.weight(1f))
                         }
                     }
                     Result((n downTo 0).joinToString(" + ") { "(${state.cells[it].ifBlank { "0" }})${POWERS[it]}" } + " = 0")
@@ -370,17 +360,17 @@ internal fun SolverPage(state: SolverState) {
                 }
             }
         }
-    }
+    } }
 }
 
 @Composable
-private fun Grid(cells: MutableList<String>, size: Int, name: String) {
+private fun Grid(typist: Typist, cells: List<String>, size: Int, name: String) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         repeat(size) { r ->
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 repeat(size) { c ->
                     val i = r * 3 + c
-                    Field(cells[i], { cells[i] = it }, "$name${r + 1}${c + 1}", Modifier.weight(1f))
+                    KeyField(typist, "$name$i", "$name${r + 1}${c + 1}", cells[i], Modifier.weight(1f))
                 }
             }
         }
@@ -402,7 +392,11 @@ internal fun MatrixPage(state: MatrixState) {
         return if (rows.all { row -> row.all { it != null } }) rows.map { row -> row.map { it!! } } else null
     }
     val two = state.work in listOf("+", "−", "×", "vectors")
-    Scrolling {
+    val typist = remember { Typist() }
+    LaunchedEffect(state.work, size) { typist.chosen = null }
+    // A box is named by its matrix and its place: a4, b0.
+    fun cells(name: String) = if (name[0] == 'a') state.a else state.b
+    Keyed(typist, { cells(it)[it.drop(1).toInt()] }, { name, text -> cells(name)[name.drop(1).toInt()] = text }) { Scrolling {
         Chips(listOf("2" to "2×2", "3" to "3×3"), size.toString()) { state.size = it.toInt() }
         Chips(
             listOf(
@@ -416,12 +410,12 @@ internal fun MatrixPage(state: MatrixState) {
                 if (state.work == "vectors") {
                     listOf(state.a to "a", state.b to "b").forEach { (cells, name) ->
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            repeat(size) { c -> Field(cells[c], { cells[c] = it }, "$name ${UNKNOWNS[c]}", Modifier.weight(1f)) }
+                            repeat(size) { c -> KeyField(typist, "$name$c", "$name ${UNKNOWNS[c]}", cells[c], Modifier.weight(1f)) }
                         }
                     }
                 } else {
-                    Grid(state.a, size, "a")
-                    if (two) Grid(state.b, size, "b")
+                    Grid(typist, state.a, size, "a")
+                    if (two) Grid(typist, state.b, size, "b")
                 }
                 val a = read(state.a)
                 val b = read(state.b)
@@ -448,7 +442,7 @@ internal fun MatrixPage(state: MatrixState) {
                 }
             }
         }
-    }
+    } }
 }
 
 private fun list(text: String): List<Double>? {
@@ -459,12 +453,16 @@ private fun list(text: String): List<Double>? {
 
 @Composable
 internal fun DataPage(state: DataState) {
-    Scrolling {
-        Note(tr("Type the values with spaces or commas between them. Add y to fit a straight line.", "اكتب القيم وبينها مسافات أو فواصل. أضف y لإيجاد خط الانحدار."))
+    val typist = remember { Typist() }
+    Keyed(
+        typist, { if (it == "x") state.x else state.y }, { name, text -> if (name == "x") state.x = text else state.y = text },
+        LIST_KEYS,
+    ) { Scrolling {
+        Note(tr("Type the values with commas between them. Add y to fit a straight line.", "اكتب القيم وبينها فواصل. أضف y لإيجاد خط الانحدار."))
         val x = list(state.x)
         val y = list(state.y)
-        Field(state.x, { state.x = it }, "x", Modifier.fillMaxWidth(), lines = 4, wrong = x == null)
-        Field(state.y, { state.y = it }, "y", Modifier.fillMaxWidth(), lines = 4, wrong = y == null)
+        KeyField(typist, "x", "x", state.x, Modifier.fillMaxWidth(), lines = 4, wrong = x == null)
+        KeyField(typist, "y", "y", state.y, Modifier.fillMaxWidth(), lines = 4, wrong = y == null)
         CalcTools.stats(x.orEmpty())?.let { s ->
             Result("n = ${s.count}")
             Result("Σx = ${show(s.sum)}      Σx² = ${show(s.squares)}")
@@ -482,7 +480,7 @@ internal fun DataPage(state: DataState) {
                 Result("r = ${show(line.r)}")
             }
         }
-    }
+    } }
 }
 
 internal val CONSTANTS = listOf(

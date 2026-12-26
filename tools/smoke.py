@@ -478,6 +478,16 @@ for key in ("AC", "7", "÷", "2", "Equals"):
     tap(key)
 find("Answer 3.5")
 layout("8f-simple")
+# Every key but the five left out, and no phone keyboard anywhere in the calculator.
+for key in ("Fraction", "SHIFT", "CALC", "MODE", "Power"):
+    find(key)
+expect(not any(n.get("content-desc") in ("Integral", "Log of a base", "2nd") for n in nodes()), "a key that was to go is still there")
+tap("MODE")
+tap("Equations")
+tap("c")
+tap("Pad 5")
+layout("8f-solve-keys")
+tap("Tab Calc")
 tap("All keys")
 # Graph and Convert are typed with the calculator's own keys.
 tap("Tab Graph")
@@ -558,6 +568,8 @@ adb("shell", "input", "swipe", str(x - 350), str(y - 250), str(x - 100), str(y -
 find("Undo side writing")
 layout("8n-write-here")
 tap("Done")
+tap("See-through")
+find("75%")
 tap("Touch through")
 layout("8n-through")
 adb("shell", "settings", "put", "system", "user_rotation", "1")

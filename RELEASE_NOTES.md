@@ -1,7 +1,7 @@
 ## New in 0.914
-- Calculator: every key drawn as on a school calculator, with a 2nd key and recurring decimals. It can be made small and never scrolls, has a simple keypad (123), shows what Ans stands for, and types Graph and Convert with its own keys.
+- Calculator: every key drawn as on a school calculator, with a 2nd key and recurring decimals. It can be made small and never scrolls, has a compact keypad (123) without 2nd, x⁻¹, log, ln and ∫dx; every box in it is filled with its own keys, shows what Ans stands for, and types Graph and Convert with its own keys.
 - Hold the ruler or a page you added to delete it.
-- Side PDF: "Write here" writes on the second file inside its pane or window; pinch to zoom it.
+- Side PDF: "Write here" writes on the second file inside its pane or window; pinch or double tap to zoom it; one button makes the floating window see-through.
 - The color picker takes a color from the page and adds it to the pen or highlighter.
 
 ## New in 0.913

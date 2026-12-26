@@ -6,6 +6,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -37,6 +40,8 @@ import androidx.compose.ui.unit.sp
 
 /** Written whole by one key, and taken back whole. */
 private val WORDS = listOf("sqrt(", "√(", "sin(", "cos(", "tan(", "abs(", "log(", "ln(")
+
+private val ARTS = mapOf("^" to "power", "^2" to "square", "√" to "root", "|x|" to "abs", "⌫" to "delete")
 
 /** Which box the calculator's own keys are writing into, and where in it. */
 internal class Typist {
@@ -90,7 +95,7 @@ internal class Typist {
 @Composable
 internal fun KeyField(
     typist: Typist, name: String, label: String, value: String, modifier: Modifier = Modifier,
-    wrong: Boolean = false, replace: Boolean = false,
+    wrong: Boolean = false, replace: Boolean = false, lines: Int = 1,
 ) {
     val colors = MaterialTheme.colorScheme
     val on = typist.chosen == name
@@ -102,13 +107,15 @@ internal fun KeyField(
         modifier.clip(RoundedCornerShape(10.dp)).border(if (on) 2.dp else 1.dp, edge, RoundedCornerShape(10.dp))
             .clickable { typist.pick(name, value, replace) }
             .semantics { contentDescription = label }
-            .padding(horizontal = 12.dp, vertical = 5.dp),
+            .padding(horizontal = 8.dp, vertical = 5.dp),
     ) {
         Text(label, fontSize = 11.sp, color = if (on) colors.primary else colors.onSurfaceVariant, maxLines = 1)
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Text(
                 if (on) value.substring(0, at) + "|" + value.substring(at) else value,
-                Modifier.fillMaxWidth().horizontalScroll(across), fontSize = 17.sp, maxLines = 1, softWrap = false,
+                // A list of values wraps onto more lines; anything else slides sideways.
+                if (lines == 1) Modifier.fillMaxWidth().horizontalScroll(across) else Modifier.fillMaxWidth(),
+                fontSize = 17.sp, maxLines = lines, softWrap = lines > 1,
             )
         }
     }
@@ -147,9 +154,42 @@ internal fun MiniKeys(rows: List<List<String>>, height: Dp, press: (String) -> U
                             contentAlignment = Alignment.Center,
                         ) {
                             val letters = with(density) { (height * 0.4f).coerceIn(9.dp, 18.dp).toSp() }
-                            Text(key, fontSize = letters, color = Color.White, maxLines = 1, softWrap = false)
+                            // Keys that write a shape show it, as the calculator's own do.
+                            val art = ARTS[key]
+                            if (art != null) Box(Modifier.clearAndSetSemantics {}) { KeyArt(art, Color.White, (height / 36.dp).coerceIn(0.65f, 1.1f)) }
+                            else Text(key, fontSize = letters, color = Color.White, maxLines = 1, softWrap = false)
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+private val NUMBER_KEYS = listOf(
+    listOf("7", "8", "9", "÷", "⌫", "AC"),
+    listOf("4", "5", "6", "×", "(", ")"),
+    listOf("1", "2", "3", "−", "√", "^"),
+    listOf("0", ".", "+", "◀", "▶", "✓"),
+)
+
+/** Lists of values need the comma that keeps them apart. */
+internal val LIST_KEYS = NUMBER_KEYS.map { row -> row.map { if (it == "^") "," else it } }
+
+/** A page whose boxes are all filled with the calculator's own keys, which wait under it. */
+@Composable
+internal fun Keyed(
+    typist: Typist, read: (String) -> String, write: (String, String) -> Unit,
+    keys: List<List<String>> = NUMBER_KEYS, content: @Composable () -> Unit,
+) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val height = (maxHeight * 0.48f / keys.size).coerceIn(24.dp, 42.dp)
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f)) { content() }
+            typist.chosen?.let { name ->
+                MiniKeys(keys, height) { key ->
+                    if (key == "✓") typist.chosen = null
+                    else write(name, typist.press(if (key == "√") "√(" else key, read(name)))
                 }
             }
         }

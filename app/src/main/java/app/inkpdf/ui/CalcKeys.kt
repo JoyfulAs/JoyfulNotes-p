@@ -182,24 +182,14 @@ internal fun Keys(model: AppViewModel, flat: Boolean, actions: @Composable () ->
     }
     fun lit(key: Key) = (key === shift && state.shift) || (key === alpha && state.alpha) || (key === second && state.second)
 
-    // Plain sums: the digits, the four signs, brackets and per cent.
-    fun d(n: String) = Key(n, { type(n) }, face = DIGIT)
-    fun op(label: String, code: String) = Key(label, { type(label, code, true) }, face = DIGIT)
-    val plain = listOf(
-        listOf(
-            Key("AC", { state.clear() }, face = CLEAR),
-            Key("(", { type("(") }), Key(")", { type(")") }),
-            Key("⌫", { state.delete() }, face = CLEAR, words = "Delete", art = "delete"),
-        ),
-        listOf(d("7"), d("8"), d("9"), op("÷", "/")),
-        listOf(d("4"), d("5"), d("6"), op("×", "*")),
-        listOf(d("1"), d("2"), d("3"), op("−", "-")),
-        listOf(d("0"), d("."), Key("%", { type("%", carries = true) }, face = DIGIT), op("+", "+")),
-        listOf(Key("Ans", { type("Ans") }, face = DIGIT), Key("=", { state.work(unit) }, face = DIGIT, weight = 2f, words = equals)),
-    )
-    val rows = if (simple) plain else science + numbers
+    // The simple keypad is every key but 2nd, x⁻¹, the logarithms and the integral, packed closer:
+    // the keys that were round the pad and the first row share the two rows at the top.
+    val top = science[0]
+    val leftOfPad = if (simple) listOf(shift, alpha, calc, top[0]) else listOf(shift, alpha, calc, integral)
+    val rightOfPad = if (simple) listOf(mode, top[1], top[2], top[3]) else listOf(mode, second, inverse, logBase)
+    val rows = (if (simple) science.drop(1) else science) + numbers
     // SHIFT, ALPHA and the keys either side of the round pad take two rows more.
-    val count = rows.size + if (simple) 0 else 2
+    val count = rows.size + 2
 
     val answer = Calc.format(state.answer)
     val last = if (answer.length > 9) answer.take(8) + "…" else answer
@@ -208,25 +198,25 @@ internal fun Keys(model: AppViewModel, flat: Boolean, actions: @Composable () ->
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val tall = maxHeight
-            val screen = (tall * 0.22f).coerceIn(72.dp, 120.dp)
-            val row = if (flat) (tall - 6.dp) / count else minOf((tall - screen - 4.dp) / count, if (simple) 68.dp else 56.dp)
+            val screen = (tall * 0.22f).coerceIn(if (simple) 60.dp else 72.dp, if (simple) 100.dp else 120.dp)
+            val row = if (flat) (tall - 6.dp) / count else minOf((tall - screen - 4.dp) / count, if (simple) 40.dp else 56.dp)
 
             @Composable
             fun ColumnScope.keys() {
-                if (!simple) Row(Modifier.fillMaxWidth().weight(2f)) {
+                Row(Modifier.fillMaxWidth().weight(2f)) {
                     @Composable
                     fun RowScope.side(keys: List<Key>) = Column(Modifier.weight(2f)) {
                         keys.chunked(2).forEach { pair ->
-                            Row(Modifier.weight(1f)) { pair.forEach { key -> Cap(key, tap(key), lit(key), row, state, last) } }
+                            Row(Modifier.weight(1f)) { pair.forEach { key -> Cap(key, tap(key), lit(key), row, state, last, small = simple) } }
                         }
                     }
-                    side(listOf(shift, alpha, calc, integral))
+                    side(leftOfPad)
                     Pad(state, minOf(40.dp, row), Modifier.weight(2f).fillMaxSize())
-                    side(listOf(mode, second, inverse, logBase))
+                    side(rightOfPad)
                 }
                 rows.forEach { keys ->
                     Row(Modifier.fillMaxWidth().weight(1f)) {
-                        keys.forEach { key -> Cap(key, tap(key), lit(key), row, state, last, big = simple || keys.size == 5) }
+                        keys.forEach { key -> Cap(key, tap(key), lit(key), row, state, last, big = keys.size == 5, small = simple) }
                     }
                 }
             }
@@ -250,10 +240,12 @@ internal fun Keys(model: AppViewModel, flat: Boolean, actions: @Composable () ->
 @Composable
 private fun RowScope.Cap(
     key: Key, click: () -> Unit, lit: Boolean, row: Dp, state: CalcState, answer: String, big: Boolean = false,
+    /** No words above the key; SHIFT and ALPHA show them on the key itself. */
+    small: Boolean = false,
 ) {
     val density = LocalDensity.current
     fun size(of: Dp) = with(density) { of.toSp() } // the phone's text size must not push words off a key
-    val words = row >= 30.dp
+    val words = !small && row >= 30.dp
     Column(Modifier.weight(key.weight).fillMaxSize().padding(horizontal = 2.dp)) {
         // (Unnamed to screen readers: a drawn 3 must not pass for the 3 key.)
         if (words) Row(Modifier.fillMaxWidth().height(13.dp).clearAndSetSemantics {}, Arrangement.Center, Alignment.CenterVertically) {
@@ -289,10 +281,13 @@ private fun RowScope.Cap(
             when {
                 art != null -> Box(Modifier.clearAndSetSemantics {}) { KeyArt(art, ink, scale) }
                 label == "Ans" -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Ans", fontSize = letters, lineHeight = letters, color = ink, maxLines = 1)
+                    // Both lines are sized from the button itself, so the answer is never cut off.
+                    val high = row - (if (words) 13.dp else 0.dp) - 2.dp
+                    val name = size((high * 0.46f).coerceAtMost(18.dp))
+                    Text("Ans", fontSize = name, lineHeight = name, color = ink, maxLines = 1)
                     // The last answer, so it is known before it is used.
-                    val small = size((row * 0.22f).coerceIn(7.dp, 11.dp))
-                    Text(answer, fontSize = small, lineHeight = small, color = ink.copy(alpha = 0.7f), maxLines = 1, softWrap = false)
+                    val under = size((high * 0.34f).coerceAtMost(12.dp))
+                    Text(answer, fontSize = under, lineHeight = under, color = ink.copy(alpha = 0.75f), maxLines = 1, softWrap = false)
                 }
                 else -> Text(label, maxLines = 1, softWrap = false, fontSize = letters, color = ink)
             }
@@ -315,7 +310,7 @@ private fun Mark(text: String, ink: Color, size: Float, modifier: Modifier = Mod
 
 /** The keys that write a shape show the shape, as on a school calculator. [s] sizes the drawing. */
 @Composable
-private fun KeyArt(kind: String, ink: Color, s: Float) {
+internal fun KeyArt(kind: String, ink: Color, s: Float) {
     @Composable
     fun over() {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy((2 * s).dp)) {

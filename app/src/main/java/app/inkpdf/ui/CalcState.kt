@@ -48,8 +48,6 @@ class CalcState {
     /** What Ans was when the line was worked out, so the finished line still shows it. */
     private var usedAnswer by mutableStateOf(Complex(0.0))
     val ansShown get() = if (finished) usedAnswer else answer
-    /** The simple keypad: answers are decimals, as there is no key to change them. */
-    var plain = false
     /** The keys show their second jobs and stay that way, the 2nd key. */
     var second by mutableStateOf(false)
     val letters = mutableStateMapOf<String, Complex>()
@@ -233,7 +231,7 @@ class CalcState {
         val code = input.code()
         forget()
         usedAnswer = answer
-        writing = if (plain) Writing.DECIMAL else Writing.EXACT
+        writing = Writing.EXACT
         return try {
             val pair = Regex("^(Pol|Rec)\\((.*)\\)$").find(code)
             when {
