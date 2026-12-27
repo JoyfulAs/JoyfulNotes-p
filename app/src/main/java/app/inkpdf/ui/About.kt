@@ -139,6 +139,7 @@ fun About(model: AppViewModel, dark: Boolean, close: () -> Unit) {
                 item {
                     Heading(tr("Room for the page", "مساحة الصفحة"))
                     Option(tr("Hide the top bar (Back and Menu float in the corners)", "إخفاء الشريط العلوي (يظهر زرا الرجوع والقائمة في الزاويتين)"), settings.hideTopBar) { settings.hideTopBar = it }
+                    Option(tr("Floating bottom bar", "شريط سفلي عائم"), settings.floatingBar) { settings.floatingBar = it }
                     Option(tr("Short pen bar", "شريط أقلام قصير"), settings.shortPenBar) { settings.shortPenBar = it }
                     Option(tr("Short page bar (swipe and fit move to Menu)", "شريط صفحات قصير (السحب والملاءمة في القائمة)"), settings.shortPageBar) { settings.shortPageBar = it }
                     Option(tr("Tabs: keep several books open along the top", "التبويبات: إبقاء عدة كتب مفتوحة في الأعلى"), settings.multiTabs) { settings.multiTabs = it }

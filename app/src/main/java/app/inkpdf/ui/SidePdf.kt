@@ -195,6 +195,14 @@ fun WithSide(model: AppViewModel, modifier: Modifier, main: @Composable (Modifie
     var size by remember { mutableStateOf(IntSize.Zero) }
     BoxWithConstraints(modifier.onSizeChanged { size = it }) {
         val side = model.side
+        val tool = model.settings.tool
+        LaunchedEffect(side, tool) {
+            val view = side?.view ?: return@LaunchedEffect
+            if (view.writing && tool != Tool.PEN && tool != Tool.HIGHLIGHT && tool != Tool.ERASE) {
+                view.writing = false
+                view.toolBefore = null
+            }
+        }
         val beside = maxWidth > maxHeight || maxWidth >= 600.dp
         val docked = side?.takeIf { !it.view.over }
         // What the page and the second PDF share once the divider has its strip.

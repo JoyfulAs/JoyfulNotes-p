@@ -1,5 +1,9 @@
 package app.inkpdf.ui
 
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.layout.widthIn
 import app.inkpdf.model.BarOrder
 import androidx.compose.foundation.layout.fillMaxSize
@@ -162,6 +166,9 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
     }
 
     val floatingTop = settings.hideTopBar
+    val floatingBar = settings.floatingBar && !focused && composing == null
+    val room = if (floatingBar) FLOATING_ROOM else 0.dp
+    state.under = with(LocalDensity.current) { room.toPx() }
     // While a line is being drawn the floating bars step back, so the page under them shows.
     val steppedBack = Modifier.graphicsLayer { alpha = if (settings.fadeBars && session.live != null) 0.15f else 1f }
 
@@ -207,6 +214,7 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
                 ScrubBar(
                     state, open.doc.pageCount,
                     if (outside == 0 || settings.arabic) 72.dp else maxOf(72.dp, outsideTop + step * outside),
+                    room,
                 )
                 if (floatingTop && !session.finding) {
                     FloatingTop(model, open)
@@ -238,7 +246,7 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
                     HintCard(it, Modifier.align(Alignment.TopCenter).padding(top = if (compactLandscape) 56.dp else 68.dp), model::closeHint)
                 }
                 Column(
-                    Modifier.align(Alignment.BottomCenter).padding(bottom = if (compactLandscape) 4.dp else 8.dp).then(steppedBack),
+                    Modifier.align(Alignment.BottomCenter).padding(bottom = room + if (compactLandscape) 4.dp else 8.dp).then(steppedBack),
                     Arrangement.spacedBy(if (compactLandscape) 4.dp else 8.dp), Alignment.CenterHorizontally,
                 ) {
                     PickBar(model, open)
@@ -258,17 +266,22 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
                     }
                     Pill(model, open, state, Modifier, compactLandscape) { peek = !peek }
                 }
+                if (floatingBar) Toolbar(
+                    model, openSheet = { sheet = it }, showPage = { if (it != state.current) state.goTo(it) },
+                    compact = compactLandscape, floating = true,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = if (compactLandscape) 2.dp else 6.dp).then(steppedBack),
+                )
             }
             if (!focused && composing == null && !session.finding) WheelMenu(model, open, state) { model.exportAsking = true }
             if (model.calculator) CalculatorWindow(model, open, state)
             Eyedropper(model, open)
         } }
 
-        if (!focused && !compactLandscape && composing == null) {
+        if (!focused && !compactLandscape && composing == null && !floatingBar) {
             Toolbar(model, openSheet = { sheet = it }, showPage = { if (it != state.current) state.goTo(it) })
         }
     } }
-    if (compactLandscape && !focused && composing == null) {
+    if (compactLandscape && !focused && composing == null && !floatingBar) {
         Row(Modifier.safeDrawingPadding()) {
             page(Modifier.weight(1f))
             Toolbar(model, openSheet = { sheet = it }, showPage = { if (it != state.current) state.goTo(it) }, compact = true, vertical = true)
@@ -283,7 +296,12 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
             onDismissRequest = { sheet = null },
         ) {
             when (which) {
-                Sheet.TOOL -> ToolSettings(settings)
+                Sheet.TOOL -> ToolSettings(settings) {
+                    PenBar(
+                        model, open, {}, {},
+                        compact = compactLandscape, tight = floatingTop, preview = true,
+                    )
+                }
                 Sheet.PAGES -> Pages(model, open, state.current, {
                     sheet = null
                     model.editingPages = true
@@ -381,10 +399,18 @@ private fun Pill(model: AppViewModel, open: OpenBook, state: ViewerState, modifi
     }
 }
 
+private val BAR_NIGHT = Color(0xF2171B26)
+private val BAR_PICKED = Color(0xFF8E2238)
+
+/** The height the floating bottom bar takes from the foot of the page. */
+val FLOATING_ROOM = 58.dp
+
 @Composable
 private fun Toolbar(
     model: AppViewModel, openSheet: (Sheet) -> Unit, showPage: (Int) -> Unit,
     compact: Boolean = false, vertical: Boolean = false,
+    /** A dark pill over the page instead of a strip under it. */
+    floating: Boolean = false, modifier: Modifier = Modifier,
 ) {
     val settings = model.settings
 
@@ -398,25 +424,37 @@ private fun Toolbar(
         val cell: @Composable (Modifier) -> Unit = { modifier ->
             val colors = MaterialTheme.colorScheme
             val alpha = if (enabled) 1f else 0.3f
+            val fill = if (floating) BAR_PICKED else colors.primaryContainer
+            val face = when {
+                floating -> Color.White
+                selected -> colors.primary
+                else -> colors.onSurfaceVariant
+            }
+            val words = when {
+                floating -> Color.White
+                selected -> colors.onBackground
+                else -> colors.onSurfaceVariant
+            }
             Column(
-                modifier.clip(RoundedCornerShape(12.dp))
-                    .background(if (selected) colors.primaryContainer else Color.Transparent)
+                modifier.clip(RoundedCornerShape(if (floating) 18.dp else 12.dp))
+                    .background(if (selected) fill else Color.Transparent)
                     .clickable(enabled, onClick = click)
                     .semantics { this.selected = selected },
                 Arrangement.Center, Alignment.CenterHorizontally,
             ) {
                 Box {
-                    Icon(icon, null, Modifier.size(if (compact) 19.dp else 22.dp), tint = (if (selected) colors.primary else colors.onSurfaceVariant).copy(alpha = alpha))
+                    Icon(icon, null, Modifier.size(if (compact) 19.dp else if (floating) 20.dp else 22.dp), tint = face.copy(alpha = alpha))
                     if (dot != null) {
                         Box(
                             Modifier.align(Alignment.TopEnd).size((6 + 8 * width.coerceIn(0f, 1f)).dp).clip(CircleShape)
-                                .background(Color(0xFF000000.toInt() or dot)).border(1.dp, colors.outlineVariant, CircleShape)
+                                .background(Color(0xFF000000.toInt() or dot))
+                                .border(1.dp, if (floating) Color.White.copy(alpha = 0.6f) else colors.outlineVariant, CircleShape)
                         )
                     }
                 }
                 Text(
-                    label, fontSize = if (compact) 8.sp else 9.sp, maxLines = 1, softWrap = false,
-                    color = (if (selected) colors.onBackground else colors.onSurfaceVariant).copy(alpha = alpha),
+                    label, fontSize = if (compact || floating) 8.5.sp else 9.sp, maxLines = 1, softWrap = false,
+                    color = words.copy(alpha = alpha),
                 )
             }
         }
@@ -440,7 +478,20 @@ private fun Toolbar(
 
     // Made in the usual order above, shown in the chosen one.
     val shown = BarOrder.read(settings.toolOrder).mapNotNull { cells[it] }
-    if (vertical) {
+    if (floating) {
+        val pill = RoundedCornerShape(26.dp)
+        Row(
+            // No wider than a hand reaches across a tablet.
+            modifier.padding(horizontal = 8.dp).widthIn(max = 540.dp).fillMaxWidth()
+                .shadow(10.dp, pill).clip(pill).background(BAR_NIGHT)
+                .border(1.5.dp, Brush.verticalGradient(listOf(Color(0xFFD5D9E4), Color(0xFF5A6173))), pill)
+                // A touch between two buttons must not mark the page underneath.
+                .pointerInput(Unit) { detectTapGestures { } }
+                .padding(4.dp),
+        ) {
+            shown.forEach { it(Modifier.weight(1f).height(if (compact) 40.dp else 44.dp)) }
+        }
+    } else if (vertical) {
         // On a phone held sideways the page needs the height, so the tools stand in a column at its side.
         Column(Modifier.fillMaxHeight().width(56.dp).padding(2.dp), Arrangement.spacedBy(1.dp)) {
             shown.forEach { it(Modifier.weight(1f).fillMaxWidth()) }

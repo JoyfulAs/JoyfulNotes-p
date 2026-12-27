@@ -53,7 +53,9 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 @Composable
-fun ToolSettings(settings: Settings) {
+fun ToolSettings(settings: Settings, preview: @Composable () -> Unit = {}) {
+    // The bar itself stays at the head of the sheet, so each choice below shows at once.
+    Box(Modifier.fillMaxWidth().padding(bottom = 12.dp), Alignment.Center) { preview() }
     Column(
         Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp),
         Arrangement.spacedBy(12.dp),

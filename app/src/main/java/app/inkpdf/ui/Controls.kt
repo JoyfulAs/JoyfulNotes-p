@@ -181,6 +181,8 @@ fun PenBar(
     compact: Boolean = false,
     /** Between the two corner buttons there is less width. */
     tight: Boolean = false,
+    /** Shown in the settings sheet: the real bar, with nothing that would change the page. */
+    preview: Boolean = false,
 ) {
     val settings = model.settings
     var last by remember { mutableStateOf(Tool.PEN) }
@@ -228,8 +230,8 @@ fun PenBar(
             fun divider() = Box(Modifier.padding(horizontal = 6.dp).width(1.dp).height(24.dp).background(colors.outlineVariant))
 
             if (settings.barUndo) {
-                icon(InkIcons.Undo, tr("Undo stroke", "تراجع عن الخط"), enabled = model.canUndo) { model.undo()?.let(showPage) }
-                icon(InkIcons.Redo, tr("Redo stroke", "إعادة الخط"), enabled = model.canRedo) { model.redo()?.let(showPage) }
+                icon(InkIcons.Undo, tr("Undo stroke", "تراجع عن الخط"), enabled = preview || model.canUndo) { if (!preview) model.undo()?.let(showPage) }
+                icon(InkIcons.Redo, tr("Redo stroke", "إعادة الخط"), enabled = preview || model.canRedo) { if (!preview) model.redo()?.let(showPage) }
                 divider()
             }
             // The bar shows the styles of the tool in hand, drawn as the line they make. Switching between
@@ -361,7 +363,7 @@ fun PenBar(
                 shown.forEach { choice ->
                     val on = choice == bar.color
                     val label = tr("Bar color ", "لون الشريط ") + Integer.toHexString(choice)
-                    button(label, hold = { changing = choice }, click = { bar.pickColor(choice); model.offerHint(Hint.COLOUR) }) {
+                    button(label, hold = { changing = choice }, click = { bar.pickColor(choice); if (!preview) model.offerHint(Hint.COLOUR) }) {
                         Box(
                             Modifier.size(if (compact) 29.dp else 34.dp).border(2.dp, if (on) colors.primary else Color.Transparent, CircleShape)
                                 .padding(4.dp).background(rgb(choice), CircleShape).border(1.dp, colors.outlineVariant, CircleShape)
@@ -459,13 +461,13 @@ fun RulerOverlay(open: OpenBook) {
 
 /** A handle on the right edge for running through a long book. */
 @Composable
-fun BoxScope.ScrubBar(state: ViewerState, pages: Int, top: Dp = 72.dp) {
+fun BoxScope.ScrubBar(state: ViewerState, pages: Int, top: Dp = 72.dp, under: Dp = 0.dp) {
     if (pages <= 4) return
     val density = LocalDensity.current.density
     var dragging by remember { mutableStateOf(false) }
     var from = remember { 0 }
     BoxWithConstraints(
-        Modifier.align(AbsoluteAlignment.CenterRight).fillMaxSize().padding(top = top, bottom = 88.dp),
+        Modifier.align(AbsoluteAlignment.CenterRight).fillMaxSize().padding(top = top, bottom = 88.dp + under),
     ) {
         val travel = constraints.maxHeight - 48 * density
         var finger by remember { mutableStateOf(0f) }

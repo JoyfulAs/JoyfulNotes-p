@@ -1,5 +1,8 @@
 package app.inkpdf.ui
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.ui.unit.sp
@@ -37,17 +40,19 @@ import app.inkpdf.OpenBook
 
 /** Puts [colour] among the colours of the pen or highlighter and takes that tool up with it. */
 private fun keepColour(settings: Settings, tool: Tool, colour: Int) {
-    val pen = tool == Tool.PEN
-    val presets = if (pen) PEN_COLORS else HIGHLIGHT_COLORS
-    val own = colorList(if (pen) settings.customPen else settings.customHighlight)
-    if (colour !in presets && colour !in own) {
-        val next = (own + colour).takeLast(24).joinToString(",")
-        if (pen) settings.customPen = next else settings.customHighlight = next
+    // Kept as a choice for the pen and the highlighter alike, first on each bar so a short bar shows it.
+    for (each in listOf(Tool.PEN, Tool.HIGHLIGHT)) {
+        val pen = each == Tool.PEN
+        val presets = if (pen) PEN_COLORS else HIGHLIGHT_COLORS
+        val own = colorList(if (pen) settings.customPen else settings.customHighlight)
+        if (colour !in presets && colour !in own) {
+            val next = (own + colour).takeLast(24).joinToString(",")
+            if (pen) settings.customPen = next else settings.customHighlight = next
+        }
+        val bar = barFor(settings, each)
+        bar.showColors((listOf(colour) + (bar.colors - colour)).take(maxOf(6, bar.colors.size)))
     }
-    val bar = barFor(settings, tool)
-    // Six fit on the bar; the newest takes the last place.
-    if (colour !in bar.colors) bar.showColors(bar.colors.take(5) + colour)
-    bar.pickColor(colour)
+    barFor(settings, tool).pickColor(colour)
     settings.tool = tool
 }
 
@@ -55,6 +60,7 @@ private fun keepColour(settings: Settings, tool: Tool, colour: Int) {
  * The colour picker: touch the page, slide to the colour wanted, lift, and keep it for the pen or
  * the highlighter.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BoxScope.Eyedropper(model: AppViewModel, open: OpenBook) {
     val session = open.session
@@ -70,7 +76,7 @@ fun BoxScope.Eyedropper(model: AppViewModel, open: OpenBook) {
         drawCircle(Color.Black, 6.dp.toPx(), finger, style = Stroke(1.5.dp.toPx()))
     }
     Surface(
-        Modifier.align(Alignment.BottomCenter).padding(horizontal = 8.dp, vertical = 12.dp),
+        Modifier.align(Alignment.BottomCenter).padding(horizontal = 8.dp, vertical = 12.dp).padding(bottom = if (model.settings.floatingBar) FLOATING_ROOM else 0.dp),
         RoundedCornerShape(20.dp), MaterialTheme.colorScheme.background, shadowElevation = 12.dp,
     ) {
         Column(
@@ -90,8 +96,12 @@ fun BoxScope.Eyedropper(model: AppViewModel, open: OpenBook) {
                 )
                 IconButton({ session.picking = false }) { Icon(InkIcons.Close, tr("Cancel", "إلغاء"), Modifier.size(20.dp)) }
             }
-            if (ready) Row(Modifier.padding(end = 10.dp, bottom = 6.dp), Arrangement.spacedBy(8.dp)) {
-                listOf(Tool.PEN to tr("Add to pen", "أضف إلى القلم"), Tool.HIGHLIGHT to tr("Add to highlighter", "أضف إلى التظليل")).forEach { (tool, name) ->
+            if (ready) Text(
+                tr("It joins the pen and the highlighter colors.", "يضاف إلى ألوان القلم والتظليل."),
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (ready) FlowRow(Modifier.padding(end = 10.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(Tool.PEN to tr("Use as pen", "استخدمه للقلم"), Tool.HIGHLIGHT to tr("Use as highlighter", "استخدمه للتظليل")).forEach { (tool, name) ->
                     FilledTonalButton(
                         {
                             keepColour(model.settings, tool, picked!!)

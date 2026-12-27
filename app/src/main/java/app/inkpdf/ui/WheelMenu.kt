@@ -1,5 +1,9 @@
 package app.inkpdf.ui
 
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -74,16 +78,19 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 // One night-blue surface for the wheel and everything that hangs from it, in both themes.
-private val NIGHT = Color(0xFF181D2B)
+private val NIGHT = Color(0xFF151925)
 private val EDGE = Color(0x24FFFFFF)
 private val CHALK = Color(0xFFF2F4FA)
 private val FAINT = Color(0xFFB4BCD0)
 
-/** The tools kept in the tray under the wide wheel: the ones that open a page of the calculator. */
-private val TRAY = listOf("graph", "convert", "solve", "stats", "matrix")
+private val CREAM = Color(0xFFF6EFE0)
+private val INK = Color(0xFF1B1F2B)
+private val RED = Color(0xFFE0314B)
+private val SILVER = Color(0xFFD9DDE8)
+private val PEWTER = Color(0xFF5C6375)
 
 /** The first ring of the wide wheel; everything else goes round the outside of it. */
-private val INNER = 7
+private val INNER = 8
 
 /**
  * The three dots' wheel. It drops from the dots and stays there: six chosen buttons round the logo,
@@ -129,9 +136,7 @@ fun BoxScope.WheelMenu(model: AppViewModel, open: OpenBook, state: ViewerState, 
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (all) {
-                val rings = tiles.filter { it.id !in TRAY }
-                Wheel(model, wide, listOf(rings.take(INNER), rings.drop(INNER)), shut)
-                Tray(model, TRAY.mapNotNull { id -> tiles.firstOrNull { it.id == id } }, wide, shut)
+                Wheel(model, wide, listOf(tiles.take(INNER), tiles.drop(INNER)), shut)
             } else {
                 val chosen = MenuPins.read(model.settings.circle, MenuPins.CIRCLE).map { id -> tiles.firstOrNull { it.id == id } }
                 val six = List(MenuPins.CIRCLE) { chosen.getOrNull(it) }
@@ -156,24 +161,58 @@ fun BoxScope.WheelMenu(model: AppViewModel, open: OpenBook, state: ViewerState, 
 private fun Wheel(model: AppViewModel, across: Dp, rings: List<List<Tile?>>, shut: () -> Unit, empty: () -> Unit = {}) {
     val half = across.value / 2
     val two = rings.size > 1
-    val hub = half * if (two) 0.22f else 0.27f
-    // Where each ring's buttons sit.
-    val middles = if (two) listOf(half * 0.44f, half * 0.80f) else listOf(half * 0.66f)
+    val hub = half * if (two) 0.2f else 0.29f
+    // Where each ring's buttons sit, and the circle that parts the two rings.
+    val middles = if (two) listOf(half * 0.41f, half * 0.79f) else listOf(half * 0.65f)
+    val parting = half * 0.6f
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(
-            Modifier.size(across).shadow(16.dp, CircleShape).clip(CircleShape).background(NIGHT)
-                .border(1.dp, EDGE, CircleShape)
+            Modifier.size(across).shadow(18.dp, CircleShape).clip(CircleShape).background(NIGHT)
                 // A touch between buttons must not close the wheel.
                 .pointerInput(Unit) { detectTapGestures { } },
         ) {
-            if (two) Canvas(Modifier.matchParentSize()) {
-                drawCircle(EDGE, (half * 0.62f).dp.toPx(), style = Stroke(1.dp.toPx()))
+            Canvas(Modifier.matchParentSize()) {
+                val rim = size.width / 2
+                fun line(from: Float, to: Float, degrees: Double) {
+                    val a = Math.toRadians(degrees)
+                    val way = Offset(cos(a).toFloat(), sin(a).toFloat())
+                    drawLine(EDGE, center + way * from, center + way * to, 1.dp.toPx())
+                }
+                // Each button has its own slice, ruled off from its neighbours.
+                rings.forEachIndexed { r, ring ->
+                    val from = if (r == 0) (hub + 9).dp.toPx() else parting.dp.toPx()
+                    val to = if (two && r == 0) parting.dp.toPx() else rim - 7.dp.toPx()
+                    repeat(ring.size) { line(from, to, -90.0 + 360.0 / ring.size * (it + 0.5)) }
+                }
+                if (two) drawCircle(Color(0x55D9DDE8), parting.dp.toPx(), style = Stroke(1.dp.toPx()))
+                // A double silver rim, lit from above.
+                val metal = Brush.linearGradient(listOf(SILVER, PEWTER, SILVER), Offset.Zero, Offset(size.width, size.height))
+                drawCircle(metal, rim - 1.25.dp.toPx(), style = Stroke(2.5.dp.toPx()))
+                drawCircle(metal, rim - 6.dp.toPx(), alpha = 0.6f, style = Stroke(1.dp.toPx()))
+                // The red light along the upper right of the rim.
+                listOf(11f to 0.10f, 7f to 0.18f, 3f to 0.95f).forEach { (thick, strength) ->
+                    val edge = 3.5.dp.toPx()
+                    drawArc(
+                        RED, -72f, 56f, false, Offset(edge, edge), Size(size.width - 2 * edge, size.height - 2 * edge),
+                        alpha = strength, style = Stroke(thick.dp.toPx(), cap = StrokeCap.Round),
+                    )
+                }
+                // The hub glows.
+                val glow = (hub + 14).dp.toPx()
+                drawCircle(
+                    Brush.radialGradient(
+                        0f to RED, hub.dp.toPx() / glow to RED.copy(alpha = 0.55f), 1f to Color.Transparent,
+                        center = center, radius = glow,
+                    ),
+                    glow,
+                )
             }
             // The logo's drawing sits off the middle of its own square; nudge it back.
-            val logo = hub * 2.3f
+            val logo = hub * 2.2f
             Box(
-                Modifier.align(Alignment.Center).size((hub * 2).dp).clip(CircleShape).background(CHALK),
+                Modifier.align(Alignment.Center).size((hub * 2).dp).clip(CircleShape).background(CREAM)
+                    .border(2.5.dp, RED, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Image(
@@ -182,8 +221,8 @@ private fun Wheel(model: AppViewModel, across: Dp, rings: List<List<Tile?>>, shu
                 )
             }
             rings.forEachIndexed { r, ring ->
-                val wide = if (!two) 84f else if (r == 0) 62f else 66f
-                val tall = if (two) 58f else 66f // enough for a name on two lines
+                val wide = if (!two) 80f else if (r == 0) 58f else 54f
+                val tall = if (two) 54f else 66f // enough for a name on two lines
                 ring.forEachIndexed { i, tile ->
                     val angle = Math.toRadians(-90.0 + 360.0 / ring.size * i)
                     val x = half + middles[r] * cos(angle).toFloat() - wide / 2
@@ -214,22 +253,6 @@ private fun EmptyPlace(click: () -> Unit) {
     }
 }
 
-/** The five that did not fit, in a shelf under the wheel. */
-@Composable
-private fun Tray(model: AppViewModel, tiles: List<Tile>, across: Dp, shut: () -> Unit) {
-    Row(
-        Modifier.padding(top = 8.dp).width(across).shadow(12.dp, RoundedCornerShape(24.dp))
-            .clip(RoundedCornerShape(24.dp)).background(NIGHT)
-            .border(1.dp, EDGE, RoundedCornerShape(24.dp))
-            .pointerInput(Unit) { detectTapGestures { } }
-            .padding(vertical = 6.dp, horizontal = 6.dp),
-    ) {
-        tiles.forEach { tile ->
-            Box(Modifier.weight(1f).height(58.dp), contentAlignment = Alignment.Center) { Gadget(model, tile, true, shut) }
-        }
-    }
-}
-
 /** One button of the wheel. Holding it says where else it should be. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -252,7 +275,7 @@ private fun Gadget(model: AppViewModel, tile: Tile, small: Boolean, shut: () -> 
                 },
             )
             .semantics(mergeDescendants = true) { contentDescription = tile.label }
-            .padding(horizontal = 6.dp, vertical = 1.dp),
+            .padding(horizontal = if (small) 1.dp else 6.dp, vertical = 1.dp),
         Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally,
     ) {
         // A switched-on tool sits in a filled pill, so it reads without relying on colour of a thin line.
@@ -267,7 +290,7 @@ private fun Gadget(model: AppViewModel, tile: Tile, small: Boolean, shut: () -> 
             )
         }
         Text(
-            tile.label, color = CHALK, fontSize = if (small) 9.5.sp else 11.5.sp, lineHeight = if (small) 11.sp else 13.sp,
+            tile.label, color = CHALK, fontSize = if (small) 9.sp else 11.5.sp, lineHeight = if (small) 10.5.sp else 13.sp,
             maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
         )
         DropdownMenu(held, { held = false }) {
@@ -301,14 +324,14 @@ private fun MoreButton(open: Boolean, click: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     Row(
         Modifier.padding(top = 10.dp).pressScale(source).shadow(8.dp, CircleShape).clip(CircleShape)
-            .background(NIGHT).border(1.dp, EDGE, CircleShape)
-            .clickable(source, ripple(color = CHALK), onClick = click)
+            .background(CREAM).border(1.dp, SILVER, CircleShape)
+            .clickable(source, ripple(color = INK), onClick = click)
             .semantics(mergeDescendants = true) { contentDescription = name }
             .heightIn(min = 44.dp).padding(start = 22.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(name, color = CHALK, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text(name, color = INK, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.width(6.dp))
-        Icon(if (open) InkIcons.Up else InkIcons.Down, null, Modifier.size(18.dp), CHALK)
+        Icon(if (open) InkIcons.Up else InkIcons.Down, null, Modifier.size(18.dp), INK)
     }
 }
