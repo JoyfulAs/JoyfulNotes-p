@@ -100,6 +100,7 @@ import kotlinx.coroutines.launch
 import app.inkpdf.AppViewModel
 import app.inkpdf.OpenBook
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalConfiguration
@@ -116,6 +117,9 @@ class SideView {
     var y by mutableStateOf<Float?>(null)
     var wide by mutableStateOf<Float?>(null)
     var tall by mutableStateOf<Float?>(null)
+    // Where the folded pill was put; it has a place of its own, low on the screen until moved.
+    var pillX by mutableStateOf<Float?>(null)
+    var pillY by mutableStateOf<Float?>(null)
     var zoom by mutableFloatStateOf(1f)
     var page by mutableIntStateOf(0) // of the book being read in the window
 
@@ -260,6 +264,19 @@ private fun Modifier.moves(view: SideView, at: WindowAt): Modifier {
 }
 
 @Composable
+private fun Modifier.pill(view: SideView, x: Float, y: Float): Modifier {
+    val now by rememberUpdatedState(Offset(x, y))
+    val density = LocalDensity.current.density
+    return pointerInput(view) {
+        detectDragGestures(onDragStart = { view.pillX = now.x; view.pillY = now.y }) { change, amount ->
+            change.consume()
+            view.pillX = (view.pillX ?: now.x) + amount.x / density
+            view.pillY = (view.pillY ?: now.y) + amount.y / density
+        }
+    }
+}
+
+@Composable
 private fun TitleBar(model: AppViewModel, book: OpenBook, at: WindowAt, across: Float, down: Float) {
     val view = model.window
     val move = tr("Move second PDF", "تحريك الملف الثاني")
@@ -343,12 +360,12 @@ private fun Reading(model: AppViewModel, side: SideBook, across: Float, down: Fl
     val page = view.page.coerceIn(0, count - 1)
     if (view.minimized) {
         // It rests low at the side, above the tool bar, until it is moved.
-        val x = (view.x ?: 16f).coerceIn(0f, maxOf(0f, across - 240f))
-        val y = (view.y ?: (down - 140f)).coerceIn(0f, maxOf(0f, down - 48f))
+        val x = (view.pillX ?: 16f).coerceIn(0f, maxOf(0f, across - 240f))
+        val y = (view.pillY ?: (down - 140f)).coerceIn(0f, maxOf(0f, down - 48f))
         val move = tr("Move second PDF", "تحريك الملف الثاني")
         Surface(
             Modifier.absoluteOffset { IntOffset((x * density).roundToInt(), (y * density).roundToInt()) }
-                .moves(view, WindowAt(x, y, 240f, 48f)).semantics { contentDescription = move },
+                .pill(view, x, y).semantics { contentDescription = move },
             RoundedCornerShape(24.dp), colors.primaryContainer, shadowElevation = 6.dp,
         ) {
             val back = tr("Open the second PDF again", "فتح الملف الثاني من جديد")
@@ -415,7 +432,7 @@ private fun Reading(model: AppViewModel, side: SideBook, across: Float, down: Fl
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().alpha(view.opacity).clipToBounds()) {
             val sheet = maxWidth * view.zoom
             if (view.through) {
-                Leaf(side, page, 1f, Modifier.fillMaxWidth())
+                Leaf(side, page, 1f, Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true))
             } else {
                 // A page has no left or right of its own; kept left to right so fingers move it the same way in Arabic.
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {

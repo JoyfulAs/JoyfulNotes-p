@@ -386,9 +386,14 @@ private fun Narrowed(session: TableSession, state: TableState) {
     val table = session.table
     val sorted = table.column(table.sortBy)
     val filtered = table.column(state.filter?.first)
-    if (sorted == null && filtered == null) return
+    // Grouping also shapes the printed pages, so it stays in sight after leaving the groups.
+    val grouped = table.column(table.groupBy)
+    if (sorted == null && filtered == null && grouped == null) return
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp), Arrangement.spacedBy(8.dp)) {
         if (sorted != null) Tag(sorted.name + if (table.ascending) " ↑" else " ↓") { session.arrange(table.copy(sortBy = null)) }
+        if (grouped != null) Tag(tr("Grouped by ", "مجمّعة حسب ") + grouped.name) {
+            session.arrange(table.copy(groupBy = null, view = if (table.view == TableView.GROUPS) TableView.AUTO else table.view))
+        }
         if (filtered != null) Tag(filtered.name + ": " + state.filter?.second.orEmpty().ifEmpty { "—" }) { state.filter = null }
     }
 }
@@ -631,7 +636,7 @@ private fun Entry(session: TableSession, row: Record, flags: Pair<Boolean, Boole
                 Text(value, Modifier.weight(1f), fontSize = 14.sp, color = if (Table.fits(column, value)) colors.onBackground else colors.error)
             }
         }
-        if (table.columns.all { row[it.id].isEmpty() }) Text(tr("Tap to fill in", "اضغط للملء"), fontSize = 13.sp, color = colors.onSurfaceVariant)
+        if (table.columns.all { row[it.id].isEmpty() }) Text(tr("Tap to fill in: ", "اضغط للملء: ") + table.columns.joinToString(" · ") { it.name }, fontSize = 13.sp, color = colors.onSurfaceVariant)
         if (flags.first) Text(tr("Duplicate", "مكرر"), fontSize = 12.sp, color = colors.error)
         if (flags.second) Text(tr("Incomplete", "ناقص"), fontSize = 12.sp, color = colors.primary)
     }
