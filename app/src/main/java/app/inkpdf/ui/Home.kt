@@ -117,9 +117,9 @@ fun Home(model: AppViewModel, dark: Boolean, choose: () -> Unit, elsewhere: () -
                 newNoteOpen = false
                 model.createNote(title, template, color, widthPt, heightPt)
             },
-            table = { title, letter ->
+            table = { title, letter, starter ->
                 newNoteOpen = false
-                model.createTable(title, letter)
+                model.createTable(title, letter, starter)
             },
         )
     }
@@ -391,11 +391,12 @@ private fun Shelf(model: AppViewModel, books: List<Book>, choose: () -> Unit, el
 private fun NewNoteDialog(
     dismiss: () -> Unit,
     create: (String, String, Int, Float, Float) -> Unit,
-    table: (String, Boolean) -> Unit,
+    table: (String, Boolean, String) -> Unit,
 ) {
     val untitled = tr("Untitled note", "ملاحظة بلا عنوان")
     var title by remember { mutableStateOf(untitled) }
     var template by remember { mutableStateOf("blank") }
+    var starter by remember { mutableStateOf("empty") }
     val tabled = template == "table"
     var pageSize by remember { mutableStateOf("A4") }
     var customWidth by remember { mutableStateOf("210") }
@@ -456,10 +457,19 @@ private fun NewNoteDialog(
                         )
                     }
                 }
-                if (tabled) Text(
-                    tr("Named columns and records you can sort, filter and print.", "أعمدة مسمّاة وسجلات يمكنك ترتيبها وتصفيتها وطباعتها."),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
-                )
+                if (tabled) {
+                    Text(tr("Start with", "ابدأ بـ"), fontWeight = FontWeight.SemiBold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            "empty" to tr("Empty", "فارغ"), "expenses" to tr("Expenses", "مصروفات"), "tasks" to tr("To-do", "مهام"),
+                            "contacts" to tr("Contacts", "جهات اتصال"), "study" to tr("Study plan", "خطة مذاكرة"),
+                        ).forEach { (id, label) -> FilterChip(starter == id, { starter = id }, { Text(label) }) }
+                    }
+                    Text(
+                        tr("A table you fill in and print. Change the columns any time.", "جدول تملؤه وتطبعه. غيّر الأعمدة متى شئت."),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
+                    )
+                }
                 if (!tabled) Text(tr("Background color", "لون الخلفية"), fontWeight = FontWeight.SemiBold)
                 val swatches = listOf(
                     tr("White", "أبيض") to 0xFFFFFF,
@@ -497,7 +507,7 @@ private fun NewNoteDialog(
                 onClick = {
                     val w = widthMm ?: return@TextButton
                     val h = heightMm ?: return@TextButton
-                    if (tabled) table(title, pageSize == "Letter")
+                    if (tabled) table(title, pageSize == "Letter", starter)
                     else create(title, template, background, w / 25.4f * 72f, h / 25.4f * 72f)
                 },
                 enabled = title.isNotBlank() && validSize,

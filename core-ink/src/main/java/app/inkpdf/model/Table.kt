@@ -50,6 +50,11 @@ data class Table(
     fun column(id: Int?) = columns.firstOrNull { it.id == id }
     fun row(id: Int) = rows.firstOrNull { it.id == id }
 
+    private val numbers by lazy { HashMap<Int, Int>(rows.size * 2).also { map -> rows.forEachIndexed { i, row -> map[row.id] = i + 1 } } }
+
+    /** Where a record stands, counted from 1; 0 if it is not here. Asked for by every cell on screen. */
+    fun number(id: Int) = numbers[id] ?: 0
+
     fun addColumn(name: String, type: ColumnType = ColumnType.TEXT, after: Int? = null, choices: List<String> = emptyList()): Table {
         if (columns.size >= MOST_COLUMNS) return this
         val at = columns.indexOfFirst { it.id == after }.let { if (it < 0) columns.size else it + 1 }

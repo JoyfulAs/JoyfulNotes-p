@@ -95,7 +95,7 @@ fun PageView(model: AppViewModel, open: OpenBook, state: ViewerState, modifier: 
     var size by remember { mutableStateOf(IntSize.Zero) }
     val bitmaps = remember(open) { mutableStateMapOf<Int, ImageBitmap>() }
     var details by remember(open) { mutableStateOf(emptyList<Detail>()) }
-    val spread = settings.spread && wideEnough(size, density)
+    val spread = settings.spread
     LaunchedEffect(open, size, settings.swipe, settings.fitPage, model.rtl, spread) {
         details = emptyList()
         state.layout(open.doc.aspects, size, settings.swipe, settings.fitPage, model.rtl, 8 * density, spread)
@@ -508,9 +508,6 @@ private fun LiveInk(open: OpenBook, state: ViewerState, night: Boolean) {
         }
     }
 }
-
-/** Two pages side by side need a wide window. */
-fun wideEnough(size: IntSize, density: Float) = size.width > size.height || size.width >= 600 * density
 
 internal val nightFilter = ColorFilter.colorMatrix(ColorMatrix(NightPage.MATRIX))
 private val nightPaint = androidx.compose.ui.graphics.Paint().apply { colorFilter = nightFilter }

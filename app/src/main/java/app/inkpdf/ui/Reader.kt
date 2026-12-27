@@ -161,6 +161,8 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
             session.held != null -> session.held = null
             session.textView -> session.textView = false
             session.textSelection != null || session.selection != null -> session.clearPicks()
+            // The tools come back to the file underneath before anything closes.
+            model.swapped -> model.swapSide()
             else -> model.close()
         }
     }
@@ -172,9 +174,10 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
     val composing = session.composing
     val floatingBar = settings.floatingBar && !focused && composing == null
     val room = if (floatingBar) FLOATING_ROOM else 0.dp
-    state.under = with(LocalDensity.current) { room.toPx() }
+    // In the floating window the bars are not over the page.
+    state.under = if (model.swapped) 0f else with(LocalDensity.current) { room.toPx() }
     val page: @Composable (Modifier) -> Unit = { outer -> Column(outer) {
-        if (!focused && !compactLandscape && composing == null && !session.finding) TabStrip(model, open)
+        if (!focused && !compactLandscape && composing == null && !session.finding && !model.swapped) TabStrip(model, open)
         if (focused) Unit
         else if (session.finding) {
             FindBar(model, open, state)
@@ -184,14 +187,19 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
             }
         }
 
-        WithSide(model, Modifier.weight(1f).fillMaxWidth()) { area -> Box(area.background(MaterialTheme.colorScheme.surface)) {
-            PageView(model, open, state)
-            if (session.readingLine) ReadingLine()
-            RulerOverlay(open)
-            Pins(session)
-            HeldMenu(model, open)
+        val sheetOfPaper: @Composable () -> Unit = {
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+                PageView(model, open, state)
+                if (session.readingLine) ReadingLine()
+                RulerOverlay(open)
+                Pins(session)
+                HeldMenu(model, open)
+                if (composing != null) TypingBox(composing, state, settings.pageTone == "NIGHT")
+                Eyedropper(model, open)
+            }
+        }
+        WithSide(model, Modifier.weight(1f).fillMaxWidth(), sheetOfPaper) {
             if (composing != null) {
-                TypingBox(composing, state, settings.pageTone == "NIGHT")
                 TypingBar(model, composing, Modifier.align(Alignment.BottomCenter))
             } else if (focused) {
                 // The one thing left on screen: a dot that brings the controls back.
@@ -251,7 +259,7 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
                 ) {
                     PickBar(model, open)
                     // At the end of a note, one tap gives more paper.
-                    if (open.book.isNote && state.current >= open.doc.pageCount - 1) {
+                    if (open.book.isNote && state.current + state.step > open.doc.pageCount - 1) {
                         FilledTonalButton(onClick = { model.addNotePage() }) { Text(tr("New page", "صفحة جديدة")) }
                     }
                     state.backTo?.let { page ->
@@ -274,8 +282,7 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
             }
             if (!focused && composing == null && !session.finding) WheelMenu(model, open, state) { model.exportAsking = true }
             if (model.calculator) CalculatorWindow(model, open, state)
-            Eyedropper(model, open)
-        } }
+        }
 
         if (!focused && !compactLandscape && composing == null && !floatingBar) {
             Toolbar(model, openSheet = { sheet = it }, showPage = { if (it != state.current) state.goTo(it) })
@@ -350,7 +357,6 @@ private fun Pill(model: AppViewModel, open: OpenBook, state: ViewerState, modifi
         }
     }
     val pagesAside = tr("Show one or two pages", "صفحة واحدة أو صفحتان")
-    val density = LocalDensity.current.density
     val rtlBook = model.rtl
     val previous = tr("Previous page", "الصفحة السابقة")
     val next = tr("Next page", "الصفحة التالية")
@@ -370,8 +376,11 @@ private fun Pill(model: AppViewModel, open: OpenBook, state: ViewerState, modifi
                 }
                 // Tap the number for the number pad; hold it to see the pages around.
                 Text(
-                    (state.current + 1).toString(),
-                    Modifier.width(if (phone) 32.dp else 44.dp)
+                    // Two pages at once are named together, as "3-4".
+                    if (state.step == 2 && state.current - state.current % 2 + 2 <= open.doc.pageCount) {
+                        (state.current - state.current % 2).let { "${it + 1}-${it + 2}" }
+                    } else (state.current + 1).toString(),
+                    Modifier.widthIn(min = if (phone) 32.dp else 44.dp)
                         .combinedClickable(onLongClick = peek, onClick = { keypad = true })
                         .semantics { contentDescription = pageNumber },
                     fontSize = if (phone) 14.sp else 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
@@ -389,10 +398,9 @@ private fun Pill(model: AppViewModel, open: OpenBook, state: ViewerState, modifi
                 if (!settings.shortPageBar) IconButton(onClick = { settings.fitPage = !settings.fitPage }, modifier = cell) {
                     Icon(if (settings.fitPage) InkIcons.FitPage else InkIcons.FitWidth, fit)
                 }
-                if (wideEnough(state.size, density)) {
-                    IconButton(onClick = { settings.spread = !settings.spread }, modifier = cell) {
-                        Text(if (settings.spread) "2" else "1", fontWeight = FontWeight.Bold, modifier = Modifier.semantics { contentDescription = pagesAside })
-                    }
+                // A phone's bar has no room to spare: two pages is in the menu there.
+                if (!phone || settings.spread) IconButton(onClick = { settings.spread = !settings.spread }, modifier = cell) {
+                    Icon(InkIcons.TwoPages, pagesAside, tint = if (settings.spread) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

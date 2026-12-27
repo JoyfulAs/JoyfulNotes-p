@@ -3,6 +3,7 @@ package app.inkpdf
 import app.inkpdf.model.Table
 import app.inkpdf.model.Look
 import app.inkpdf.model.Column
+import app.inkpdf.model.ColumnType
 import app.inkpdf.data.writeTablePdf
 import app.inkpdf.ui.CalcState
 import app.inkpdf.model.Crop
@@ -87,13 +88,14 @@ import java.io.File
 
 class OpenBook(val book: Book, val doc: PdfDoc, val session: Session, val locked: Boolean = false)
 
-/** The second PDF, shown for reading beside the open one. */
-class SideBook(val id: String, val name: String, val doc: PdfDoc, saved: Map<Int, PageMarks>) {
-    val marks = mutableStateMapOf<Int, PageMarks>().apply { putAll(saved) }
-    /** What each page held before it was written on here, newest last, for taking it back. */
-    val undone = mutableStateListOf<Pair<Int, PageMarks>>()
-    val view = app.inkpdf.ui.SideView()
-}
+/**
+ * A second book kept open beside the one the tools are working on: what it needs to take over the tools
+ * and give them back exactly as they were.
+ */
+class SideBook(
+    val open: OpenBook, val marks: Map<Int, PageMarks>, val history: History,
+    val bookmarks: List<BookmarkEntity>, val page: Int, val rtl: Boolean,
+)
 
 /** One picture on its way to becoming a page, with how it is to be cut and turned. */
 data class ImagePage(val uri: Uri, val edit: ImageEdit = ImageEdit())
@@ -193,7 +195,7 @@ class AppViewModel @Inject constructor(
     var scan by mutableStateOf<ScanDraft?>(null)
     var passwordRequest by mutableStateOf<PasswordRequest?>(null)
     private var searchJob: Job? = null
-    private val history = History()
+    private var history = History()
     var canUndo by mutableStateOf(false)
         private set
     var canRedo by mutableStateOf(false)
@@ -895,48 +897,88 @@ class AppViewModel @Inject constructor(
 
     var side by mutableStateOf<SideBook?>(null)
         private set
+    /** The tools are on the book in the floating window; [side] then holds the one underneath. */
+    var swapped by mutableStateOf(false)
+        private set
+    val window = app.inkpdf.ui.SideView()
 
     fun openSide(book: Book) {
         val shown = open ?: return
         viewModelScope.launch {
             try {
                 val found = withContext(Dispatchers.IO) {
+                    val fields = fieldsOf(book.id, book.plan)
+                    if (fields.isNotEmpty() && !library.filled(book.id).exists()) {
+                        runCatching { writeFilled(book.id, book.plan, library.formValues(book.id)) }
+                    }
                     val doc = PdfDoc.open(getApplication<Application>(), library.current(book.id, book.plan), null)
-                    SideBook(book.id, book.name, doc, library.loadMarks(book.id))
+                    val session = Session(TextLayer(doc))
+                    session.fields = fields
+                    SideBook(
+                        OpenBook(book.copy(pages = doc.pageCount), doc, session), library.loadMarks(book.id), History(),
+                        library.bookmarks(book.id), book.page.coerceIn(0, (doc.pageCount - 1).coerceAtLeast(0)), book.rtl,
+                    )
                 }
-                // The first book may have been closed while this one was opening.
+                // The first book may have been closed, or the tools handed over, while this one was opening.
                 if (open !== shown) {
-                    found.doc.close()
+                    found.open.doc.close()
                     return@launch
                 }
                 closeSide()
+                window.fresh(found.page)
                 side = found
             } catch (e: PasswordRequired) {
-                message = "A locked PDF cannot be opened beside another." to "لا يمكن فتح ملف محمي بجانب آخر."
+                message = "A locked PDF cannot be opened as a second file." to "لا يمكن فتح ملف محمي كملف ثانٍ."
             } catch (e: Exception) {
                 message = "Could not open that file. Is it a valid PDF?" to "تعذّرت قراءة هذا الملف."
             }
         }
     }
 
-    /** Writing done on the second PDF, saved with that book. */
-    fun writeSide(book: SideBook, page: Int, after: PageMarks) {
-        book.undone.add(page to (book.marks[page] ?: PageMarks()))
-        if (book.undone.size > 50) book.undone.removeAt(0)
-        book.marks[page] = after
-        library.savePage(book.id, page, after)
-    }
-
-    fun undoSide(book: SideBook) {
-        val (page, before) = book.undone.removeLastOrNull() ?: return
-        book.marks[page] = before
-        library.savePage(book.id, page, before)
+    /**
+     * Hands every tool to the other open book: the one that was being worked on waits, with its undo
+     * steps and place, until the tools come back.
+     */
+    fun swapSide(at: Int? = null) {
+        val other = side ?: return
+        val current = open ?: return
+        if (busy || squeeze != null) return
+        endSearch()
+        stopSpeaking()
+        current.session.apply {
+            clearPicks()
+            picking = false
+            held = null
+            wheel = false
+            focus = false
+            textView = false
+        }
+        flush()
+        copyOnLeaving(current)
+        val mine = SideBook(current, marks.toMap(), history, bookmarks, page, rtl)
+        marks.clear()
+        marks.putAll(other.marks)
+        history = other.history
+        bookmarks = other.bookmarks
+        rtl = other.rtl
+        page = at ?: other.page
+        open = other.open
+        side = mine
+        swapped = !swapped
+        window.fresh(mine.page)
+        refreshHistory()
     }
 
     fun closeSide() {
+        if (swapped && open != null) swapSide()
+        dropSide()
+    }
+
+    private fun dropSide() {
         val old = side ?: return
         side = null
-        viewModelScope.launch { old.doc.close() }
+        swapped = false
+        viewModelScope.launch { old.open.doc.close() }
     }
 
     fun openTab(book: Book) = load { book }
@@ -950,12 +992,35 @@ class AppViewModel @Inject constructor(
         if (next != null) openTab(next) else close()
     }
 
-    fun createTable(title: String, letter: Boolean) = load {
-        val names = if (settings.arabic) listOf("الاسم", "ملاحظات") else listOf("Name", "Notes")
-        val start = Table(
-            listOf(Column(1, names[0], width = 150), Column(2, names[1], width = 200)), next = 3, letter = letter,
-        )
-        library.createTable(title, start, settings.arabic)
+    /** A new table: the columns of the chosen kind, and a few empty rows ready to type into. */
+    fun createTable(title: String, letter: Boolean, kind: String) = load {
+        val arabic = settings.arabic
+        fun say(english: String, other: String) = if (arabic) other else english
+        fun words(name: String, width: Int) = Triple(name, ColumnType.TEXT, width)
+        val yesNo = listOf(say("Yes", "نعم"), say("No", "لا"))
+        val columns = when (kind) {
+            "expenses" -> listOf(
+                words(say("Item", "البند"), 170), Triple(say("Amount", "المبلغ"), ColumnType.NUMBER, 110),
+                Triple(say("Date", "التاريخ"), ColumnType.DATE, 130),
+            )
+            "tasks" -> listOf(
+                words(say("Task", "المهمة"), 190), Triple(say("Done?", "تمت؟"), ColumnType.CHOICE, 90),
+                Triple(say("Due", "الموعد"), ColumnType.DATE, 130),
+            )
+            "contacts" -> listOf(words(say("Name", "الاسم"), 150), words(say("Phone", "الهاتف"), 140), words(say("Notes", "ملاحظات"), 180))
+            "study" -> listOf(
+                words(say("Subject", "المادة"), 160), Triple(say("Date", "التاريخ"), ColumnType.DATE, 130),
+                Triple(say("Done?", "تمت؟"), ColumnType.CHOICE, 90),
+            )
+            else -> listOf(words(say("Name", "الاسم"), 150), words(say("Notes", "ملاحظات"), 200))
+        }
+        var start = Table(emptyList(), letter = letter)
+        columns.forEach { (name, type, width) ->
+            start = start.addColumn(name, type, choices = if (type == ColumnType.CHOICE) yesNo else emptyList())
+            start = start.change(start.columns.last().copy(width = width))
+        }
+        repeat(3) { start = start.addRow() }
+        library.createTable(title, start, arabic)
     }
 
     fun renameTable(name: String) {
@@ -1026,20 +1091,12 @@ class AppViewModel @Inject constructor(
         calculator = false
         calc.forgetPlace()
         flush()
-        keepJob?.cancel()
-        val generation = ++keepGeneration
-        val shouldCopy = keepDirty && !current.book.isNote && !current.locked &&
-            !isOnPhone(current.book.source)
-        if (shouldCopy) {
-            val copy = marks.toMap()
-            viewModelScope.launch { copyToPhone(current, copy, generation) }
-        }
-        // Dirty state belongs to this book only; never carry it into the next one.
-        keepDirty = false
+        copyOnLeaving(current)
         searchJob?.cancel()
         stopSpeaking()
         voice.release()
-        closeSide()
+        // Both books are saved already; only the one in hand needed its last copy.
+        dropSide()
         open = null
         marks.clear()
         history.clear()
@@ -1120,6 +1177,20 @@ class AppViewModel @Inject constructor(
     private fun refreshHistory() {
         canUndo = history.canUndo
         canRedo = history.canRedo
+    }
+
+    /** Writes the phone copy now rather than in a moment, as the tools are leaving this book. */
+    private fun copyOnLeaving(current: OpenBook) {
+        keepJob?.cancel()
+        val generation = ++keepGeneration
+        val shouldCopy = keepDirty && !current.book.isNote && !current.locked &&
+            !isOnPhone(current.book.source)
+        if (shouldCopy) {
+            val copy = marks.toMap()
+            viewModelScope.launch { copyToPhone(current, copy, generation) }
+        }
+        // Dirty state belongs to this book only; never carry it into the next one.
+        keepDirty = false
     }
 
     private var keepJob: Job? = null

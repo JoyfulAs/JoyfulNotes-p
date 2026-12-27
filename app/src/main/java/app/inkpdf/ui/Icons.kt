@@ -26,6 +26,7 @@ object InkIcons {
     val Erase = line("M8 20h11M5 15l9-9a2 2 0 0 1 3 0l2 2a2 2 0 0 1 0 3l-7 7H8z")
     val Undo = line("M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3")
     val Redo = line("m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3")
+    val TwoPages = line("M3 5h7.5v14H3zM13.5 5H21v14h-7.5zM5.5 9h2.5M5.5 12h2.5M16 9h2.5M16 12h2.5")
     val Pages = line("M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z")
     val Home = line("M3 11 12 4l9 7M5 10v10h14V10")
     val Export = line("M12 4v11m0 0-4-4m4 4 4-4M5 19h14")

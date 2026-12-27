@@ -44,10 +44,10 @@ import java.time.ZoneOffset
 
 @Composable
 fun typeName(type: ColumnType) = when (type) {
-    ColumnType.TEXT -> tr("Text", "نص")
+    ColumnType.TEXT -> tr("Words", "كلمات")
     ColumnType.NUMBER -> tr("Number", "رقم")
     ColumnType.DATE -> tr("Date", "تاريخ")
-    ColumnType.CHOICE -> tr("Choices", "اختيارات")
+    ColumnType.CHOICE -> tr("Pick from a list", "اختيار من قائمة")
 }
 
 /** What is wrong with a value, in words; null when it fits its column. */
@@ -134,7 +134,7 @@ fun RecordSheet(session: TableSession, id: Int, close: () -> Unit) {
             androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = close) { Text(tr("Done", "تم")) }
                 TextButton(onClick = { session.change(session.table.duplicateRow(id)); close() }) { Text(tr("Duplicate", "تكرار")) }
-                SureButton(tr("Delete record", "حذف السجل")) {
+                SureButton(tr("Delete row", "حذف الصف")) {
                     close()
                     session.change(session.table.removeRow(id))
                 }
@@ -160,7 +160,8 @@ fun ColumnDialog(session: TableSession, edit: Field?, after: Int?, close: () -> 
         title = { Text(if (edit == null) tr("New column", "عمود جديد") else tr("Column", "العمود")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(name, { name = it.take(60) }, Modifier.fillMaxWidth(), label = { Text(tr("Name", "الاسم")) }, singleLine = true)
+                OutlinedTextField(name, { name = it.take(60) }, Modifier.fillMaxWidth(), label = { Text(tr("Column title", "عنوان العمود")) }, singleLine = true)
+                Label(tr("What goes in it?", "ماذا يُكتب فيه؟"))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ColumnType.entries.forEach { each ->
                         FilterChip(type == each, {

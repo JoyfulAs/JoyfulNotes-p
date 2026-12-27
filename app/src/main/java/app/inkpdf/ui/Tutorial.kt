@@ -168,7 +168,7 @@ private val LESSONS = listOf(
             "اضغط الصفحات في شريط الأدوات لترى الكتاب كله.",
         listOf(I.ListAll, I.Pages, I.Star),
         listOf(
-            f(I.Pages, "Side PDF", "ملف جانبي", "Menu, then Side PDF: a second book beside this one, or floating in a window you can move, resize and see through", "من القائمة اختر ملف جانبي: كتاب ثانٍ بجانب هذا أو في نافذة عائمة تحركها وتغيّر حجمها وتشفّفها"),
+            f(I.Pages, "Second PDF (tablets)", "ملف ثانٍ (للأجهزة اللوحية)", "A second file in a floating window. Use tools here moves every tool onto it", "ملف آخر في نافذة عائمة. «استخدم الأدوات هنا» ينقل كل الأدوات إليه"),
             f(I.File, "Tabs", "تبويبات", "Switch them on in Settings to move between open books along the top", "فعّلها من الإعدادات للتنقل بين الكتب المفتوحة من الأعلى"),
             f(I.Grid, "Thumbnails", "مصغرات", "Four to a row. Tap one to go there", "أربع صفحات في الصف. اضغط واحدة للانتقال"),
             f(I.ListAll, "Contents", "المحتويات", "Open chapters from the PDF's own contents", "افتح الفصول من فهرس الملف"),

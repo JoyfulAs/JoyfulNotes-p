@@ -1,13 +1,13 @@
 ## New in 0.914
-- Tables: a new page type under New note. Named columns (text, number, date or choices), records you can insert, move, duplicate and delete, sorting, search and filters, column widths you drag, and marks for duplicate and incomplete records. See the same records as a table, a list, groups or printed pages, then share, save or print the PDF.
+- Tables: a new page type under New note, to fill in, print and share. Start empty or as Expenses, To-do, Contacts or Study plan. Fill it as a table or as cards; put it in order, search, show only some rows or group them.
+- Second PDF, on tablets only: it opens in a floating window that you can move, resize, fold into a small pill and see through. "Use tools here" moves every tool onto it (pen, highlighter, eraser, typing, select, ruler, undo, search, the circle); "Done" or Back gives them to the page underneath again.
+- Two pages: see PDFs and notes two pages side by side, from the menu, on any screen.
 - The circle has a new look: a double silver rim with a red light, a slice for each button and a cream tag under it. The full circle keeps the math bar (Graph, Convert, Solve, Stats, Matrix) under it.
 - Floating bottom bar: a new choice in Settings, under Room for the page. Off unless you turn it on.
 - Pen settings show your pen bar at the top, changing as you choose.
 - Colour picker: the colour you pick joins both the pen and the highlighter.
-- "Write here" on the second PDF stops when you choose Read or another tool that does not draw.
 - Calculator: every key drawn as on a school calculator, with a 2nd key and recurring decimals. It can be made small and never scrolls, has a compact keypad (123) without 2nd, x⁻¹, log, ln and ∫dx; every box in it is filled with its own keys, shows what Ans stands for, and types Graph and Convert with its own keys.
 - Hold the ruler or a page you added to delete it.
-- Side PDF: "Write here" writes on the second file inside its pane or window; pinch or double tap to zoom it; one button makes the floating window see-through.
 - The color picker takes a color from the page and adds it to the pen or highlighter.
 - Adding a page is quicker: the PDF is read once instead of three times.
 - New square root and delete icons on the calculator.

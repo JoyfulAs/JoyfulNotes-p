@@ -27,6 +27,14 @@ class TableTest {
 
     private fun names(rows: List<app.inkpdf.model.Record>) = rows.map { it[1] }
 
+    @Test fun rowsAreNumberedByWhereTheyStand() {
+        val table = filled("a" to "1", "b" to "2")
+        assertEquals(listOf(1, 2), table.rows.map { table.number(it.id) })
+        val moved = table.moveRow(table.rows[1].id, -1)
+        assertEquals(1, moved.number(table.rows[1].id))
+        assertEquals(0, moved.number(999))
+    }
+
     @Test fun rowsAreAddedInsertedMovedAndRemovedWithoutDisturbingOthers() {
         var table = filled("a" to "1", "b" to "2")
         table = table.addRow(at = 1)

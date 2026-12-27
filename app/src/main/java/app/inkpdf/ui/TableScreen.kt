@@ -143,10 +143,12 @@ fun TableScreen(model: AppViewModel, session: TableSession) {
     val order = remember(session, table.sortBy, table.ascending, look, table.rows.map { it.id }, table.columns.map { it.id to it.type }) {
         table.shown(look).map { it.id }
     }
-    val byId = table.rows.associateBy { it.id }
-    val rows = order.mapNotNull { byId[it] }
-    val duplicates = if (table.checks) table.duplicates() else emptySet()
-    val incomplete = if (table.checks) table.incomplete() else emptySet()
+    val rows = remember(order, table.rows) {
+        val byId = table.rows.associateBy { it.id }
+        order.mapNotNull { byId[it] }
+    }
+    val duplicates = remember(table) { if (table.checks) table.duplicates() else emptySet() }
+    val incomplete = remember(table) { if (table.checks) table.incomplete() else emptySet() }
     fun flag(id: Int): Pair<Boolean, Boolean> = (id in duplicates) to (id in incomplete)
 
     fun add() {
@@ -181,7 +183,18 @@ fun TableScreen(model: AppViewModel, session: TableSession) {
             state.cell = null
             session.arrange(session.table.copy(view = it))
         }
-        if (state.searching) SearchPill(state.search, tr("Search records", "ابحث في السجلات"), Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+        // Said once, while there is still nothing filled in, then it gets out of the way.
+        if ((view == TableView.TABLE || view == TableView.LIST) && table.rows.isNotEmpty() &&
+            table.rows.all { row -> table.columns.all { row[it.id].isEmpty() } }
+        ) {
+            Text(
+                if (view == TableView.TABLE) tr("Tap a box to type. Tap a column title to change it.", "اضغط على خانة للكتابة. اضغط على عنوان العمود لتغييره.")
+                else tr("Tap a card to fill it in.", "اضغط على بطاقة لملئها."),
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), textAlign = TextAlign.Center,
+                fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (state.searching) SearchPill(state.search, tr("Search the table", "ابحث في الجدول"), Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
             state.search = it
         }
         Narrowed(session, state)
@@ -195,7 +208,7 @@ fun TableScreen(model: AppViewModel, session: TableSession) {
             }
             if (rows.isEmpty() && view != TableView.PREVIEW) {
                 Text(
-                    if (table.rows.isEmpty()) tr("No records yet. Add the first one.", "لا توجد سجلات بعد. أضف الأول.")
+                    if (table.rows.isEmpty()) tr("No rows yet. Tap Add row.", "لا توجد صفوف بعد. اضغط «أضف صفاً».")
                     else tr("Nothing matches.", "لا توجد نتائج."),
                     Modifier.align(Alignment.Center).padding(32.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
@@ -206,12 +219,16 @@ fun TableScreen(model: AppViewModel, session: TableSession) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Text(
-                    if (look.narrowed) "${rows.size} / ${table.rows.size}" else tr("Records: ", "السجلات: ") + table.rows.size,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
+                    if (look.narrowed) "${rows.size} / ${table.rows.size}" else tr("Rows: ", "الصفوف: ") + table.rows.size,
+                    Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
                 )
+                OutlinedButton(
+                    onClick = { state.column = null to null }, Modifier.padding(end = 8.dp),
+                    enabled = table.columns.size < Table.MOST_COLUMNS, shape = RoundedCornerShape(14.dp),
+                ) { Text(tr("Add column", "أضف عموداً"), maxLines = 1) }
                 Button(onClick = ::add, enabled = table.rows.size < Table.MOST_ROWS, shape = RoundedCornerShape(14.dp)) {
                     Icon(InkIcons.Add, null, Modifier.size(18.dp))
-                    Text(tr("Add record", "أضف سجلاً"), Modifier.padding(start = 6.dp))
+                    Text(tr("Add row", "أضف صفاً"), Modifier.padding(start = 6.dp), maxLines = 1)
                 }
             }
         }
@@ -247,7 +264,7 @@ private fun TopRow(model: AppViewModel, session: TableSession, state: TableState
         )
         IconButton(onClick = session::undo, enabled = session.canUndo) { Icon(InkIcons.Undo, tr("Undo", "تراجع")) }
         IconButton(onClick = { if (state.searching) state.showEverything() else state.searching = true }) {
-            Icon(InkIcons.Search, tr("Search records", "ابحث في السجلات"))
+            Icon(InkIcons.Search, tr("Search the table", "ابحث في الجدول"))
         }
         Box {
             IconButton(onClick = { sharing = true }) { Icon(InkIcons.Export, tr("Share or print", "مشاركة أو طباعة")) }
@@ -260,6 +277,11 @@ private fun TopRow(model: AppViewModel, session: TableSession, state: TableState
                     sharing = false
                     saver.launch(session.title + ".pdf")
                 }
+                Item(tr("See the pages first", "عاين الصفحات أولاً")) {
+                    sharing = false
+                    state.cell = null
+                    session.arrange(table.copy(view = TableView.PREVIEW))
+                }
                 Item(tr("Print", "طباعة")) {
                     sharing = false
                     model.tablePdf(look) { file, fileName -> printPdf(context, file, fileName) }
@@ -271,11 +293,10 @@ private fun TopRow(model: AppViewModel, session: TableSession, state: TableState
             DropdownMenu(menu != null, { menu = null }) {
                 when (menu) {
                     "top" -> {
-                        Item(tr("Add column", "أضف عموداً")) { menu = null; state.column = null to null }
-                        Item(tr("Sort by…", "رتّب حسب…")) { menu = "sort" }
-                        Item(tr("Filter by…", "صفِّ حسب…")) { menu = "filter" }
-                        Item(tr("Group by…", "جمّع حسب…")) { menu = "group" }
-                        Item((if (table.checks) "✓ " else "") + tr("Mark duplicate and incomplete", "علّم المكرر والناقص")) {
+                        Item(tr("Put in order by…", "رتّب حسب…")) { menu = "sort" }
+                        Item(tr("Show only…", "اعرض فقط…")) { menu = "filter" }
+                        Item(tr("Group together by…", "جمّع حسب…")) { menu = "group" }
+                        Item((if (table.checks) "✓ " else "") + tr("Point out repeats and blanks", "أظهر المكرر والفارغ")) {
                             menu = null
                             session.arrange(table.copy(checks = !table.checks))
                         }
@@ -323,10 +344,18 @@ private fun Item(text: String, enabled: Boolean = true, click: () -> Unit) =
 
 @Composable
 private fun ViewSwitch(view: TableView, choose: (TableView) -> Unit) {
-    val names = listOf(
-        TableView.TABLE to tr("Table", "جدول"), TableView.LIST to tr("List", "قائمة"),
-        TableView.GROUPS to tr("Groups", "مجموعات"), TableView.PREVIEW to tr("Preview", "معاينة"),
-    )
+    // Two ways to fill it in. Groups and the pages are places you visit and come back from.
+    if (view == TableView.GROUPS || view == TableView.PREVIEW) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (view == TableView.GROUPS) tr("Grouped", "مجمّعة") else tr("How it will print", "شكلها عند الطباعة"),
+                Modifier.weight(1f), fontWeight = FontWeight.SemiBold,
+            )
+            OutlinedButton(onClick = { choose(TableView.AUTO) }) { Text(tr("Back to editing", "العودة إلى التعديل")) }
+        }
+        return
+    }
+    val names = listOf(TableView.TABLE to tr("Table", "جدول"), TableView.LIST to tr("Cards", "بطاقات"))
     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), Alignment.Center) {
         Row(
             Modifier.widthIn(max = 480.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))
@@ -401,7 +430,7 @@ private fun Grid(
             LazyColumn(Modifier.weight(1f), state = list) {
                 items(rows, key = { it.id }) { row ->
                     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                        RowNumber(session, state, row, table.rows.indexOfFirst { it.id == row.id } + 1, flag(row.id))
+                        RowNumber(session, state, row, table.number(row.id), flag(row.id))
                         held.forEach { Cell(session, state, row, it, side) }
                         Row(Modifier.weight(1f).fillMaxHeight().horizontalScroll(side)) {
                             loose.forEach { Cell(session, state, row, it, side) }
@@ -432,7 +461,11 @@ private fun Heading(session: TableSession, state: TableState, column: Field) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(column.name, Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (table.sortBy == column.id) Text(if (table.ascending) "↑" else "↓", fontSize = 13.sp)
+            // Says the title can be tapped, and which way the column is in order.
+            Text(
+                if (table.sortBy != column.id) "▾" else if (table.ascending) "↑" else "↓",
+                fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         // The edge of the heading is dragged to make the column wider or narrower.
         Box(
@@ -456,13 +489,13 @@ private fun Heading(session: TableSession, state: TableState, column: Field) {
                 }
             } else {
                 Item(tr("Edit column", "تعديل العمود")) { menu = null; state.column = column to null }
-                Item(tr("Sort up", "ترتيب تصاعدي")) { menu = null; session.arrange(table.copy(sortBy = column.id, ascending = true)) }
-                Item(tr("Sort down", "ترتيب تنازلي")) { menu = null; session.arrange(table.copy(sortBy = column.id, ascending = false)) }
-                Item(tr("Filter…", "تصفية…")) { menu = "filter" }
+                Item(tr("Order: A to Z, small first", "رتّب من الأصغر للأكبر")) { menu = null; session.arrange(table.copy(sortBy = column.id, ascending = true)) }
+                Item(tr("Order: Z to A, big first", "رتّب من الأكبر للأصغر")) { menu = null; session.arrange(table.copy(sortBy = column.id, ascending = false)) }
+                Item(tr("Show only…", "اعرض فقط…")) { menu = "filter" }
                 Item(tr("Group by this", "جمّع حسب هذا")) { menu = null; session.arrange(table.copy(groupBy = column.id, view = TableView.GROUPS)) }
-                Item(tr("Move back", "انقل للخلف"), table.columns.first().id != column.id) { menu = null; session.change(table.moveColumn(column.id, -1)) }
-                Item(tr("Move forward", "انقل للأمام"), table.columns.last().id != column.id) { menu = null; session.change(table.moveColumn(column.id, 1)) }
-                Item(tr("Insert column after", "أدرج عموداً بعده")) { menu = null; state.column = null to column.id }
+                Item(tr("Move earlier", "انقل للخلف"), table.columns.first().id != column.id) { menu = null; session.change(table.moveColumn(column.id, -1)) }
+                Item(tr("Move later", "انقل للأمام"), table.columns.last().id != column.id) { menu = null; session.change(table.moveColumn(column.id, 1)) }
+                Item(tr("Add a column after", "أضف عموداً بعده")) { menu = null; state.column = null to column.id }
             }
         }
     }
@@ -473,7 +506,7 @@ private fun RowNumber(session: TableSession, state: TableState, row: Record, num
     var menu by remember { mutableStateOf(false) }
     var sure by remember { mutableStateOf(false) }
     val table = session.table
-    val label = tr("Record", "السجل") + " " + number
+    val label = tr("Row", "الصف") + " " + number
     // Moving means nothing while something else decides the order.
     val free = table.sortBy == null && state.filter == null && state.search.isBlank()
     val colors = MaterialTheme.colorScheme
@@ -488,7 +521,7 @@ private fun RowNumber(session: TableSession, state: TableState, row: Record, num
             color = if (flags.second) colors.primary else colors.onSurfaceVariant,
         )
         DropdownMenu(menu, { menu = false }) {
-            Item(tr("Open record", "افتح السجل")) { menu = false; state.cell = null; state.record = row.id }
+            Item(tr("Fill in this row", "املأ هذا الصف")) { menu = false; state.cell = null; state.record = row.id }
             Item(tr("Insert above", "أدرج فوقه"), free) {
                 menu = false
                 session.change(table.addRow(table.rows.indexOfFirst { it.id == row.id }))
@@ -516,7 +549,7 @@ private fun Cell(session: TableSession, state: TableState, row: Record, column: 
     val colors = MaterialTheme.colorScheme
     var picking by remember { mutableStateOf(false) }
     val number = column.type == ColumnType.NUMBER
-    val label = column.name + ", " + tr("record", "سجل") + " " + (session.table.rows.indexOfFirst { it.id == row.id } + 1)
+    val label = column.name + ", " + tr("row", "صف") + " " + session.table.number(row.id)
     val style = TextStyle(
         color = if (wrong) colors.error else colors.onBackground, fontSize = 14.sp,
         textAlign = if (number) TextAlign.End else TextAlign.Start,
@@ -588,9 +621,9 @@ private fun Entry(session: TableSession, row: Record, flags: Pair<Boolean, Boole
     val table = session.table
     val colors = MaterialTheme.colorScheme
     val first = table.columns.first()
-    val number = table.rows.indexOfFirst { it.id == row.id } + 1
+    val number = table.number(row.id)
     Column(Modifier.fillMaxWidth().clickable(onClick = open).padding(horizontal = 20.dp, vertical = 12.dp), Arrangement.spacedBy(3.dp)) {
-        Text(row[first.id].ifEmpty { tr("Record", "سجل") + " $number" }, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text(row[first.id].ifEmpty { tr("Row", "صف") + " $number" }, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         table.columns.drop(1).forEach { column ->
             val value = row[column.id]
             if (value.isNotEmpty()) Row(Modifier.fillMaxWidth()) {
@@ -598,6 +631,7 @@ private fun Entry(session: TableSession, row: Record, flags: Pair<Boolean, Boole
                 Text(value, Modifier.weight(1f), fontSize = 14.sp, color = if (Table.fits(column, value)) colors.onBackground else colors.error)
             }
         }
+        if (table.columns.all { row[it.id].isEmpty() }) Text(tr("Tap to fill in", "اضغط للملء"), fontSize = 13.sp, color = colors.onSurfaceVariant)
         if (flags.first) Text(tr("Duplicate", "مكرر"), fontSize = 12.sp, color = colors.error)
         if (flags.second) Text(tr("Incomplete", "ناقص"), fontSize = 12.sp, color = colors.primary)
     }
@@ -621,7 +655,7 @@ private fun Groups(session: TableSession, state: TableState, rows: List<Record>,
     Centered(READABLE_WIDTH) {
         if (by == null) {
             Column(Modifier.fillMaxWidth().padding(24.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
-                Text(tr("Group the records by which column?", "جمّع السجلات حسب أي عمود؟"), textAlign = TextAlign.Center)
+                Text(tr("Group by which column?", "جمّع حسب أي عمود؟"), textAlign = TextAlign.Center)
                 table.columns.forEach { column ->
                     OutlinedButton(onClick = { session.arrange(table.copy(groupBy = column.id)) }) { Text(column.name) }
                 }
