@@ -89,8 +89,11 @@ private val RED = Color(0xFFE0314B)
 private val SILVER = Color(0xFFD9DDE8)
 private val PEWTER = Color(0xFF5C6375)
 
-/** The first ring of the wide wheel; everything else goes round the outside of it. */
-private val INNER = 8
+/** The tools kept on the bar under the wide wheel: the ones that open a page of the calculator. */
+private val TRAY = listOf("graph", "convert", "solve", "stats", "matrix")
+
+/** The first ring of the wide wheel; everything else not on the bar goes round the outside of it. */
+private val INNER = 7
 
 /**
  * The three dots' wheel. It drops from the dots and stays there: six chosen buttons round the logo,
@@ -136,7 +139,9 @@ fun BoxScope.WheelMenu(model: AppViewModel, open: OpenBook, state: ViewerState, 
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (all) {
-                Wheel(model, wide, listOf(tiles.take(INNER), tiles.drop(INNER)), shut)
+                val rings = tiles.filter { it.id !in TRAY }
+                Wheel(model, wide, listOf(rings.take(INNER), rings.drop(INNER)), shut)
+                Tray(model, TRAY.mapNotNull { id -> tiles.firstOrNull { it.id == id } }, wide, shut)
             } else {
                 val chosen = MenuPins.read(model.settings.circle, MenuPins.CIRCLE).map { id -> tiles.firstOrNull { it.id == id } }
                 val six = List(MenuPins.CIRCLE) { chosen.getOrNull(it) }
@@ -250,6 +255,22 @@ private fun EmptyPlace(click: () -> Unit) {
             drawCircle(FAINT, size.width / 2 - 2.dp.toPx(), style = Stroke(1.dp.toPx(), pathEffect = dash))
         }
         Icon(InkIcons.Add, null, Modifier.size(18.dp), FAINT)
+    }
+}
+
+/** The math bar under the wheel. */
+@Composable
+private fun Tray(model: AppViewModel, tiles: List<Tile>, across: Dp, shut: () -> Unit) {
+    val pill = RoundedCornerShape(24.dp)
+    Row(
+        Modifier.padding(top = 8.dp).width(across).shadow(12.dp, pill).clip(pill).background(NIGHT)
+            .border(1.5.dp, Brush.verticalGradient(listOf(SILVER, PEWTER)), pill)
+            .pointerInput(Unit) { detectTapGestures { } }
+            .padding(vertical = 6.dp, horizontal = 6.dp),
+    ) {
+        tiles.forEach { tile ->
+            Box(Modifier.weight(1f).height(58.dp), contentAlignment = Alignment.Center) { Gadget(model, tile, true, shut) }
+        }
     }
 }
 

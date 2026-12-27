@@ -1,5 +1,5 @@
 ## New in 0.914
-- The circle has a new look: a double silver rim with a red light, a slice for each button and a cream tag under it. The full circle holds every tool, so there is no shelf under it.
+- The circle has a new look: a double silver rim with a red light, a slice for each button and a cream tag under it. The full circle keeps the math bar (Graph, Convert, Solve, Stats, Matrix) under it.
 - Floating bottom bar: a new choice in Settings, under Room for the page. Off unless you turn it on.
 - Pen settings show your pen bar at the top, changing as you choose.
 - Colour picker: the colour you pick joins both the pen and the highlighter.
