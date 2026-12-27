@@ -117,6 +117,10 @@ fun Home(model: AppViewModel, dark: Boolean, choose: () -> Unit, elsewhere: () -
                 newNoteOpen = false
                 model.createNote(title, template, color, widthPt, heightPt)
             },
+            table = { title, letter ->
+                newNoteOpen = false
+                model.createTable(title, letter)
+            },
         )
     }
 }
@@ -387,10 +391,12 @@ private fun Shelf(model: AppViewModel, books: List<Book>, choose: () -> Unit, el
 private fun NewNoteDialog(
     dismiss: () -> Unit,
     create: (String, String, Int, Float, Float) -> Unit,
+    table: (String, Boolean) -> Unit,
 ) {
     val untitled = tr("Untitled note", "ملاحظة بلا عنوان")
     var title by remember { mutableStateOf(untitled) }
     var template by remember { mutableStateOf("blank") }
+    val tabled = template == "table"
     var pageSize by remember { mutableStateOf("A4") }
     var customWidth by remember { mutableStateOf("210") }
     var customHeight by remember { mutableStateOf("297") }
@@ -430,10 +436,11 @@ private fun NewNoteDialog(
                     FilterChip(template == "lined", { template = "lined" }, { Text(tr("Lined", "مسطرة")) })
                     FilterChip(template == "grid", { template = "grid" }, { Text(tr("Grid", "مربعات")) })
                     FilterChip(template == "dots", { template = "dots" }, { Text(tr("Dots", "نقاط")) })
+                    FilterChip(tabled, { template = "table"; if (pageSize == "Custom") pageSize = "A4" }, { Text(tr("Table", "جدول")) })
                 }
                 Text(tr("Page size", "حجم الصفحة"), fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("A4", "Letter", "Custom").forEach { size ->
+                    (if (tabled) listOf("A4", "Letter") else listOf("A4", "Letter", "Custom")).forEach { size ->
                         FilterChip(pageSize == size, { pageSize = size }, { Text(tr(size, if (size == "Custom") "مخصص" else size)) })
                     }
                 }
@@ -449,14 +456,18 @@ private fun NewNoteDialog(
                         )
                     }
                 }
-                Text(tr("Background color", "لون الخلفية"), fontWeight = FontWeight.SemiBold)
+                if (tabled) Text(
+                    tr("Named columns and records you can sort, filter and print.", "أعمدة مسمّاة وسجلات يمكنك ترتيبها وتصفيتها وطباعتها."),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
+                )
+                if (!tabled) Text(tr("Background color", "لون الخلفية"), fontWeight = FontWeight.SemiBold)
                 val swatches = listOf(
                     tr("White", "أبيض") to 0xFFFFFF,
                     tr("Cream", "كريمي") to 0xF7F1E8,
                     tr("Light yellow", "أصفر فاتح") to 0xFFF4CC,
                     tr("Dark", "داكن") to 0x202124,
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (!tabled) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     swatches.forEach { (label, rgb) ->
                         FilterChip(!customColor && background == rgb, {
                             background = rgb
@@ -486,7 +497,8 @@ private fun NewNoteDialog(
                 onClick = {
                     val w = widthMm ?: return@TextButton
                     val h = heightMm ?: return@TextButton
-                    create(title, template, background, w / 25.4f * 72f, h / 25.4f * 72f)
+                    if (tabled) table(title, pageSize == "Letter")
+                    else create(title, template, background, w / 25.4f * 72f, h / 25.4f * 72f)
                 },
                 enabled = title.isNotBlank() && validSize,
             ) { Text(tr("Create", "إنشاء")) }

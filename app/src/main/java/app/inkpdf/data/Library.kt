@@ -8,6 +8,7 @@ import androidx.room.withTransaction
 import app.inkpdf.model.PageMarks
 import app.inkpdf.model.Pages
 import app.inkpdf.model.PageRef
+import app.inkpdf.model.Table
 import app.inkpdf.pdf.buildPages
 import app.inkpdf.pdf.pageCount
 import app.inkpdf.pdf.createBlankPdf
@@ -116,6 +117,63 @@ class Library @Inject constructor(
     }
 
     fun file(id: String) = File(books, "$id.pdf")
+
+    /**
+     * A structured note keeps its records here, beside a PDF of them. To the shelf, backups and
+     * older versions of the app it stays an ordinary note.
+     */
+    private fun tableFile(id: String) = File(books, "$id.table")
+
+    private val unsaved = java.util.concurrent.ConcurrentHashMap<String, Table>()
+
+    /** The records of a structured note, null for any other book; throws if they are damaged. */
+    suspend fun table(id: String): Table? = now {
+        unsaved[id] ?: tableFile(id).takeIf { it.exists() }?.let { Table.decode(it.readBytes()) }
+    }
+
+    /** Saves in the background. Quick changes are written once, with the latest. */
+    fun saveTable(id: String, table: Table) {
+        unsaved[id] = table
+        later {
+            val latest = unsaved[id] ?: return@later
+            writeTable(id, latest)
+            unsaved.remove(id, latest)
+        }
+    }
+
+    private fun writeTable(id: String, table: Table) {
+        val target = tableFile(id)
+        val temp = File(target.path + ".tmp")
+        temp.writeBytes(table.encode())
+        if (!temp.renameTo(target)) {
+            temp.copyTo(target, overwrite = true)
+            temp.delete()
+        }
+    }
+
+    /** Brings a structured note's PDF up to date with its records. */
+    fun printTable(id: String, title: String, table: Table, arabic: Boolean) = later {
+        val pages = writeTablePdf(file(id), title, table, arabic)
+        cover(id).delete()
+        dao.book(id)?.let { dao.save(it.copy(pages = pages, size = file(id).length())) }
+    }
+
+    suspend fun createTable(title: String, table: Table, arabic: Boolean): Book {
+        val id = UUID.randomUUID().toString().replace("-", "")
+        val cleanTitle = title.trim().replace(Regex("(?i)\\.pdf$"), "").replace('/', '-').replace('\\', '-')
+            .take(120).ifBlank { "Table" }
+        return now {
+            writeTable(id, table)
+            val pages = writeTablePdf(file(id), cleanTitle, table, arabic)
+            val time = System.currentTimeMillis()
+            val entity = BookEntity(
+                id, "$cleanTitle.pdf", "created:$id", file(id).length(), time, time,
+                0, pages, false, false, "", false, null, null, "", true,
+            )
+            dao.save(entity)
+            entity.toBook()
+        }
+    }
 
     /** Copies the PDF in. The id comes from the content, so reopening a file finds its ink. */
     suspend fun import(uri: Uri, progress: (Float) -> Unit = {}): Book {
@@ -281,6 +339,7 @@ class Library @Inject constructor(
         file(id).delete()
         filled(id).delete()
         cover(id).delete()
+        tableFile(id).delete()
         matching("$id.pages-").forEach { it.delete() }
         // So that an older file is not carried over again.
         File(books, "$id.json").delete()

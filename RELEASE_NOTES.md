@@ -1,4 +1,5 @@
 ## New in 0.914
+- Tables: a new page type under New note. Named columns (text, number, date or choices), records you can insert, move, duplicate and delete, sorting, search and filters, column widths you drag, and marks for duplicate and incomplete records. See the same records as a table, a list, groups or printed pages, then share, save or print the PDF.
 - The circle has a new look: a double silver rim with a red light, a slice for each button and a cream tag under it. The full circle keeps the math bar (Graph, Convert, Solve, Stats, Matrix) under it.
 - Floating bottom bar: a new choice in Settings, under Room for the page. Off unless you turn it on.
 - Pen settings show your pen bar at the top, changing as you choose.

@@ -96,8 +96,8 @@ private val LESSONS = listOf(
     ),
     Lesson(
         "PENS" to "الأقلام", "Write like on paper" to "اكتب كأنه ورق",
-        "Tap Pen to write. Open pen settings to shape it. Everything saves by itself." to
-            "اضغط قلم لتكتب. افتح إعدادات القلم لتضبطه. كل شيء يُحفظ تلقائياً.",
+        "Tap Pen to write. Everything saves by itself. New note can also make a table." to
+            "اضغط قلم لتكتب. كل شيء يُحفظ تلقائياً. ويمكن لملاحظة جديدة أن تكون جدولاً.",
         listOf(I.Sliders, I.Pen, I.Check),
         listOf(
             f(I.Pen, "Five pens", "خمسة أقلام", "Ballpoint, fountain, calligraphy, brush and pencil", "جاف وحبر وخط عربي وفرشاة ورصاص"),

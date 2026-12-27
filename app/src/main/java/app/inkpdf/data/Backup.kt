@@ -29,7 +29,7 @@ object Backup {
     private const val MAX_JSON_BYTES = 32L * 1024 * 1024
 
     /** Only these paths are ever written from a backup. */
-    private val SAFE = Regex("books/[0-9a-f]{32}\\.add-\\d+|audio/voice-\\d+\\.m4a|ink/[0-9a-f]{32}\\.form")
+    private val SAFE = Regex("books/[0-9a-f]{32}\\.add-\\d+|audio/voice-\\d+\\.m4a|books/[0-9a-f]{32}\\.table|ink/[0-9a-f]{32}\\.form")
     private val ID = Regex("[0-9a-f]{32}")
     private val NOTE_PDF = Regex("books/([0-9a-f]{32})\\.pdf")
 

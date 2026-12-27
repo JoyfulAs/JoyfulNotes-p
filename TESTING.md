@@ -122,3 +122,5 @@ Check each on a phone (portrait) and a tablet (portrait and landscape):
 - Second PDF: while "Write here" is on, choose Read; writing must stop and a finger must scroll.
 - Settings: Night paper (write with black ink and highlight), each accent colour, and reorder the bottom bar.
 - Compress a large PDF: the bar should move from 0 to 100%.
+
+- Tables: on a tablet, New note, Table. Type across cells with the keyboard's Next, drag a column edge, add a choice column and a date column, print a table wider than the sheet and longer than one page, in English and Arabic.

@@ -1,5 +1,9 @@
 package app.inkpdf
 
+import app.inkpdf.model.Table
+import app.inkpdf.model.Look
+import app.inkpdf.model.Column
+import app.inkpdf.data.writeTablePdf
 import app.inkpdf.ui.CalcState
 import app.inkpdf.model.Crop
 import android.app.Application
@@ -201,6 +205,10 @@ class AppViewModel @Inject constructor(
     var studyPages by mutableStateOf(emptyMap<Long, Int>())
         private set
     var editingPages by mutableStateOf(false)
+
+    /** The structured note on screen, if that is what is open. */
+    var table by mutableStateOf<TableSession?>(null)
+        private set
 
     /** Seconds left on the focus timer; null when it is not running. */
     var focusLeft by mutableStateOf<Int?>(null)
@@ -824,6 +832,14 @@ class AppViewModel @Inject constructor(
             try {
                 val book = withContext(Dispatchers.IO) { web.apply(find()) }
                 found = book
+                // A structured note opens on its records, not on the pages printed from them.
+                val records = withContext(Dispatchers.IO) { library.table(book.id) }
+                if (records != null) {
+                    close()
+                    library.opened(book.id)
+                    table = TableSession(book, records) { library.saveTable(book.id, it) }
+                    return@launch
+                }
                 val doc: PdfDoc
                 val saved: Map<Int, PageMarks>
                 val marked: List<BookmarkEntity>
@@ -934,7 +950,76 @@ class AppViewModel @Inject constructor(
         if (next != null) openTab(next) else close()
     }
 
+    fun createTable(title: String, letter: Boolean) = load {
+        val names = if (settings.arabic) listOf("الاسم", "ملاحظات") else listOf("Name", "Notes")
+        val start = Table(
+            listOf(Column(1, names[0], width = 150), Column(2, names[1], width = 200)), next = 3, letter = letter,
+        )
+        library.createTable(title, start, settings.arabic)
+    }
+
+    fun renameTable(name: String) {
+        val session = table ?: return
+        val book = recent?.firstOrNull { it.id == session.id } ?: return
+        val clean = name.replace('/', '-').replace('\\', '-').take(120)
+        if (clean.isBlank() || clean == session.title) return
+        session.name = "$clean.pdf"
+        session.stale = true
+        library.describe(book.copy(name = session.name))
+    }
+
+    fun closeTable() {
+        val session = table ?: return
+        printTable(session)
+        table = null
+    }
+
+    /** Brings the PDF on the shelf (its cover, sharing, backup) up to date. */
+    private fun printTable(session: TableSession) {
+        if (!session.stale) return
+        session.stale = false
+        library.printTable(session.id, session.title, session.table, settings.arabic)
+    }
+
+    /** Makes a PDF of what is shown, then hands it over; [use] runs on the screen's thread. */
+    fun tablePdf(look: Look, use: suspend (File, String) -> Unit) {
+        val session = table ?: return
+        val data = session.table
+        val arabic = settings.arabic
+        val context = getApplication<Application>()
+        busy = true
+        viewModelScope.launch {
+            try {
+                val name = session.title.replace(Regex("[^\\p{L}\\p{N} ._-]"), "").ifBlank { "Table" } + ".pdf"
+                val file = withContext(Dispatchers.IO) {
+                    val folder = File(context.cacheDir, "shared").apply { mkdirs() }
+                    folder.listFiles()?.forEach { it.delete() }
+                    File(folder, name).also { writeTablePdf(it, session.title, data, arabic, look) }
+                }
+                use(file, name)
+            } catch (e: Throwable) {
+                message = "Export failed." to "فشل التصدير."
+            }
+            busy = false
+        }
+    }
+
+    fun saveTablePdf(look: Look, target: Uri) = tablePdf(look) { file, _ ->
+        withContext(Dispatchers.IO) {
+            getApplication<Application>().contentResolver.openOutputStream(target, "wt")!!.use { out ->
+                file.inputStream().use { it.copyTo(out) }
+            }
+        }
+        message = "Exported." to "تم التصدير."
+    }
+
+    fun shareTablePdf(look: Look, use: (Uri, String) -> Unit) = tablePdf(look) { file, name ->
+        val context = getApplication<Application>()
+        use(FileProvider.getUriForFile(context, context.packageName + ".shared", file), name)
+    }
+
     fun close() {
+        closeTable()
         dropCompress()
         editingPages = false
         val current = open ?: return
@@ -1140,6 +1225,7 @@ class AppViewModel @Inject constructor(
     }
 
     fun flush() {
+        table?.let { printTable(it) }
         finishTyping()
         val current = open ?: return
         library.savePosition(current.book.id, page, rtl, settings.swipe, settings.fitPage)

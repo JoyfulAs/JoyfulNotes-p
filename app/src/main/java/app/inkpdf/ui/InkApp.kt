@@ -85,6 +85,7 @@ fun InkApp(model: AppViewModel, onDarkChange: (Boolean) -> Unit, onFullScreen: (
                     val elsewhere = { picker.launch(arrayOf("application/pdf")) }
                     when {
                         open != null -> Reader(model, open, dark)
+                        model.table != null -> TableScreen(model, model.table!!)
                         model.showTools -> ToolsScreen(model)
                         browsing -> DeviceFiles(model, { browsing = false }, elsewhere)
                         else -> Home(model, dark, { browsing = true }, elsewhere)
