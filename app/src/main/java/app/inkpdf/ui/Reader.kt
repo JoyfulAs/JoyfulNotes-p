@@ -166,13 +166,13 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
     }
 
     val floatingTop = settings.hideTopBar
-    val floatingBar = settings.floatingBar && !focused && composing == null
-    val room = if (floatingBar) FLOATING_ROOM else 0.dp
-    state.under = with(LocalDensity.current) { room.toPx() }
     // While a line is being drawn the floating bars step back, so the page under them shows.
     val steppedBack = Modifier.graphicsLayer { alpha = if (settings.fadeBars && session.live != null) 0.15f else 1f }
 
     val composing = session.composing
+    val floatingBar = settings.floatingBar && !focused && composing == null
+    val room = if (floatingBar) FLOATING_ROOM else 0.dp
+    state.under = with(LocalDensity.current) { room.toPx() }
     val page: @Composable (Modifier) -> Unit = { outer -> Column(outer) {
         if (!focused && !compactLandscape && composing == null && !session.finding) TabStrip(model, open)
         if (focused) Unit
