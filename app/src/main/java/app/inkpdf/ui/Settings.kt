@@ -75,6 +75,7 @@ class Settings @Inject constructor(private val store: DataStore<Preferences>) {
     var swipe by Saved("swipe", false)
     var fitPage by Saved("fitPage", false)
 
+    var calcSimple by Saved("calcSimple", false) // the simple keypad of the calculator
     var penColor by Saved("penColor", PEN_COLORS[0])
     var penWidth by Saved("penWidth", 4f)
     var penOpacity by Saved("penOpacity", 100f)
@@ -107,6 +108,12 @@ class Settings @Inject constructor(private val store: DataStore<Preferences>) {
     // First-run visual onboarding and explicit replay request.
     var tutorialCompleted by Saved("tutorialCompleted", false)
     var replayTutorial by Saved("replayTutorial", false)
+    var tabs by Saved("tabs", "") // ids of the books kept open, oldest first
+    var hintsSeen by Saved("hintsSeen", "") // names of the gesture hints already shown
+    var pinned by Saved("pinned", "bookmark") // the one menu button kept outside
+    var circle by Saved("circle", "bookmark,ink,colour,calc,pin,ruler") // the circle of the three dots, at most six
+    var toolOrder by Saved("toolOrder", "") // the bottom bar, left to right
+    var calcUnit by Saved("calcUnit", "DEG")
 
     var spread by Saved("spread", false)
     var zoomOut by Saved("zoomOut", true)
@@ -137,6 +144,9 @@ class Settings @Inject constructor(private val store: DataStore<Preferences>) {
     var hideTopBar by Saved("hideTopBar", false)
     var shortPenBar by Saved("shortPenBar", true)
     var shortPageBar by Saved("shortPageBar", false)
+    var floatingBar by Saved("floatingBar", false) // the bottom bar as a pill over the page
+    var multiTabs by Saved("multiTabs", false) // open books along the top
+    var scanLook by Saved("scanLook", "ORIGINAL") // the look last chosen for a scan
     var fadeBars by Saved("fadeBars", true)
 
     // Days counted from 1970.

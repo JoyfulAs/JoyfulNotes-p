@@ -1,3 +1,48 @@
+## New in 0.914
+- The circle has a new look: a double silver rim with a red light, a slice for each button and a cream tag under it. The full circle holds every tool, so there is no shelf under it.
+- Floating bottom bar: a new choice in Settings, under Room for the page. Off unless you turn it on.
+- Pen settings show your pen bar at the top, changing as you choose.
+- Colour picker: the colour you pick joins both the pen and the highlighter.
+- "Write here" on the second PDF stops when you choose Read or another tool that does not draw.
+- Calculator: every key drawn as on a school calculator, with a 2nd key and recurring decimals. It can be made small and never scrolls, has a compact keypad (123) without 2nd, x⁻¹, log, ln and ∫dx; every box in it is filled with its own keys, shows what Ans stands for, and types Graph and Convert with its own keys.
+- Hold the ruler or a page you added to delete it.
+- Side PDF: "Write here" writes on the second file inside its pane or window; pinch or double tap to zoom it; one button makes the floating window see-through.
+- The color picker takes a color from the page and adds it to the pen or highlighter.
+- Adding a page is quicker: the PDF is read once instead of three times.
+- New square root and delete icons on the calculator.
+- The accent color choice is gone from Settings.
+- "Compress file" (three dots, then More) makes the open file smaller. See the result before deciding, then keep it under the same name or save it as a copy. It compresses the app's own copy of the file, not the one elsewhere on your phone, and leaves pages you inserted as they are.
+- A tidier circle menu, smaller floating buttons on phones, and only the bookmark outside to start with (one button can be kept outside).
+- Deleting the ruler or an added page now turns the button into "Confirm?" with a line under it, with no pop-up.
+- Settings shows the bottom bar as it will look while you arrange it.
+- A polish pass: circle labels no longer cut off, softer highlight, switches that can be seen when off, plainer progress lines, and fading edges where a row or page scrolls on.
+- Typing: three more typefaces (Arvo, Grand Hotel, Young Serif), a sample beside each font's name, and Pen, Sign and Voice buttons with their names at the start of the bar.
+
+## New in 0.913
+- Scanning: pinch or double tap a page to check it can be read, and retake just that page. Saved pages are sharper, and you are told when one looks blurred.
+- The floating second PDF is now a window you can move, resize and close on phones and tablets.
+- Tabs are off unless you switch them on in Settings.
+
+## New in 0.912
+- The three dots open a wheel of six buttons you choose, with the logo in the middle. A paper tag, More, shows every tool, now with a color picker.
+- The calculator floats over your page: move it, resize it, make it larger or put it away. Tabs for graph, unit converter, equation solver and statistics.
+- Copy a result, or insert it on the page as typed text.
+
+## New in 0.911
+- A scientific calculator: trigonometry, logs, powers, complex numbers, graphs, equations, matrices, vectors, statistics, units and constants. It works offline, from a book's menu.
+- Hold up to three menu buttons to keep them under the three dots. The zoom lock stands below them.
+- Night pages, a choice of accent colour, and your own order for the bottom bar.
+- Compressing and other long jobs show how much is done.
+- A much smaller download.
+
+## New in 0.910
+- Scanner: it looks for the whole page, and takes a blurred shot again.
+- Select typed text or ink and turn it with two fingers or the handle above it.
+- Tabs for open books, and a side PDF beside or over the one you are reading.
+- Text view can read the words from a scanned page, offline, in Arabic and English.
+- Short one-time hints for the hidden gestures.
+- Bigger handles on the text box, a clearer ruler icon, and cutting pages inside the swipe view.
+
 ## New in 0.909: fully offline
 - The app no longer has internet access at all. Android blocks it from sending anything.
 - Google's scanner and text reader are gone. The new scanner has its own camera: it outlines the page as you aim, takes the picture when you hold still, and lets you drag the corners. Android asks you to allow the camera.
@@ -16,4 +61,4 @@
 - A new note's custom colour uses the same picker as the pen.
 - The app cannot update itself now. "Get new versions" in Settings opens the download page in your browser.
 
-JoyfulNotes.apk is the one to install; it installs over the previous release and keeps your notes. The debug APK is for finding faults.
+JoyfulNotes.apk installs over the previous release and keeps your notes. It is built for 64-bit ARM phones and tablets.

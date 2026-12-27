@@ -39,6 +39,9 @@ class ViewerState(private val scope: CoroutineScope, startPage: Int) {
         private set
     var current by mutableIntStateOf(startPage)
         private set
+    /** Pixels at the foot of the view that a floating bar lies over; the last lines can be lifted above it. */
+    var under = 0f
+
     var swipe = false
         private set
     var spread = false
@@ -295,9 +298,9 @@ class ViewerState(private val scope: CoroutineScope, startPage: Int) {
         val (top, bottom) = row(i)
         val view = size.height.toFloat()
         return if (swipe) {
-            Offset(-slot(i), clampAxis(-top, 1f, top, bottom, view))
+            Offset(-slot(i), clampAxis(-top, 1f, top, bottom + under, view))
         } else {
-            Offset(0f, clampAxis(-top, 1f, 0f, row(boxes.lastIndex).second, view))
+            Offset(0f, clampAxis(-top, 1f, 0f, row(boxes.lastIndex).second + under, view))
         }
     }
 
@@ -306,9 +309,9 @@ class ViewerState(private val scope: CoroutineScope, startPage: Int) {
         val view = size.height.toFloat()
         if (swipe) {
             val (top, bottom) = row(current)
-            y = clampAxis(y, scale, top, bottom, view)
+            y = clampAxis(y, scale, top, bottom + under / scale, view)
         } else {
-            y = clampAxis(y, scale, 0f, row(boxes.lastIndex).second, view)
+            y = clampAxis(y, scale, 0f, row(boxes.lastIndex).second + under / scale, view)
             val middle = (view / 2 - y) / scale
             val at = boxes.indexOfFirst { it.bottom >= middle }
             if (at >= 0) current = at

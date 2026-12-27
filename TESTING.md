@@ -100,3 +100,25 @@ Check each on a phone (portrait) and a tablet (portrait and landscape):
 - The pen and highlighter buttons are no longer on the bar (the toolbar has them). With the eraser chosen the bar shows them as the way back.
 - The eraser button on the bar toggles between eraser and pen.
 - Turn on "Ruler" under "Customize the top bar": the bar shows a ruler icon that lights up when the ruler is on.
+
+## 0.910
+- [ ] Scan a workbook page on a blanket: the whole page is outlined, not a box printed on it
+- [ ] Scan while moving the phone: the shot is taken again; Done works at any moment
+- [ ] Select typed text: turn it with two fingers and with the handle; reopen and export
+- [ ] Each hint appears once: after the first line, after a second line, on first pen touch, on first bar colour tap
+- [ ] Images to PDF swipe view: Cut, drag, Done; swiping is off while cutting
+- [ ] Tabs: open two books, switch, close the current one
+- [ ] Side PDF: beside, stacked, drag the divider, right-to-left. Float it: move, resize, turn pages, touch through, turn the phone
+- [ ] Scan: pinch and double tap a page, retake one, save and compare the small print
+- [ ] Tabs: none by default; switch them on in Settings and open two books
+- [ ] Text view on a scanned page: read the words, Arabic and English, in flight mode
+- [ ] Pages pop-up on a tablet, portrait and landscape
+
+## 0.911
+- Calculator: open it from the wheel. Move, resize, make larger, minimize and close it; the page, zoom and ink must not change. Try sin(30), √(-4), an equation, a graph and a list of numbers, in English and Arabic, upright and sideways.
+- Insert into page: with and without a text box open.
+- Wheel: hold a button under More to put it in the circle (6) or keep it outside (one; choosing another takes its place). Zoom in: the lock sits below them.
+- Floating bottom bar (Settings, Room for the page): the last page scrolls clear of it, on a phone and a tablet, upright and sideways.
+- Second PDF: while "Write here" is on, choose Read; writing must stop and a finger must scroll.
+- Settings: Night paper (write with black ink and highlight), each accent colour, and reorder the bottom bar.
+- Compress a large PDF: the bar should move from 0 to 100%.

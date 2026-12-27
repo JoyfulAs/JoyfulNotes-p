@@ -18,7 +18,10 @@ import app.inkpdf.model.Stroke
 import app.inkpdf.render.Painter
 
 /** The newest piece of the line being drawn and where its page is on screen. */
-class Segment(val stroke: Stroke, val pageWidth: Float, val pageHeight: Float, val left: Float, val top: Float)
+class Segment(
+    val stroke: Stroke, val pageWidth: Float, val pageHeight: Float, val left: Float, val top: Float,
+    val night: Boolean = false,
+)
 
 /**
  * Draws the tip of a pen line straight into the buffer the screen is showing, ahead of the normal
@@ -39,7 +42,9 @@ class FrontInk(private val view: SurfaceView) {
                 canvas.save()
                 canvas.clipRect(param.left, param.top, param.left + param.pageWidth, param.top + param.pageHeight)
                 canvas.translate(param.left, param.top)
+                if (param.night) canvas.saveLayer(null, nightAndroidPaint)
                 Painter.stroke(canvas, param.stroke, param.pageWidth, cache = false)
+                if (param.night) canvas.restore()
                 canvas.restore()
             }
 

@@ -1,5 +1,7 @@
 package app.inkpdf.ui
 
+import androidx.compose.foundation.layout.Column
+import app.inkpdf.model.NightPage
 import app.inkpdf.render.Fonts
 import app.inkpdf.model.NoteFont
 import androidx.compose.ui.window.PopupProperties
@@ -43,6 +45,8 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -158,9 +162,11 @@ private class Look(private val runs: List<Run>) : VisualTransformation {
     }
 }
 
+private fun nightly(color: Int, night: Boolean) = if (night) NightPage.of(color) else color
+
 /** The text box on the page itself, with grips to move it and to make it wider. */
 @Composable
-fun TypingBox(composing: Composing, state: ViewerState) {
+fun TypingBox(composing: Composing, state: ViewerState, night: Boolean = false) {
     val note = composing.note
     val box = state.boxes.getOrNull(composing.page) ?: return
     val density = LocalDensity.current
@@ -194,13 +200,14 @@ fun TypingBox(composing: Composing, state: ViewerState) {
             modifier = Modifier
                 .width(with(density) { (note.w * width).toDp() })
                 .onSizeChanged { tall = it.height }
-                .background(if (sticky) Color(0xFFFFE97A) else Color.Transparent, RoundedCornerShape(4.dp))
+                .graphicsLayer { rotationZ = note.angle }
+                .background(if (sticky) rgb(nightly(0xFFE97A, night)) else Color.Transparent, RoundedCornerShape(4.dp))
                 .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f), RoundedCornerShape(6.dp))
                 .padding(with(density) { pad.toDp() })
                 .focusRequester(focus)
                 .semantics { contentDescription = label },
             textStyle = TextStyle(
-                color = if (sticky) Color(0xFF161823) else rgb(note.color),
+                color = rgb(nightly(if (sticky) 0x161823 else note.color, night)),
                 fontSize = with(density) { size.toSp() },
                 textDirection = TextDirection.Content,
                 fontFamily = if (note.font == 0) null else FontFamily(Fonts.typeface(note.font)),
@@ -216,10 +223,10 @@ fun TypingBox(composing: Composing, state: ViewerState) {
         )
 
         @Composable
-        fun grip(where: Modifier, name: String, drag: (Offset) -> Unit) {
+        fun grip(where: Modifier, image: ImageVector, name: String, drag: (Offset) -> Unit) {
             val latest by rememberUpdatedState(drag)
             Box(
-                where.size(32.dp)
+                where.size(48.dp)
                     .semantics { contentDescription = name }
                     .pointerInput(composing) {
                         detectDragGestures { change, amount ->
@@ -228,11 +235,17 @@ fun TypingBox(composing: Composing, state: ViewerState) {
                         }
                     },
                 contentAlignment = Alignment.Center,
-            ) { Box(Modifier.size(14.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)) }
+            ) {
+                Box(
+                    Modifier.size(30.dp).shadow(3.dp, CircleShape).background(MaterialTheme.colorScheme.primary, CircleShape)
+                        .border(2.dp, Color.White, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(image, null, Modifier.size(18.dp), Color.White) }
+            }
         }
         grip(
-            Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset((-24).dp, (-24).dp),
-            tr("Move the text box", "تحريك مربع الكتابة"),
+            Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset((-34).dp, (-34).dp),
+            InkIcons.Move, tr("Move the text box", "تحريك مربع الكتابة"),
         ) { by ->
             val n = composing.note
             composing.note = n.copy(
@@ -241,11 +254,14 @@ fun TypingBox(composing: Composing, state: ViewerState) {
             )
         }
         grip(
-            Modifier.align(AbsoluteAlignment.BottomRight).absoluteOffset(24.dp, 24.dp),
-            tr("Make the text box wider", "توسيع مربع الكتابة"),
+            Modifier.align(AbsoluteAlignment.BottomRight).absoluteOffset(30.dp, 30.dp),
+            InkIcons.Widen, tr("Make the text box wider", "توسيع مربع الكتابة"),
         ) { by ->
             val n = composing.note
-            composing.note = n.copy(w = (n.w + by.x / scale).coerceIn(0.15f, 1f - n.x))
+            // Pull along the writing, whichever way it has been turned.
+            val radians = Math.toRadians(n.angle.toDouble())
+            val along = by.x * kotlin.math.cos(radians).toFloat() + by.y * kotlin.math.sin(radians).toFloat()
+            composing.note = n.copy(w = (n.w + along / scale).coerceIn(0.15f, 1f - n.x))
         }
     }
     }
@@ -271,6 +287,15 @@ fun TypingBar(model: AppViewModel, composing: Composing, modifier: Modifier = Mo
     fun icon(image: ImageVector, label: String, on: Boolean = false, click: () -> Unit) =
         key(label, on, click) { Icon(image, null, Modifier.size(22.dp), it) }
 
+    /** A picture with its name under it, for the buttons that are easy to take for one another. */
+    @Composable
+    fun named(image: ImageVector, name: String, label: String, click: () -> Unit) = key(label, false, click) {
+        Column(Modifier.widthIn(min = 52.dp).padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(image, null, Modifier.size(22.dp), it)
+            Text(name, color = it, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1)
+        }
+    }
+
     @Composable
     fun letter(
         text: String, label: String, bit: Int,
@@ -283,13 +308,53 @@ fun TypingBar(model: AppViewModel, composing: Composing, modifier: Modifier = Mo
     }
 
     @Composable
-    fun divider() = Box(Modifier.padding(horizontal = 4.dp).width(1.dp).size(1.dp, 24.dp).background(colors.outline))
+    fun divider() = Box(Modifier.padding(horizontal = 4.dp).width(1.dp).size(1.dp, 24.dp).background(colors.outlineVariant))
 
     fun change(to: Note) { composing.note = to }
 
     Surface(modifier.fillMaxWidth(), color = colors.background, shadowElevation = 8.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            val along = rememberScrollState()
+            Row(Modifier.weight(1f).fadeEnd(along, true).horizontalScroll(along).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                // First, so they are seen without scrolling: the three other ways of putting something here.
+                named(InkIcons.Pen, tr("Pen", "قلم"), tr("Write with the pen", "الكتابة بالقلم")) {
+                    model.finishTyping()
+                    model.settings.tool = Tool.PEN
+                }
+                named(InkIcons.Autograph, tr("Sign", "توقيع"), tr("Signature", "توقيع")) { model.otherNote(NoteType.SIGNATURE) }
+                named(InkIcons.Mic, tr("Voice", "صوت"), tr("Voice note", "ملاحظة صوتية")) { model.otherNote(NoteType.VOICE) }
+                divider()
+                // The typeface comes before the styles, where it can be found without scrolling.
+                Box {
+                    var choosing by remember { mutableStateOf(false) }
+                    icon(InkIcons.Fonts, tr("Fonts", "الخطوط"), note.font != 0) { choosing = true }
+                    DropdownMenu(choosing, { choosing = false }, properties = PopupProperties(focusable = false)) {
+                        NoteFont.entries.forEachIndexed { i, font ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (i == 0) tr("Default", "الافتراضي") else font.title,
+                                        fontFamily = if (i == 0) null else FontFamily(Fonts.typeface(i)),
+                                        color = if (note.font == i) colors.primary else colors.onSurface,
+                                    )
+                                },
+                                // A taste of the typeface itself, so they can be told apart before reading the name.
+                                leadingIcon = {
+                                    Text(
+                                        if (font == NoteFont.KUFI) "أب" else "Aa",
+                                        fontFamily = if (i == 0) null else FontFamily(Fonts.typeface(i)),
+                                        fontSize = 20.sp, color = if (note.font == i) colors.primary else colors.onSurfaceVariant,
+                                    )
+                                },
+                                onClick = {
+                                    choosing = false
+                                    model.lastFont = i
+                                    change(composing.note.copy(font = i))
+                                },
+                            )
+                        }
+                    }
+                }
                 letter("B", tr("Bold", "عريض"), TextStyleBits.BOLD, FontWeight.Bold)
                 letter("I", tr("Italic", "مائل"), TextStyleBits.ITALIC, italic = true)
                 letter("U", tr("Underline", "تسطير"), TextStyleBits.UNDERLINE, line = TextDecoration.Underline)
@@ -316,30 +381,6 @@ fun TypingBar(model: AppViewModel, composing: Composing, modifier: Modifier = Mo
                     tr("Alignment", "المحاذاة"),
                 ) { change(note.copy(align = (note.align + 1) % 3)) }
                 divider()
-                Box {
-                    var choosing by remember { mutableStateOf(false) }
-                    key(tr("Fonts", "الخطوط"), note.font != 0, { choosing = true }) {
-                        Text(tr("Fonts", "الخطوط"), color = it, fontSize = 13.sp, maxLines = 1)
-                    }
-                    DropdownMenu(choosing, { choosing = false }, properties = PopupProperties(focusable = false)) {
-                        NoteFont.entries.forEachIndexed { i, font ->
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        if (i == 0) tr("Default", "الافتراضي") else font.title,
-                                        fontFamily = if (i == 0) null else FontFamily(Fonts.typeface(i)),
-                                        color = if (note.font == i) colors.primary else colors.onSurface,
-                                    )
-                                },
-                                onClick = {
-                                    choosing = false
-                                    model.lastFont = i
-                                    change(composing.note.copy(font = i))
-                                },
-                            )
-                        }
-                    }
-                }
                 key(tr("Smaller text", "تصغير الخط"), click = { change(note.copy(size = (note.size - 0.004f).coerceAtLeast(0.016f))) }) {
                     Text("A−", color = it, fontSize = 15.sp)
                 }
@@ -351,14 +392,12 @@ fun TypingBar(model: AppViewModel, composing: Composing, modifier: Modifier = Mo
                         key(tr("Text color ", "لون النص ") + Integer.toHexString(c), click = { change(note.copy(color = c)) }) {
                             Box(
                                 Modifier.size(28.dp).border(2.dp, if (note.color == c) colors.primary else Color.Transparent, CircleShape)
-                                    .padding(4.dp).background(rgb(c), CircleShape).border(1.dp, colors.outline, CircleShape)
+                                    .padding(4.dp).background(rgb(c), CircleShape).border(1.dp, colors.outlineVariant, CircleShape)
                             )
                         }
                     }
                 }
                 divider()
-                icon(InkIcons.Pen, tr("Signature", "توقيع")) { model.otherNote(NoteType.SIGNATURE) }
-                icon(InkIcons.Mic, tr("Voice note", "ملاحظة صوتية")) { model.otherNote(NoteType.VOICE) }
                 icon(InkIcons.Trash, tr("Delete this text", "حذف هذا النص")) { model.finishTyping(delete = true) }
             }
             // Always in reach, whatever the bar is scrolled to.

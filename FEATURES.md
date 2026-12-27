@@ -1,10 +1,20 @@
 # Ink PDF features
 
-Version 0.909. Each update adds 0.001. (The list below was written at v0.873.)
+Version 0.911. Each update adds 0.001. (The list below was written at v0.873.)
 
 Added in 0.908: typed writing on the page with styles and lists; document scanner to PDF with filters, ID card layout and searchable text; ruler moved and turned by fingers; icon menu; four pages to a row with ink; page number pad; chosen pen styles on the bar; in-app update download and daily check.
 
 Changed in 0.909: live page outline in the scanner, swipe-through editing in Images to PDF, zoom while typing, redesigned Pages screens. Fully offline. The in-app update, Google scanner, searchable scan text and word look-up are removed; the scanner is now built in, and is reached from PDF tools. The sticky note button and text note window are gone; typed writing replaces them.
+
+Added in 0.914: calculator with every key, 2nd and simple keypads, no scrolling at any size, its own keys for Graph and Convert; hold the ruler or an added page to delete it; writing on the side PDF; the color picker reads the page.
+
+Added in 0.913: zoom, retake and blur warning on scanned pages, sharper saved scans; the floating side PDF is a movable, resizable window; tabs are a setting, off by default.
+
+Added in 0.912: the three dots open a wheel of six chosen buttons with every tool under More, color picker among them; the calculator is a movable, resizable window over the page with tabs, minimize, copy and insert.
+
+Added in 0.911: scientific calculator with graphs, equations, matrices and statistics; menu buttons kept outside (at most 3); night pages; accent colour; bottom bar order; progress bar for long jobs; one smaller arm64 download.
+
+Added in 0.910: tabs (70), side PDF (73-76), one-time hints (96), text reading from scanned pages, turning selected ink and typed text.
 
 Rule: every slice adds its lessons to the in-app tutorial (app/src/main/java/app/inkpdf/ui/Tutorial.kt).
 

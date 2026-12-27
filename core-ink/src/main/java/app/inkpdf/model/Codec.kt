@@ -12,6 +12,8 @@ object Codec {
     private const val STYLED = 2
     /** Notes in another typeface. */
     private const val FONTED = 3
+    /** Notes that have been turned. */
+    private const val TURNED = 4
 
     fun strokes(list: List<Stroke>): ByteArray = write {
         writeInt(list.size)
@@ -38,6 +40,7 @@ object Codec {
 
     fun notes(list: List<Note>): ByteArray = write(
         when {
+            list.any { it.angle != 0f } -> TURNED
             list.any { it.font != 0 } -> FONTED
             list.any { it.runs.isNotEmpty() || it.align != 0 } -> STYLED
             else -> VERSION
@@ -62,9 +65,8 @@ object Codec {
                 writeInt(it.runs.size)
                 it.runs.forEach { run -> writeInt(run.length); writeInt(run.bits) }
             }
-            if (version == FONTED) {
-                writeInt(it.font)
-            }
+            if (version >= FONTED) writeInt(it.font)
+            if (version >= TURNED) writeFloat(it.angle)
         }
     }
 
@@ -77,7 +79,8 @@ object Codec {
             if (version < STYLED) note else {
                 val align = readInt()
                 val styled = note.copy(align = align, runs = List(readInt()) { Run(readInt(), readInt()) })
-                if (version == FONTED) styled.copy(font = readInt()) else styled
+                val fonted = if (version >= FONTED) styled.copy(font = readInt()) else styled
+                if (version >= TURNED) fonted.copy(angle = readFloat()) else fonted
             }
         }
     }
@@ -94,7 +97,7 @@ object Codec {
     private fun <T> read(bytes: ByteArray, body: DataInputStream.(Int) -> T): T {
         val input = DataInputStream(ByteArrayInputStream(bytes))
         val version = input.readByte().toInt()
-        require(version in VERSION..FONTED) { "Unknown ink format" }
+        require(version in VERSION..TURNED) { "Unknown ink format" }
         return input.body(version)
     }
 

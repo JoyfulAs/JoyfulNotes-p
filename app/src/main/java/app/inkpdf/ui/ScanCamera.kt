@@ -49,6 +49,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import app.inkpdf.data.ScanImages
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,6 +78,7 @@ import kotlin.math.abs
 
 /** How long the phone and the page must be still before a picture is taken. */
 private const val STILL_MS = 1400L
+private const val GIVE_UP_MS = 3500L
 private const val MOVING = 6f
 
 /** The furthest any corner moved between two outlines. */
@@ -90,7 +96,7 @@ private fun difference(a: IntArray, b: IntArray): Float {
 private fun outline(frame: ImageProxy): Seen {
     val plane = frame.planes[0]
     val buffer = plane.buffer
-    val step = maxOf(1, maxOf(frame.width, frame.height) / 320)
+    val step = maxOf(1, maxOf(frame.width, frame.height) / 640)
     val width = frame.width / step
     val height = frame.height / step
     val pixels = IntArray(width * height) {
@@ -129,9 +135,13 @@ fun ScanCamera(model: AppViewModel) {
     var light by remember { mutableStateOf(false) }
     var taking by remember { mutableStateOf(false) }
     var ready by remember { mutableStateOf(false) }
-    val motion = remember { object { var glance: IntArray? = null; var since = 0L; var focused = false } }
+    val motion = remember { object { var glance: IntArray? = null; var since = 0L; var focused = false; var sharp = false; var asked = 0L; var blurred = 0 } }
     // The page just taken: not taken again until the phone has moved on.
     var taken by remember { mutableStateOf<Crop?>(null) }
+    var blurry by remember { mutableStateOf(false) }
+    // Done was tapped while a picture was still being saved.
+    var closing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     var camera by remember { mutableStateOf<Camera?>(null) }
 
     val view = remember { PreviewView(context).apply {
@@ -157,7 +167,7 @@ fun ScanCamera(model: AppViewModel) {
     DisposableEffect(Unit) { onDispose { worker.shutdown() } }
 
     fun shoot() {
-        if (taking || camera == null) return
+        if (taking || closing || camera == null) return
         taking = true
         taken = page
         ready = false
@@ -168,9 +178,32 @@ fun ScanCamera(model: AppViewModel) {
             ContextCompat.getMainExecutor(context),
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(results: ImageCapture.OutputFileResults) {
-                    model.scanned(listOf(Uri.fromFile(file)), seen) {
-                        file.delete()
-                        taking = false
+                    scope.launch {
+                        val (found, soft) = withContext(Dispatchers.IO) {
+                            val found = ScanImages.findPage(file).takeUnless { it.isWhole } ?: seen
+                            found to ScanImages.isBlurred(file, found)
+                        }
+                        // Twice is enough: a page that is soft by nature must not be impossible to scan.
+                        if (soft && motion.blurred < 2 && !closing) {
+                            motion.blurred++
+                            blurry = true
+                            file.delete()
+                            taken = null
+                            motion.focused = false
+                            motion.sharp = false
+                            motion.since = SystemClock.elapsedRealtime()
+                            taking = false
+                        } else {
+                            motion.blurred = 0
+                            blurry = false
+                            if (soft) model.message = "Kept, but it looks blurred. Check it before saving." to
+                                "حُفظت، لكنها تبدو غير واضحة. راجعها قبل الحفظ."
+                            model.scanned(listOf(Uri.fromFile(file)), found, known = true) {
+                                file.delete()
+                                taking = false
+                                if (closing) model.scanning = false
+                            }
+                        }
                     }
                 }
 
@@ -207,6 +240,7 @@ fun ScanCamera(model: AppViewModel) {
                             if (!held) {
                                 motion.since = time
                                 motion.focused = false
+                                motion.sharp = false
                             }
                             // Focus on the page as soon as it settles, so it is sharp when the time is up.
                             if (held && !motion.focused && time - motion.since > 250) {
@@ -216,9 +250,14 @@ fun ScanCamera(model: AppViewModel) {
                                 val w = minOf(view.width.toFloat(), view.height * now.shape)
                                 val h = w / now.shape
                                 val point = view.meteringPointFactory.createPoint((view.width - w) / 2 + x * w, (view.height - h) / 2 + y * h)
-                                camera?.cameraControl?.startFocusAndMetering(FocusMeteringAction.Builder(point).build())
+                                motion.asked = time
+                                val asked = time
+                                val focusing = camera?.cameraControl?.startFocusAndMetering(FocusMeteringAction.Builder(point).build())
+                                // A later request cancels this one, so only the latest one counts.
+                                focusing?.addListener({ if (motion.asked == asked) motion.sharp = true }, main)
                             }
-                            ready = held && time - motion.since >= STILL_MS
+                            // The picture waits for the lens; a phone that never answers is not waited for for ever.
+                            ready = held && time - motion.since >= STILL_MS && (motion.sharp || time - motion.since >= GIVE_UP_MS)
                             page = next
                             shape = now.shape
                             // Another page is expected once something has moved.
@@ -248,14 +287,18 @@ fun ScanCamera(model: AppViewModel) {
         if (auto && ready && taken == null) shoot()
     }
     LaunchedEffect(light, camera) { camera?.cameraControl?.enableTorch(light) }
-    BackHandler { model.scanning = false }
+    fun leave() {
+        model.scan?.retake = null
+        model.scanning = false
+    }
+    BackHandler { leave() }
 
     val count = model.scan?.pages?.size ?: 0
     val accent = MaterialTheme.colorScheme.primary
     Surface(Modifier.fillMaxSize(), color = Color.Black) {
         Column(Modifier.safeDrawingPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                IconButton(onClick = { model.scanning = false }) {
+                IconButton(onClick = { leave() }) {
                     Icon(InkIcons.Close, tr("Close camera", "إغلاق الكاميرا"), tint = Color.White)
                 }
                 Box(Modifier.weight(1f))
@@ -292,6 +335,7 @@ fun ScanCamera(model: AppViewModel) {
             Text(
                 when {
                     taking -> tr("Saving…", "جارٍ الحفظ…")
+                    blurry -> tr("That one was blurred. Hold steadier.", "كانت الصورة غير واضحة. ثبّت الهاتف أكثر.")
                     page.isWhole -> tr("Looking for the page…", "جارٍ البحث عن الصفحة…")
                     auto && taken == null -> tr("Hold still…", "ثبّت الهاتف…")
                     auto -> tr("Turn to the next page", "انتقل للصفحة التالية")
@@ -308,7 +352,7 @@ fun ScanCamera(model: AppViewModel) {
                         .clickable(enabled = !taking) { shoot() }.semantics { contentDescription = name },
                 )
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                    if (count > 0) TextButton({ model.scanning = false }, enabled = !taking) { Text(tr("Done", "تم")) }
+                    if (count > 0) TextButton({ if (taking) closing = true else leave() }) { Text(tr("Done", "تم")) }
                 }
             }
         }

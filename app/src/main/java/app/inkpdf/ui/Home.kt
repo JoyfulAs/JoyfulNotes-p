@@ -142,7 +142,7 @@ private fun MoreButton(model: AppViewModel, elsewhere: () -> Unit, clear: (() ->
     Box {
         Box(
             Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface)
-                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape).clickable { menu = true },
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape).clickable { menu = true },
             contentAlignment = Alignment.Center,
         ) { Icon(InkIcons.Dots, tr("More", "المزيد")) }
         DropdownMenu(menu, { menu = false }) {
@@ -276,6 +276,7 @@ private fun Shelf(model: AppViewModel, books: List<Book>, choose: () -> Unit, el
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SearchPill(query, tr("Search your books", "ابحث في كتبك"), Modifier.weight(1f)) { query = it }
+                    Spacer(Modifier.width(8.dp))
                     OutlinedButton(onClick = newNote, shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) { Text(tr("New note", "ملاحظة"), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     Spacer(Modifier.width(4.dp))
                     MoreButton(model, elsewhere) { confirmClearImports = true }
@@ -465,7 +466,7 @@ private fun NewNoteDialog(
                     FilterChip(
                         customColor, { picking = true }, { Text(tr("Custom", "مخصص")) },
                         leadingIcon = if (customColor) {
-                            { Box(Modifier.size(16.dp).background(rgb(background), CircleShape).border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)) }
+                            { Box(Modifier.size(16.dp).background(rgb(background), CircleShape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)) }
                         } else null,
                     )
                 }
@@ -501,7 +502,7 @@ fun SearchPill(value: String, hint: String, modifier: Modifier, change: (String)
         value = value,
         onValueChange = change,
         modifier = modifier.height(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape).padding(start = 14.dp, end = 6.dp),
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape).padding(start = 14.dp, end = 6.dp),
         singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
@@ -615,7 +616,9 @@ private fun ContinueCard(model: AppViewModel, book: Book) {
                 LinearProgressIndicator(
                     progress = { (book.page + 1f) / book.pages },
                     modifier = Modifier.fillMaxWidth(),
-                    trackColor = MaterialTheme.colorScheme.outline,
+                    trackColor = MaterialTheme.colorScheme.outlineVariant,
+                    // One plain line: the gap and end dot read as a fault at this size.
+                    gapSize = 0.dp, drawStopIndicator = {},
                 )
             }
             Button(onClick = { model.reopen(book) }, shape = RoundedCornerShape(14.dp)) {
@@ -648,7 +651,7 @@ private fun StudyCard(model: AppViewModel) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
             )
             Text(
-                tr("$minutes min  ·  $pages pages", "$minutes دقيقة  ·  $pages صفحة"),
+                tr("$minutes min  ·  $pages ${if (pages == 1) "page" else "pages"}", "$minutes دقيقة  ·  $pages صفحة"),
                 fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
             )
         }
@@ -748,7 +751,9 @@ private fun BookCard(model: AppViewModel, book: Book, folders: List<String>, gri
                     LinearProgressIndicator(
                         progress = { (book.page + 1f) / book.pages },
                         modifier = Modifier.fillMaxWidth().padding(top = 4.dp).height(3.dp),
-                        trackColor = MaterialTheme.colorScheme.outline,
+                        trackColor = MaterialTheme.colorScheme.outlineVariant,
+                        // One plain line: the gap and end dot read as a fault at this size.
+                        gapSize = 0.dp, drawStopIndicator = {},
                     )
                 }
             }

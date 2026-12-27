@@ -35,6 +35,10 @@ class PdfDoc private constructor(
     val aspects: List<Float> = widths.indices.map { heights[it].toFloat() / widths[it] }
     val pageCount get() = widths.size
 
+    /** A page's width and height in points, as it is shown. */
+    fun size(page: Int): Pair<Float, Float>? =
+        if (page in widths.indices) widths[page].toFloat() to heights[page].toFloat() else null
+
     /** The whole page at [width] pixels. */
     suspend fun render(page: Int, width: Int, priority: Priority = Priority.VISIBLE): Bitmap? {
         val w = width.coerceAtLeast(1)

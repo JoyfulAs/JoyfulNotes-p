@@ -123,7 +123,10 @@ fun PageEditor(model: AppViewModel, open: OpenBook, close: () -> Unit, pickPage:
         } else PageRef(source, backgroundArgb = 0xFFFFFF)
     }
 
-    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(
+        onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetMaxWidth = PAGES_WIDTH,
+    ) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.82f)) {
             Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = close) { Icon(InkIcons.Close, tr("Close page controls", "إغلاق أدوات الصفحات")) }
@@ -140,16 +143,21 @@ fun PageEditor(model: AppViewModel, open: OpenBook, close: () -> Unit, pickPage:
             )
             Thumbnails(
                 Modifier.weight(1f), model, open, selected, confirmDelete,
-                { pickPage(it) },
+                {
+                    confirmDelete = null
+                    pickPage(it)
+                },
                 { index -> if (Pages.canDelete(plan, index)) confirmDelete = index },
                 { from, to -> model.editPages(PageOp.Move(from, to)) },
             )
+            val armed = selectedCanDelete && confirmDelete == selected
+            if (armed) Explain(pageGoes(selected), Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 16.dp, vertical = 8.dp))
             Surface(color = MaterialTheme.colorScheme.surfaceVariant) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     val free = !model.busy
                     @Composable
-                    fun action(icon: ImageVector, name: String, click: () -> Unit) {
-                        val tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (free) 1f else 0.38f)
+                    fun action(icon: ImageVector, name: String, color: Color = MaterialTheme.colorScheme.onSurface, click: () -> Unit) {
+                        val tint = color.copy(alpha = if (free) 1f else 0.38f)
                         Column(
                             Modifier.weight(1f).clickable(free, onClick = click).padding(vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -167,28 +175,19 @@ fun PageEditor(model: AppViewModel, open: OpenBook, close: () -> Unit, pickPage:
                     action(InkIcons.File, tr("Insert PDF", "إدراج PDF")) { adder.launch(arrayOf("application/pdf")) }
                     // Only for pages added here: pages of the original PDF are protected.
                     if (selectedCanStyle) action(InkIcons.Note, tr("Paper", "الورق")) { paperEditor = true }
-                    if (selectedCanDelete) action(InkIcons.Trash, tr("Delete", "حذف")) { confirmDelete = selected }
+                    if (selectedCanDelete) action(
+                        InkIcons.Trash, if (armed) tr("Confirm?", "تأكيد؟") else tr("Delete", "حذف"),
+                        if (armed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                    ) {
+                        if (!armed) confirmDelete = selected
+                        else {
+                            confirmDelete = null
+                            model.editPages(PageOp.Delete(selected))
+                        }
+                    }
                 }
             }
         }
-    }
-
-    confirmDelete?.let { index ->
-        AlertDialog(onDismissRequest = { confirmDelete = null },
-            title = { Text(tr("Delete added page ${index + 1}?", "حذف الصفحة المضافة ${index + 1}؟")) },
-            text = {
-                Text(
-                    tr(
-                        "Only this page will be removed. Original PDF pages are protected.",
-                        "ستُحذف هذه الصفحة فقط. صفحات PDF الأصلية محمية.",
-                    ),
-                )
-            },
-            confirmButton = { TextButton(onClick = {
-                confirmDelete = null
-                model.editPages(PageOp.Delete(index))
-            }) { Text(tr("Delete page", "حذف الصفحة")) } },
-            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text(tr("Cancel", "إلغاء")) } })
     }
 
     if (paperEditor && selectedCanStyle) {
@@ -222,7 +221,7 @@ fun PageEditor(model: AppViewModel, open: OpenBook, close: () -> Unit, pickPage:
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF000000.toInt() or value))
                                     .border(if (color == value) 3.dp else 1.dp,
-                                        if (color == value) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                        if (color == value) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
                                         RoundedCornerShape(12.dp)).clickable(role = Role.RadioButton) { color = value }
                                     .semantics {
                                         contentDescription = name
@@ -273,7 +272,7 @@ private fun ColorPicker(selected: Int, onColorSelected: (Int) -> Unit) {
         hues.forEach { (value, name) ->
             Box(Modifier.size(32.dp).clip(CircleShape).background(Color(0xFF000000.toInt() or value))
                 .border(if (selected == value) 3.dp else 1.dp,
-                    if (selected == value) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                    if (selected == value) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
                     CircleShape).clickable(role = Role.RadioButton) { onColorSelected(value) }
                 .semantics {
                     contentDescription = name
@@ -381,7 +380,7 @@ private fun Thumbnails(
             // Keyed on the book: after an edit the same slot shows a different page.
             val image by key(open) { produceState<ImageBitmap?>(null, index) {
                 if (value == null) {
-                    value = open.doc.render(index, 160, Priority.THUMBNAIL)?.asImageBitmap()
+                    value = open.doc.render(index, 360, Priority.THUMBNAIL)?.asImageBitmap()
                     value?.let { images[index] = it }
                     while (images.size > 48) {
                         val oldest = images.keys.firstOrNull { it != index } ?: break

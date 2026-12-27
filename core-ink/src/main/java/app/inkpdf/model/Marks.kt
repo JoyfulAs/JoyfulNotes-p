@@ -24,6 +24,8 @@ data class Note(
     val align: Int = 0,
     /** Which typeface typed writing uses; 0 is the phone's own. See [NoteFont]. */
     val font: Int = 0,
+    /** How far typed writing is turned, in degrees clockwise about the middle of its box. */
+    val angle: Float = 0f,
 )
 
 /** The typefaces offered for typed writing. The order is stored, so only add at the end. */
@@ -31,8 +33,11 @@ enum class NoteFont(val title: String, val file: String?) {
     DEFAULT("Default", null),
     CAIRO("Cairo", "cairo"),
     KUFI("Kufi", "kufi"),
-    EDU("Edu AU VIC WA NT Hand", "edu"),
+    EDU("Edu Hand", "edu"),
     PLAYFAIR("Playfair Display", "playfair"),
+    ARVO("Arvo", "arvo"),
+    GRAND_HOTEL("Grand Hotel", "grandhotel"),
+    YOUNG_SERIF("Young Serif", "youngserif"),
 }
 
 data class PageMarks(val strokes: List<Stroke> = emptyList(), val notes: List<Note> = emptyList()) {

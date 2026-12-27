@@ -245,8 +245,13 @@ object PdfTools {
      * and quality; text, fonts and vector drawing are left exactly as they are, so no words are lost.
      * MAXIMUM also turns picture-heavy pages into pictures (see [CompressLevel]).
      */
-    fun compress(input: File, target: File, level: CompressLevel = CompressLevel.RECOMMENDED): CompressReport {
-        val report = if (level.rasterizes) compressPages(input, target, level) else compressPictures(input, target, level)
+    fun compress(
+        input: File, target: File, level: CompressLevel = CompressLevel.RECOMMENDED,
+        /** Told how much is done, from 0 to 1. */
+        progress: (Float) -> Unit = {},
+    ): CompressReport {
+        val report = if (level.rasterizes) compressPages(input, target, level, progress)
+        else compressPictures(input, target, level, progress)
         if (target.length() >= input.length()) {
             target.delete()
             throw ToolError("This PDF is already about as small as it can get.", "هذا الملف صغير بالفعل ولا يمكن ضغطه أكثر.")
@@ -266,7 +271,7 @@ object PdfTools {
     private class Squeezed(val found: Int, val shrunk: Int, val skipped: Int)
 
     /** Re-encodes the large pictures on several threads at once; transparent pictures keep their transparency. */
-    private fun squeezePictures(doc: PDDocument, level: CompressLevel): Squeezed {
+    private fun squeezePictures(doc: PDDocument, level: CompressLevel, progress: (Float) -> Unit): Squeezed {
         var shrunk = 0
         // Maximum also goes after the smaller pictures.
         val all = findPictures(doc, if (level.rasterizes) 40_000 else 200_000)
@@ -290,8 +295,12 @@ object PdfTools {
                     weight += job.weight
                 }
                 if (jobs.isEmpty()) continue
-                val results = workers.invokeAll(jobs.map { job -> Callable<ByteArray?> { squeeze(job, level) } })
-                    .map { future -> runCatching { future.get() }.getOrNull() }
+                val running = jobs.map { job -> workers.submit(Callable<ByteArray?> { squeeze(job, level) }) }
+                val results = running.mapIndexed { i, future ->
+                    val made = runCatching { future.get() }.getOrNull()
+                    progress((next - jobs.size + i + 1f) / slots.size)
+                    made
+                }
                 // One picture that cannot be swapped is simply left as it was.
                 jobs.forEachIndexed { i, job ->
                     val bytes = results[i]
@@ -304,10 +313,13 @@ object PdfTools {
         return Squeezed(found, shrunk, skipped)
     }
 
-    private fun compressPictures(input: File, target: File, level: CompressLevel): CompressReport =
+    private fun compressPictures(input: File, target: File, level: CompressLevel, progress: (Float) -> Unit): CompressReport =
         load(input).use { doc ->
-            val done = squeezePictures(doc, level)
+            progress(0.1f)
+            val done = squeezePictures(doc, level) { progress(0.1f + it * 0.75f) }
+            progress(0.85f)
             doc.save(target)
+            progress(1f)
             CompressReport(done.found, done.shrunk, done.skipped, 0, doc.numberOfPages)
         }
 
@@ -327,12 +339,13 @@ object PdfTools {
      * it is clearly smaller. Pages are changed in place, so the contents list survives. Pages with form
      * fields or comments are left alone. The smaller of the two files is the result.
      */
-    private fun compressPages(input: File, target: File, level: CompressLevel): CompressReport {
+    private fun compressPages(input: File, target: File, level: CompressLevel, progress: (Float) -> Unit): CompressReport {
         val plain = File(target.path + ".plain")
         val workers = Executors.newFixedThreadPool(2)
         try {
             val squeezed = load(input).use { doc ->
-                val done = squeezePictures(doc, level)
+                progress(0.05f)
+                val done = squeezePictures(doc, level) { progress(0.05f + it * 0.35f) }
                 dropLeftovers(doc)
                 doc.save(plain)
                 done
@@ -358,6 +371,7 @@ object PdfTools {
                             }
                         }
                         for (i in 0 until total) {
+                            progress(0.45f + 0.45f * i / total)
                             if (budgets[i] < LIGHT_PAGE || !onlyLinks(doc.getPage(i))) continue
                             val shot = renderPage(renderer, i, BILEVEL_SIDE)
                             queue.addLast(Pending(i, budgets[i], workers.submit(Callable { encodePage(shot, level) })))
@@ -366,6 +380,7 @@ object PdfTools {
                         while (queue.isNotEmpty()) settle()
                     }
                 }
+                progress(0.9f)
                 if (pictured > 0) doc.save(target)
             }
             if (pictured == 0 || target.length() >= plain.length()) {
@@ -634,7 +649,9 @@ object PdfTools {
     )
 
     /** Pictures are decoded and encoded on two threads while the PDF is assembled in order on this one. */
-    fun imagesToPdf(images: List<File>, target: File, edits: List<ImageEdit> = emptyList()) {
+    fun imagesToPdf(
+        images: List<File>, target: File, edits: List<ImageEdit> = emptyList(), progress: (Float) -> Unit = {},
+    ) {
         if (images.isEmpty()) throw ToolError("Choose at least one picture.", "اختر صورة واحدة على الأقل.")
         val workers = Executors.newFixedThreadPool(2)
         try {
@@ -659,6 +676,7 @@ object PdfTools {
                     doc.addPage(page)
                     val image = JPEGFactory.createFromStream(doc, ByteArrayInputStream(picture.bytes))
                     PDPageContentStream(doc, page).use { it.drawImage(image, 0f, 0f, picture.width, picture.height) }
+                    progress(0.95f * doc.numberOfPages / images.size)
                 }
                 doc.save(target)
             }
@@ -702,7 +720,7 @@ object PdfTools {
     }
 
     /** One JPEG per page, in a zip. The next page is drawn while the last one is being saved. */
-    fun pdfToImages(input: File, target: File) {
+    fun pdfToImages(input: File, target: File, progress: (Float) -> Unit = {}) {
         load(input).close()
         val writer = Executors.newSingleThreadExecutor()
         try {
@@ -733,6 +751,7 @@ object PdfTools {
                                     drawn
                                 }
                                 finish() // at most two pages are held at once
+                                progress(i.toFloat() / renderer.pageCount)
                                 pending = writer.submit(Runnable {
                                     zip.putNextEntry(ZipEntry("page-%03d.jpg".format(java.util.Locale.ROOT, i + 1)))
                                     bitmap.compress(Bitmap.CompressFormat.JPEG, 90, zip)
@@ -760,7 +779,7 @@ object PdfTools {
     }.getOrDefault(false)
 
     /** The pictures stored inside the PDF, each once, in a zip. JPEGs are copied as they are; the rest become PNG. */
-    fun extractImages(input: File, target: File) {
+    fun extractImages(input: File, target: File, progress: (Float) -> Unit = {}) {
         var count = 0
         load(input).use { doc ->
             val seen = Collections.newSetFromMap(IdentityHashMap<Any, Boolean>())
@@ -796,7 +815,11 @@ object PdfTools {
                         }
                     }
                 }
-                doc.pages.forEach { walk(it.resources) }
+                val pages = doc.numberOfPages
+                doc.pages.forEachIndexed { i, page ->
+                    walk(page.resources)
+                    progress((i + 1f) / pages)
+                }
             }
         }
         if (count == 0) {

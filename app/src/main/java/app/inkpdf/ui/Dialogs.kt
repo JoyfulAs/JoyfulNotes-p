@@ -1,5 +1,11 @@
 package app.inkpdf.ui
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import app.inkpdf.pdf.Priority
+import app.inkpdf.data.Ocr
+import androidx.compose.runtime.rememberCoroutineScope
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -259,9 +265,36 @@ private fun TextViewer(model: AppViewModel, open: OpenBook, state: ViewerState) 
                 IconButton(onClick = { state.goTo(state.current + 1) }) { Icon(InkIcons.Right, tr("Next page", "الصفحة التالية")) }
             }
             val page = text
+            val context = LocalContext.current
+            val scope = rememberCoroutineScope()
+            // Words read from the picture of a scanned page; kept while that page is shown.
+            var read by remember(open, state.current) { mutableStateOf<String?>(null) }
+            var reading by remember(open, state.current) { mutableStateOf(false) }
+            if (page != null && page.isEmpty && read == null) {
+                val at = state.current
+                Button(
+                    onClick = {
+                        reading = true
+                        scope.launch {
+                            val found = runCatching {
+                                val picture = open.doc.render(at, 2000, Priority.VISIBLE)!!
+                                withContext(Dispatchers.IO) { Ocr.read(context.applicationContext, picture) }
+                            }.getOrNull()
+                            reading = false
+                            if (found.isNullOrEmpty()) {
+                                model.message = "No words could be read from this page." to "تعذرت قراءة أي كلمات من هذه الصفحة."
+                            } else read = found
+                        }
+                    },
+                    Modifier.padding(horizontal = 20.dp), enabled = !reading,
+                ) {
+                    Text(if (reading) tr("Reading…", "جارٍ القراءة…") else tr("Read the words from the picture", "اقرأ الكلمات من الصورة"))
+                }
+            }
             SelectionContainer {
                 Text(
                     when {
+                        read != null -> read.orEmpty()
                         page == null -> tr("Working…", "جارٍ العمل…")
                         page.isEmpty -> tr(
                             "No selectable text on this page (it may be a scan).",

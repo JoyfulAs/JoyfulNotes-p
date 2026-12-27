@@ -95,4 +95,16 @@ class WritingTest {
             assertTrue("$look paper", (out[10 * width + 180] and 255) > 220)
         }
     }
+
+    @Test
+    fun sharpeningPushesAnEdgeApartAndLeavesFlatPaperAlone() {
+        val grey = { v: Int -> (0xFF shl 24) or (v shl 16) or (v shl 8) or v }
+        // A dark half beside a light half.
+        val pixels = IntArray(6 * 3) { grey(if (it % 6 < 3) 60 else 200) }
+        val out = Scans.sharpened(pixels, 6, 3)
+        assertTrue((out[6 + 2] and 255) < 60)
+        assertTrue((out[6 + 3] and 255) > 200)
+        assertEquals(grey(60), out[6 + 1])
+        assertEquals(grey(200), out[6 + 4])
+    }
 }

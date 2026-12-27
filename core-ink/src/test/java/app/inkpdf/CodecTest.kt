@@ -1,6 +1,10 @@
 package app.inkpdf
 
+import app.inkpdf.model.Area
 import app.inkpdf.model.Codec
+import app.inkpdf.model.PageMarks
+import app.inkpdf.model.Selection
+import app.inkpdf.model.turnSelection
 import app.inkpdf.model.Kind
 import app.inkpdf.model.Nib
 import app.inkpdf.model.Note
@@ -32,5 +36,24 @@ class CodecTest {
             Note(9L, NoteType.VOICE, 0f, 0f, 0.1f, audio = "a.m4a"),
         )
         assertEquals(made, Codec.notes(Codec.notes(made)))
+    }
+
+    @Test
+    fun turnedWritingKeepsItsAngle() {
+        val made = listOf(Note(1L, NoteType.TEXT, 0.1f, 0.2f, 0.4f, "a", angle = 90f), Note(2L, NoteType.TEXT, 0f, 0f, 0.4f, "b", font = 2))
+        assertEquals(made, Codec.notes(Codec.notes(made)))
+    }
+
+    @Test
+    fun turningASelectionMovesItRoundItsMiddle() {
+        val line = Stroke(Kind.PEN, 0, 0.003f, 1f, listOf(Pt(0.4f, 0.5f), Pt(0.6f, 0.5f)))
+        val note = Note(1L, NoteType.TEXT, 0.4f, 0.45f, 0.2f, "a")
+        val turned = turnSelection(PageMarks(listOf(line), listOf(note)), Selection(0, setOf(0), setOf(1L)), 0.5f, 0.5f, 90f) {
+            Area(it.x, it.y, it.x + it.w, it.y + 0.1f)
+        }
+        assertEquals(0.5f, turned.strokes[0].points[0].x, 1e-4f)
+        assertEquals(0.4f, turned.strokes[0].points[0].y, 1e-4f)
+        assertEquals(90f, turned.notes[0].angle, 0f)
+        assertEquals(0.4f, turned.notes[0].x, 1e-4f)
     }
 }

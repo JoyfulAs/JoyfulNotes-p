@@ -53,7 +53,9 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 @Composable
-fun ToolSettings(settings: Settings) {
+fun ToolSettings(settings: Settings, preview: @Composable () -> Unit = {}) {
+    // The bar itself stays at the head of the sheet, so each choice below shows at once.
+    Box(Modifier.fillMaxWidth().padding(bottom = 12.dp), Alignment.Center) { preview() }
     Column(
         Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp),
         Arrangement.spacedBy(12.dp),
@@ -181,7 +183,7 @@ private fun Styles(
             val shape = RoundedCornerShape(14.dp)
             Column(
                 Modifier.width(86.dp).clip(shape)
-                    .border(2.dp, if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, shape)
+                    .border(2.dp, if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, shape)
                     .clickable { pick(value) }.padding(8.dp),
                 Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally,
             ) {
@@ -296,7 +298,7 @@ private fun Presets(
             val (nib, color, width, opacity) = preset.split(",")
             Box(
                 Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF000000.toInt() or color.toInt()))
-                    .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
                     .combinedClickable(
                         onClick = { use(nib, color.toInt(), width.toFloat(), opacity.toFloat()) },
                         onLongClick = { store(list.filter { it != preset }.joinToString(";")) },

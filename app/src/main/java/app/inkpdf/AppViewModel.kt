@@ -1,5 +1,6 @@
 package app.inkpdf
 
+import app.inkpdf.ui.CalcState
 import app.inkpdf.model.Crop
 import android.app.Application
 import android.net.Uri
@@ -11,6 +12,7 @@ import java.time.LocalDate
 import androidx.core.content.FileProvider
 import app.inkpdf.data.Jump
 import app.inkpdf.data.JumpLog
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -29,8 +31,10 @@ import app.inkpdf.model.Area
 import app.inkpdf.model.PageMarks
 import app.inkpdf.model.Note
 import app.inkpdf.model.NoteType
+import app.inkpdf.ui.Hint
 import app.inkpdf.ui.Composing
 import app.inkpdf.ui.Draft
+import app.inkpdf.ui.SCAN_SIDE
 import app.inkpdf.ui.ScanDraft
 import app.inkpdf.ui.ScanPage
 import app.inkpdf.data.ScanImages
@@ -79,6 +83,14 @@ import java.io.File
 
 class OpenBook(val book: Book, val doc: PdfDoc, val session: Session, val locked: Boolean = false)
 
+/** The second PDF, shown for reading beside the open one. */
+class SideBook(val id: String, val name: String, val doc: PdfDoc, saved: Map<Int, PageMarks>) {
+    val marks = mutableStateMapOf<Int, PageMarks>().apply { putAll(saved) }
+    /** What each page held before it was written on here, newest last, for taking it back. */
+    val undone = mutableStateListOf<Pair<Int, PageMarks>>()
+    val view = app.inkpdf.ui.SideView()
+}
+
 /** One picture on its way to becoming a page, with how it is to be cut and turned. */
 data class ImagePage(val uri: Uri, val edit: ImageEdit = ImageEdit())
 
@@ -99,6 +111,8 @@ private const val COPY_BUFFER = 256 * 1024
 /** Seconds between two entries of the study log. */
 private const val TICK = 5
 
+private const val MAX_TABS = 8
+
 @HiltViewModel
 class AppViewModel @Inject constructor(
     app: Application,
@@ -113,9 +127,39 @@ class AppViewModel @Inject constructor(
         private set
     var open by mutableStateOf<OpenBook?>(null)
         private set
-    var busy by mutableStateOf(false)
+    private var working by mutableStateOf(false)
+    var busy: Boolean
+        get() = working
+        set(value) {
+            working = value
+            if (!value) progress = null
+        }
+
+    /** How much of the job in hand is done, from 0 to 1; null when that cannot be measured. */
+    var progress by mutableStateOf<Float?>(null)
         private set
+
+    /** May be called from a background thread. It only moves forward, a whole percent at a time. */
+    private fun report(done: Float) {
+        val at = (done.coerceIn(0f, 1f) * 100).toInt() / 100f
+        if (at > (progress ?: -1f)) progress = at
+    }
+
+    /** Copies everything, saying how far it has got as the part of the bar from [start] to [end]. */
+    private fun copy(input: java.io.InputStream, out: java.io.OutputStream, total: Long, start: Float = 0f, end: Float = 1f) {
+        val buffer = ByteArray(COPY_BUFFER)
+        var done = 0L
+        while (true) {
+            val n = input.read(buffer)
+            if (n < 0) break
+            out.write(buffer, 0, n)
+            done += n
+            if (total > 0) report(start + (end - start) * done / total)
+        }
+    }
     var message by mutableStateOf<Pair<String, String>?>(null) // English, Arabic
+    var hint by mutableStateOf<Hint?>(null)
+        private set
     var rtl by mutableStateOf(false)
         private set
     var page by mutableIntStateOf(0)
@@ -126,6 +170,18 @@ class AppViewModel @Inject constructor(
     private val speech = lazy { Speaker(getApplication<Application>()) }
     private val speaker get() = speech.value
     var about by mutableStateOf(false)
+    var calculator by mutableStateOf(false)
+    val calc = CalcState() // kept while the calculator is closed
+    /** Why a gadget could not be put in the circle or kept outside, to say under the wheel. */
+    var circleFull by mutableStateOf<Pair<String, String>?>(null)
+
+    /** The calculator opens on its keys, unless one of its other tools was asked for. */
+    fun openCalculator(page: String = "keys") {
+        calc.page = page
+        calc.minimized = false
+        calculator = true
+    }
+
     /** The "Check for updates" dialog; null when it is closed. */
 
     /** A newer release found by the daily check, waiting behind the button on the home screen. */
@@ -213,8 +269,11 @@ class AppViewModel @Inject constructor(
 
     private val scanFolder get() = File(getApplication<Application>().cacheDir, "scan")
 
-    /** Keeps copies of the pictures and looks for the page in each. */
-    fun scanned(pictures: List<Uri>, seen: Crop = Crop.WHOLE, done: () -> Unit = {}) {
+    /**
+     * Keeps copies of the pictures and looks for the page in each, unless [known] says that [seen] is
+     * already where it is.
+     */
+    fun scanned(pictures: List<Uri>, seen: Crop = Crop.WHOLE, known: Boolean = false, done: () -> Unit = {}) {
         if (pictures.isEmpty()) return
         viewModelScope.launch {
             try {
@@ -228,11 +287,19 @@ class AppViewModel @Inject constructor(
                             file.outputStream().use { input.copyTo(it) }
                         }
                         // If the photo itself shows no page, keep the outline seen in the viewfinder.
-                        ScanPage(file, crop = ScanImages.findPage(file).takeUnless { it.isWhole } ?: seen)
+                        ScanPage(file, crop = if (known) seen else ScanImages.findPage(file).takeUnless { it.isWhole } ?: seen)
                     }
                 }
-                val draft = scan ?: ScanDraft("Scan " + LocalDate.now())
-                draft.pages.addAll(files)
+                val draft = scan ?: ScanDraft("Scan " + LocalDate.now()).also { made ->
+                    made.look = ScanLook.entries.firstOrNull { it.name == settings.scanLook } ?: ScanLook.ORIGINAL
+                }
+                val again = draft.retake
+                if (again != null && again in draft.pages.indices) {
+                    // One picture to replace one page: the camera has done its job.
+                    draft.pages[again] = files.first()
+                    draft.retake = null
+                    scanning = false
+                } else draft.pages.addAll(files)
                 scan = draft
             } catch (e: Exception) {
                 message = "The scanned pictures could not be read." to "تعذرت قراءة الصور الممسوحة."
@@ -260,14 +327,17 @@ class AppViewModel @Inject constructor(
             try {
                 val book = withContext(Dispatchers.IO) {
                     val sheets = pages.mapIndexed { i, page ->
-                        val bitmap = ScanImages.load(page.file, 2200, look, page.turn, page.crop) ?: error("Unreadable picture")
+                        report(0.85f * i / pages.size)
+                        val bitmap = ScanImages.load(page.file, SCAN_SIDE, look, page.turn, page.crop) ?: error("Unreadable picture")
                         val cleaned = File(scanFolder, "clean-$i.jpg")
-                        cleaned.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+                        cleaned.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
                         bitmap.recycle()
                         ScanSheet(cleaned, emptyList(), look == ScanLook.BLACK_WHITE)
                     }
                     val target = File(scanFolder, "scan.pdf")
+                    report(0.85f)
                     ScanPdf.write(sheets, target, cards)
+                    report(0.95f)
                     library.addScan(target, name)
                 }
                 busy = false
@@ -431,11 +501,16 @@ class AppViewModel @Inject constructor(
                 val result = withContext(Dispatchers.IO) {
                     folder.deleteRecursively()
                     check(folder.mkdirs())
+                    // Fetching the files is the first tenth of the bar, the work itself the rest.
                     val files = uris.mapIndexed { i, uri ->
                         File(folder, "in-$i").also { file ->
-                            context.contentResolver.openInputStream(uri)!!.use { input -> file.outputStream().use { input.copyTo(it, COPY_BUFFER) } }
+                            val size = runCatching { context.contentResolver.openFileDescriptor(uri, "r")!!.use { it.statSize } }.getOrDefault(-1L)
+                            context.contentResolver.openInputStream(uri)!!.use { input ->
+                                file.outputStream().use { copy(input, it, size, 0.1f * i / uris.size, 0.1f * (i + 1) / uris.size) }
+                            }
                         }
                     }
+                    val work = { done: Float -> report(0.1f + 0.9f * done) }
                     val out = File(folder, "out")
                     val first = files.first()
                     val sizeBefore = first.length()
@@ -443,11 +518,11 @@ class AppViewModel @Inject constructor(
                     when (chosen) {
                         PdfTool.MERGE -> PdfTools.merge(files, out)
                         PdfTool.COMPRESS -> report = PdfTools.compress(
-                            first, out, CompressLevel.entries.firstOrNull { it.name == text } ?: CompressLevel.RECOMMENDED,
+                            first, out, CompressLevel.entries.firstOrNull { it.name == text } ?: CompressLevel.RECOMMENDED, work,
                         )
-                        PdfTool.IMAGES_TO_PDF -> PdfTools.imagesToPdf(files, out, pictures.map { it.edit })
-                        PdfTool.PDF_TO_IMAGES -> PdfTools.pdfToImages(first, out)
-                        PdfTool.EXTRACT_IMAGES -> PdfTools.extractImages(first, out)
+                        PdfTool.IMAGES_TO_PDF -> PdfTools.imagesToPdf(files, out, pictures.map { it.edit }, work)
+                        PdfTool.PDF_TO_IMAGES -> PdfTools.pdfToImages(first, out, work)
+                        PdfTool.EXTRACT_IMAGES -> PdfTools.extractImages(first, out, work)
                         PdfTool.PROTECT -> PdfTools.protect(first, text, out)
                         PdfTool.UNLOCK -> PdfTools.unlock(first, text, out)
                         PdfTool.REMOVE_PAGES -> PdfTools.removePages(first, text, out)
@@ -471,6 +546,131 @@ class AppViewModel @Inject constructor(
         }
     }
 
+    var squeeze by mutableStateOf<Squeeze?>(null)
+        private set
+    private var squeezeJob: Job? = null
+
+    /** How far the compression is, from 0 to 1. */
+    var squeezed by mutableStateOf(0f)
+        private set
+
+    private fun squeezeFolder() = File(getApplication<Application>().cacheDir, "squeeze")
+
+    fun startCompress() {
+        val current = open ?: return
+        if (current.locked || busy || squeeze != null) return
+        finishTyping()
+        stopSpeaking()
+        squeeze = Squeeze.Choosing()
+    }
+
+    /** Compresses a copy to one side; the book itself is not touched until it is kept. */
+    fun runCompress(level: CompressLevel) {
+        val current = open ?: return
+        if (squeeze !is Squeeze.Choosing) return
+        val id = current.book.id
+        squeezed = 0f
+        squeeze = Squeeze.Working(level)
+        squeezeJob = viewModelScope.launch {
+            var made: Squeeze.Ready? = null
+            try {
+                withContext(Dispatchers.IO) {
+                    val folder = squeezeFolder()
+                    folder.deleteRecursively()
+                    check(folder.mkdirs())
+                    val source = library.file(id)
+                    val out = File(folder, "$id-${System.nanoTime()}.pdf")
+                    val report = PdfTools.compress(source, out, level) {
+                        ensureActive() // this is where Cancel takes hold
+                        squeezed = it
+                    }
+                    val before = PdfDoc.open(getApplication<Application>(), source)
+                    val after = PdfDoc.open(getApplication<Application>(), out)
+                    made = Squeeze.Ready(level, out, before, after, source.length(), out.length(), report.pagesAsPictures)
+                }
+                squeeze = made
+            } catch (e: CancellationException) {
+                made?.let { release(it) }
+                throw e
+            } catch (e: ToolError) {
+                squeeze = Squeeze.Choosing(e.english to e.arabic)
+            } catch (e: Throwable) { // includes running out of memory on very large files
+                squeeze = Squeeze.Choosing(
+                    "That did not work. The file may be damaged or too large." to
+                        "لم ينجح ذلك. قد يكون الملف تالفاً أو كبيراً جداً.",
+                )
+            }
+        }
+    }
+
+    private fun release(ready: Squeeze.Ready) {
+        viewModelScope.launch {
+            ready.before.close()
+            ready.after.close()
+        }
+    }
+
+    /** Leaves "Compress file"; whatever was made is thrown away and the book stays as it was. */
+    fun dropCompress() {
+        squeezeJob?.cancel()
+        (squeeze as? Squeeze.Ready)?.let {
+            release(it)
+            it.file.delete()
+        }
+        squeeze = null
+    }
+
+    /** The compressed file takes the place of the one in the app, under the same name. */
+    fun keepCompressed() {
+        val current = open ?: return
+        val ready = squeeze as? Squeeze.Ready ?: return
+        if (busy) return
+        busy = true
+        squeeze = null
+        release(ready)
+        flush() // the page being read is saved before the book is opened again
+        val id = current.book.id
+        viewModelScope.launch {
+            var done = false
+            try {
+                withContext(Dispatchers.IO) { library.replaceWithCompressed(id, ready.file) }
+                done = true
+            } catch (e: Throwable) {
+                message = "Could not save the compressed file. Your file is unchanged." to
+                    "تعذر حفظ الملف المضغوط. ملفك لم يتغير."
+            } finally {
+                ready.file.delete()
+                busy = false
+            }
+            if (done) {
+                message = "Compressed." to "تم الضغط."
+                load { checkNotNull(library.book(id)) }
+            }
+        }
+    }
+
+    /** The compressed file goes on the shelf beside this one, which stays as it is. */
+    fun saveCompressedCopy(suffix: String) {
+        val current = open ?: return
+        val ready = squeeze as? Squeeze.Ready ?: return
+        if (busy) return
+        busy = true
+        squeeze = null
+        release(ready)
+        flush()
+        viewModelScope.launch {
+            try {
+                val copy = withContext(Dispatchers.IO) { library.addCompressedCopy(current.book.id, ready.file, suffix) }
+                message = "Saved as “${copy.name}” in your library." to "حُفظ باسم «${copy.name}» في مكتبتك."
+            } catch (e: Throwable) {
+                message = "Could not save the copy." to "تعذر حفظ النسخة."
+            } finally {
+                ready.file.delete()
+                busy = false
+            }
+        }
+    }
+
     fun saveToolResult(target: Uri?) {
         val result = toolResult ?: return
         toolResult = null
@@ -484,7 +684,7 @@ class AppViewModel @Inject constructor(
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
                     context.contentResolver.openOutputStream(target, "wt")!!.use { out ->
-                        result.file.inputStream().use { it.copyTo(out, COPY_BUFFER) }
+                        result.file.inputStream().use { copy(it, out, result.file.length()) }
                     }
                 }.onFailure { runCatching { DocumentsContract.deleteDocument(context.contentResolver, target) } }
                     .isSuccess.also { result.file.delete() }
@@ -502,6 +702,13 @@ class AppViewModel @Inject constructor(
         val last = plan?.lastOrNull()?.takeIf { it.source in PageRef.PAPERS }
         val count = current.doc.pageCount
         arrange(goTo = count) { PageOp.Add(count, listOf(last?.copy(turn = 0) ?: PageRef(PageRef.BLANK))) }
+    }
+
+    /** True for a page added in JoyfulNotes, which may be taken out again. */
+    fun isAddedPage(index: Int): Boolean {
+        val current = open ?: return false
+        if (current.locked || current.book.plan.isEmpty()) return false
+        return runCatching { Pages.canDelete(Pages.decode(current.book.plan), index) }.getOrDefault(false)
     }
 
     /** Changes the pages of the open book. The file you added is never touched. */
@@ -530,7 +737,9 @@ class AppViewModel @Inject constructor(
                 if (made is PageOp.Delete && aspects.size <= 1) return@launch
                 val before = current.book.plan.ifEmpty { Pages.encode(Pages.original(aspects.size)) }
                 val (currentPlan, op) = withContext(Dispatchers.IO) {
-                    pinPaperSizes(Pages.decode(before), made) { library.base(id, current.book.plan) }
+                    // Sizes come from the open file, so it is not read again just to measure it.
+                    val (sized, change) = sizedFrom(current.doc, Pages.decode(before), made)
+                    pinPaperSizes(sized, change) { library.base(id, current.book.plan) }
                 }
                 if (open?.session !== current.session) return@launch
                 // Protect source PDF pages at the model boundary as well as in the UI.
@@ -546,7 +755,9 @@ class AppViewModel @Inject constructor(
                 val shifted = bookmarks.mapNotNull { b -> Pages.follow(b.page, op)?.let { BookmarkEntity(b.bookId, it, b.name, b.added) } }
                 val (doc, fields) = withContext(Dispatchers.IO) {
                     library.arrange(id, encoded, plan.size, at, moved, shifted)
-                    val found = fieldsOf(id, encoded)
+                    // Blank paper brings no form fields: a file without any still has none, unread.
+                    val imports = op is PageOp.Add && op.pages.any { it.source !in PageRef.PAPERS }
+                    val found = if (current.session.fields.isEmpty() && !imports) emptyList() else fieldsOf(id, encoded)
                     if (found.isNotEmpty()) runCatching { writeFilled(id, encoded, library.formValues(id)) }
                     PdfDoc.open(getApplication<Application>(), library.current(id, encoded)) to found
                 }
@@ -574,10 +785,25 @@ class AppViewModel @Inject constructor(
         }
     }
 
+    /** Gives paper pages still without a size the one they, or the page before a new one, are shown at. */
+    private fun sizedFrom(doc: PdfDoc, plan: List<PageRef>, op: PageOp): Pair<List<PageRef>, PageOp> {
+        fun sized(ref: PageRef, page: Int, turn: Int): PageRef {
+            if (ref.source !in PageRef.PAPERS || (ref.widthPt > 0f && ref.heightPt > 0f)) return ref
+            val (wide, high) = doc.size(page) ?: return ref
+            val (w, h) = if (turn % 2 == 0) wide to high else high to wide
+            return if (w in 1f..1440f && h in 1f..1440f) ref.copy(widthPt = w, heightPt = h) else ref
+        }
+        val pinned = plan.mapIndexed { i, ref -> sized(ref, i, ref.turn) }
+        val next = if (op is PageOp.Add) {
+            op.copy(pages = op.pages.map { sized(it, (op.at - 1).coerceIn(0, plan.lastIndex), 0) })
+        } else op
+        return pinned to next
+    }
+
     fun createNote(title: String, template: String, backgroundArgb: Int, widthPt: Float, heightPt: Float) =
         load { library.createNote(title, template, backgroundArgb, widthPt, heightPt) }
 
-    fun import(uri: Uri) = load { library.import(uri) }
+    fun import(uri: Uri) = load { library.import(uri, ::report) }
 
     fun reopen(book: Book) = load {
         library.opened(book.id)
@@ -625,6 +851,7 @@ class AppViewModel @Inject constructor(
                 book.swipe?.let { settings.swipe = it }
                 book.fitPage?.let { settings.fitPage = it }
                 open = OpenBook(counted, doc, session, locked = password != null)
+                keepTab(book.id)
                 editingPages = editPagesAfter && password == null
             } catch (e: PasswordRequired) {
                 passwordRequest = found?.let { PasswordRequest(it, e.wrong) }
@@ -636,9 +863,83 @@ class AppViewModel @Inject constructor(
         }
     }
 
+    private fun tabIds() = settings.tabs.split(',').filter { it.isNotEmpty() }
+
+    private fun keepTab(id: String) {
+        // Without tabs only the book in hand is remembered, so switching them on starts clean.
+        val ids = if (settings.multiTabs) tabIds() else emptyList()
+        if (!settings.multiTabs) settings.tabs = id
+        else if (id !in ids) settings.tabs = (ids + id).takeLast(MAX_TABS).joinToString(",")
+    }
+
+    /** The open books that are still on the shelf. */
+    fun tabs(): List<Book> = tabIds().mapNotNull { id ->
+        open?.book?.takeIf { it.id == id } ?: recent?.firstOrNull { it.id == id }
+    }
+
+    var side by mutableStateOf<SideBook?>(null)
+        private set
+
+    fun openSide(book: Book) {
+        val shown = open ?: return
+        viewModelScope.launch {
+            try {
+                val found = withContext(Dispatchers.IO) {
+                    val doc = PdfDoc.open(getApplication<Application>(), library.current(book.id, book.plan), null)
+                    SideBook(book.id, book.name, doc, library.loadMarks(book.id))
+                }
+                // The first book may have been closed while this one was opening.
+                if (open !== shown) {
+                    found.doc.close()
+                    return@launch
+                }
+                closeSide()
+                side = found
+            } catch (e: PasswordRequired) {
+                message = "A locked PDF cannot be opened beside another." to "لا يمكن فتح ملف محمي بجانب آخر."
+            } catch (e: Exception) {
+                message = "Could not open that file. Is it a valid PDF?" to "تعذّرت قراءة هذا الملف."
+            }
+        }
+    }
+
+    /** Writing done on the second PDF, saved with that book. */
+    fun writeSide(book: SideBook, page: Int, after: PageMarks) {
+        book.undone.add(page to (book.marks[page] ?: PageMarks()))
+        if (book.undone.size > 50) book.undone.removeAt(0)
+        book.marks[page] = after
+        library.savePage(book.id, page, after)
+    }
+
+    fun undoSide(book: SideBook) {
+        val (page, before) = book.undone.removeLastOrNull() ?: return
+        book.marks[page] = before
+        library.savePage(book.id, page, before)
+    }
+
+    fun closeSide() {
+        val old = side ?: return
+        side = null
+        viewModelScope.launch { old.doc.close() }
+    }
+
+    fun openTab(book: Book) = load { book }
+
+    fun closeTab(book: Book) {
+        val shown = tabs()
+        val at = shown.indexOfFirst { it.id == book.id }
+        settings.tabs = tabIds().filter { it != book.id }.joinToString(",")
+        if (open?.book?.id != book.id) return
+        val next = shown.getOrNull(at + 1) ?: shown.getOrNull(at - 1)
+        if (next != null) openTab(next) else close()
+    }
+
     fun close() {
+        dropCompress()
         editingPages = false
         val current = open ?: return
+        calculator = false
+        calc.forgetPlace()
         flush()
         keepJob?.cancel()
         val generation = ++keepGeneration
@@ -653,6 +954,7 @@ class AppViewModel @Inject constructor(
         searchJob?.cancel()
         stopSpeaking()
         voice.release()
+        closeSide()
         open = null
         marks.clear()
         history.clear()
@@ -703,6 +1005,19 @@ class AppViewModel @Inject constructor(
     fun edit(pageIndex: Int, change: (PageMarks) -> PageMarks) {
         val before = marksOf(pageIndex)
         commit(pageIndex, before, change(before))
+    }
+
+    /** Shows [which] if it never has been and no other hint is up; returns whether it did. */
+    fun offerHint(which: Hint): Boolean {
+        val seen = settings.hintsSeen.split(',')
+        if (hint != null || which.name in seen) return false
+        settings.hintsSeen = (seen + which.name).filter { it.isNotEmpty() }.joinToString(",")
+        hint = which
+        return true
+    }
+
+    fun closeHint() {
+        hint = null
     }
 
     fun undo(): Int? = finishTyping().let { history.undo() }?.let { restore(it.page, it.before) }
@@ -854,7 +1169,7 @@ class AppViewModel @Inject constructor(
                         val any = makeExport(current, copy, onlyMarked, temp)
                         if (any) {
                             app.contentResolver.openOutputStream(target, "wt")!!.use { out ->
-                                temp.inputStream().use { it.copyTo(out) }
+                                temp.inputStream().use { copy(it, out, temp.length()) }
                             }
                         }
                         any

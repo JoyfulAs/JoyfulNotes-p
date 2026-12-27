@@ -1,5 +1,19 @@
 package app.inkpdf.ui
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.border
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import app.inkpdf.model.BarOrder
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.OutlinedButton
@@ -92,10 +106,43 @@ fun About(model: AppViewModel, dark: Boolean, close: () -> Unit) {
                     }
                 }
                 item {
+                    Heading(tr("Bottom bar order", "ترتيب الشريط السفلي"))
+                    Text(tr("Move a tool towards the start or the end of the bar.", "انقل الأداة نحو بداية الشريط أو نهايته."), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                    val order = BarOrder.read(settings.toolOrder)
+                    var moved by remember { mutableStateOf<String?>(null) }
+                    BarPreview(order, moved)
+                    order.forEachIndexed { i, id ->
+                        val tool = barTool(id)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(tool.first, null, Modifier.size(20.dp))
+                            Text(tool.second, Modifier.weight(1f).padding(start = 12.dp))
+                            val earlier = tr("Move earlier: ", "قدّم: ") + tool.second
+                            val later = tr("Move later: ", "أخّر: ") + tool.second
+                            IconButton(onClick = {
+                                moved = id
+                                settings.toolOrder = BarOrder.move(settings.toolOrder, id, -1)
+                            }, enabled = i > 0) {
+                                Icon(InkIcons.Up, earlier)
+                            }
+                            IconButton(onClick = {
+                                moved = id
+                                settings.toolOrder = BarOrder.move(settings.toolOrder, id, 1)
+                            }, enabled = i < order.lastIndex) {
+                                Icon(InkIcons.Down, later)
+                            }
+                        }
+                    }
+                    if (order != BarOrder.DEFAULT) androidx.compose.material3.TextButton({ settings.toolOrder = "" }) {
+                        Text(tr("Reset order", "إعادة الترتيب الأصلي"))
+                    }
+                }
+                item {
                     Heading(tr("Room for the page", "مساحة الصفحة"))
                     Option(tr("Hide the top bar (Back and Menu float in the corners)", "إخفاء الشريط العلوي (يظهر زرا الرجوع والقائمة في الزاويتين)"), settings.hideTopBar) { settings.hideTopBar = it }
+                    Option(tr("Floating bottom bar", "شريط سفلي عائم"), settings.floatingBar) { settings.floatingBar = it }
                     Option(tr("Short pen bar", "شريط أقلام قصير"), settings.shortPenBar) { settings.shortPenBar = it }
                     Option(tr("Short page bar (swipe and fit move to Menu)", "شريط صفحات قصير (السحب والملاءمة في القائمة)"), settings.shortPageBar) { settings.shortPageBar = it }
+                    Option(tr("Tabs: keep several books open along the top", "التبويبات: إبقاء عدة كتب مفتوحة في الأعلى"), settings.multiTabs) { settings.multiTabs = it }
                     Option(tr("Fade floating bars while drawing", "إخفات الأشرطة العائمة أثناء الرسم"), settings.fadeBars) { settings.fadeBars = it }
                 }
                 item {
@@ -105,7 +152,10 @@ fun About(model: AppViewModel, dark: Boolean, close: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
                     )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("WHITE" to tr("White", "أبيض"), "SEPIA" to tr("Sepia", "بني فاتح"), "GREY" to tr("Grey", "رمادي"))
+                        listOf(
+                            "WHITE" to tr("White", "أبيض"), "SEPIA" to tr("Sepia", "بني فاتح"), "GREY" to tr("Grey", "رمادي"),
+                            "NIGHT" to tr("Night", "ليلي"),
+                        )
                             .forEach { (value, label) -> FilterChip(settings.pageTone == value, { settings.pageTone = value }, { Text(label) }) }
                     }
                 }
@@ -187,5 +237,44 @@ private fun Option(label: String, on: Boolean, change: (Boolean) -> Unit) {
     ) {
         Text(label, Modifier.weight(1f))
         Switch(checked = on, onCheckedChange = null)
+    }
+}
+
+/** The bottom bar as it will look, under a slip of page. The tool just moved is lit up. */
+@Composable
+private fun BarPreview(order: List<String>, moved: String?) {
+    val colors = MaterialTheme.colorScheme
+    val tools = order.map { it to barTool(it) }
+    val said = tr("Bar preview: ", "معاينة الشريط: ") + tools.joinToString { it.second.second }
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 10.dp).clip(RoundedCornerShape(16.dp))
+            .border(1.dp, colors.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+            // One description for the whole picture, so its tools are not mistaken for the real ones.
+            .clearAndSetSemantics { contentDescription = said },
+    ) {
+        Column(
+            Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 16.dp, vertical = 12.dp),
+            Arrangement.spacedBy(7.dp),
+        ) {
+            listOf(0.92f, 0.78f, 0.86f).forEach {
+                Box(Modifier.fillMaxWidth(it).height(5.dp).clip(CircleShape).background(Color(0xFFD9DCE3)))
+            }
+        }
+        Row(Modifier.fillMaxWidth().background(colors.background).padding(horizontal = 4.dp, vertical = 2.dp)) {
+            tools.forEach { (id, tool) ->
+                val lit = id == moved
+                Column(
+                    Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(12.dp))
+                        .background(if (lit) colors.primaryContainer else Color.Transparent),
+                    Arrangement.Center, Alignment.CenterHorizontally,
+                ) {
+                    Icon(tool.first, null, Modifier.size(20.dp), if (lit) colors.onPrimaryContainer else colors.onSurfaceVariant)
+                    Text(
+                        tool.second, fontSize = 8.sp, maxLines = 1, softWrap = false,
+                        color = if (lit) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                    )
+                }
+            }
+        }
     }
 }

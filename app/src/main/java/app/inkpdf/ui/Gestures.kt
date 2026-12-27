@@ -1,5 +1,7 @@
 package app.inkpdf.ui
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Build
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.geometry.Offset
@@ -10,6 +12,7 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import app.inkpdf.AppViewModel
 import app.inkpdf.OpenBook
 import app.inkpdf.model.Area
+import app.inkpdf.model.colourAt
 import app.inkpdf.model.Flick
 import app.inkpdf.model.Kind
 import app.inkpdf.model.Nib
@@ -28,6 +31,9 @@ import app.inkpdf.model.selectionArea
 import app.inkpdf.model.smooth
 import app.inkpdf.model.straighten
 import app.inkpdf.model.transform
+import app.inkpdf.model.turnSelection
+import app.inkpdf.model.settledAngle
+import app.inkpdf.pdf.Priority
 import app.inkpdf.render.Painter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -72,6 +78,9 @@ class Editor(
     fun begin(down: PointerInputChange): Drag {
         val tool = settings.tool
         val page = state.pageAt(down.position)
+        session.held = null
+        // The colour picker takes the next touch, whatever tool is in hand.
+        if (session.picking) return Dropper(down.position)
         val drawing = tool == Tool.PEN || tool == Tool.HIGHLIGHT || tool == Tool.ERASE
         // The eraser end of a pen, or its side button, rubs out whichever tool is chosen.
         val rubbing = down.type == PointerType.Eraser || (down.type == PointerType.Stylus && penButton)
@@ -79,10 +88,11 @@ class Editor(
             session.inkView = 0
             return Erase(page, down.position)
         }
+        if (down.type == PointerType.Stylus && (tool == Tool.PEN || tool == Tool.HIGHLIGHT)) model.offerHint(Hint.PEN_BUTTON)
         // A finger on the middle of the ruler moves it; near an edge it draws along it.
         val ruler = session.ruler
         if (session.rulerOn && ruler != null && down.type == PointerType.Touch && ruler.grips(down.position.x, down.position.y)) {
-            return MoveRuler()
+            return MoveRuler(down.position)
         }
         if (settings.penOnly && drawing && down.type == PointerType.Touch) return Pan(down, page)
         if (tool == Tool.READ || page == null) return Pan(down, page)
@@ -126,11 +136,17 @@ class Editor(
         override fun hold() {
             val i = page ?: return
             selecting = true
+            val added = model.isAddedPage(i)
             scope.launch {
                 val text = session.text.page(i)
                 val word = text.wordAt(toPage(i, down.position))
                 if (word != null) {
                     session.textSelection = TextSelection(i, word, word)
+                    return@launch
+                }
+                // Nothing to select on a page added here: holding it offers to take it out.
+                if (added) {
+                    session.held = Held.OfPage(i, down.position)
                     return@launch
                 }
                 selecting = false
@@ -190,8 +206,14 @@ class Editor(
         }
     }
 
-    /** One finger slides the ruler, two turn it. */
-    private inner class MoveRuler : Drag() {
+    /** One finger slides the ruler, two turn it; a finger resting on it offers to delete it. */
+    private inner class MoveRuler(private val at: Offset) : Drag() {
+        override val holdAfter = 500L
+        override val holdOnlyAtStart = true
+        override fun hold() {
+            session.held = Held.OfRuler(at)
+        }
+
         override fun move(change: PointerInputChange) = shift(change.positionChange())
 
         private fun shift(by: Offset) {
@@ -213,6 +235,62 @@ class Editor(
 
         private fun settle() {
             session.ruler?.let { session.ruler = it.settled() }
+        }
+    }
+
+    /** Reads the colour of the page under the finger as it moves; lifting keeps it. */
+    private inner class Dropper(at: Offset) : Drag() {
+        private var place = at
+        private var sheet: Pair<Int, Bitmap>? = null
+        private var pixels = IntArray(0)
+        private var done = false
+
+        init {
+            session.picked = null
+            session.pickAt = at
+            val page = state.pageAt(at)
+            if (page != null) scope.launch {
+                val drawn = open.doc.render(page, 1600, Priority.VISIBLE) ?: return@launch
+                // What was written on the page can be picked too, when it is showing.
+                val whole = drawn.copy(Bitmap.Config.ARGB_8888, true)
+                if (session.inkView == 0) Painter.marks(Canvas(whole), model.marksOf(page), whole.width.toFloat())
+                pixels = IntArray(whole.width * whole.height)
+                whole.getPixels(pixels, 0, whole.width, 0, 0, whole.width, whole.height)
+                sheet = page to whole
+                read()
+                if (done) session.pickAt = null
+            } else session.pickAt = null
+        }
+
+        private fun read() {
+            val (page, image) = sheet ?: return
+            if (state.pageAt(place) != page) return
+            val p = toPage(page, place)
+            session.picked = colourAt(
+                pixels, image.width, image.height, (p.x * image.width).toInt(), (p.y * image.width).toInt(),
+                (dp(page, 6f) * image.width).toInt().coerceIn(2, 40),
+            )
+        }
+
+        override fun move(change: PointerInputChange) {
+            place = change.position
+            session.pickAt = place
+            read()
+        }
+
+        override fun end(tap: Boolean, change: PointerInputChange) {
+            done = true
+            if (sheet != null) {
+                place = change.position
+                read()
+                session.pickAt = null
+            }
+        }
+
+        override fun cancel() {
+            done = true
+            session.pickAt = null
+            session.picked = null
         }
     }
 
@@ -324,6 +402,7 @@ class Editor(
                     Segment(
                         stroke(listOf(last, points.last())), b.width * state.scale, b.height * state.scale,
                         b.left * state.scale + state.x, b.top * state.scale + state.y,
+                        night = settings.pageTone == "NIGHT",
                     )
                 )
             }
@@ -387,6 +466,12 @@ class Editor(
             val sliver = tape && (abs(last.x - first.x) < 0.01f || abs(last.y - first.y) < 0.01f)
             if (!sliver) model.edit(page) { it.copy(strokes = it.strokes + shape) }
             session.live = null
+            // After a line, one thing at a time: first how to take it back, later how to straighten one.
+            if (!sliver && !tape) {
+                if (!(settings.fingerUndo && model.offerHint(Hint.UNDO)) && settings.holdToSnap && snapped == null) {
+                    model.offerHint(Hint.SNAP)
+                }
+            }
         }
 
         private fun band(a: Area, style: String, color: Int, alpha: Float): Stroke {
@@ -495,6 +580,9 @@ class Editor(
         val area = selection?.let { selectionArea(marks, it, Painter::area) }
         if (selection != null && area != null) {
             val reach = dp(page, 24f)
+            if (hypot(p.x - (area.left + area.right) / 2, p.y - turnHandle(area, dp(page, 1f))) < reach) {
+                return Change(page, selection, area, p, false, turning = true)
+            }
             if (hypot(p.x - area.right, p.y - area.bottom) < reach) return Change(page, selection, area, p, true)
             if (area.grow(dp(page, 8f)).contains(p)) return Change(page, selection, area, p, false)
         }
@@ -508,12 +596,36 @@ class Editor(
         private val area: Area,
         private val start: Pt,
         private val resize: Boolean,
+        private val turning: Boolean = false,
     ) : Drag() {
         private val before = model.marksOf(page)
         private var after: PageMarks? = null
 
+        private val cx = (area.left + area.right) / 2
+        private val cy = (area.top + area.bottom) / 2
+
+        /** Set once two fingers have turned it; the finger left behind must not drag it off. */
+        private var degrees: Float? = null
+
+        private fun turn(by: Float) {
+            after = turnSelection(before, selection, cx, cy, settledAngle(by), Painter::area)
+            model.marks[page] = after!!
+        }
+
+        /** Two fingers turn the selection, the way they turn the ruler. */
+        override fun twist(pan: Offset, rotation: Float): Boolean {
+            val total = (degrees ?: 0f) + rotation
+            degrees = total
+            turn(total)
+            return true
+        }
+
+        private fun angleOf(p: Pt) = Math.toDegrees(kotlin.math.atan2(p.y - cy, p.x - cx).toDouble()).toFloat()
+
         override fun move(change: PointerInputChange) {
+            if (degrees != null) return
             val p = toPage(page, change.position)
+            if (turning) return turn(angleOf(p) - angleOf(start))
             after = if (resize) {
                 val from = hypot(start.x - area.left, start.y - area.top).coerceAtLeast(0.001f)
                 val k = (hypot(p.x - area.left, p.y - area.top) / from).coerceIn(0.2f, 5f)
@@ -590,3 +702,6 @@ class Editor(
         }
     }
 }
+
+/** Where the turning handle sits: just above the selection, or below it at the top of a page. */
+fun turnHandle(area: Area, dp: Float) = if (area.top > 40 * dp) area.top - 28 * dp else area.bottom + 28 * dp

@@ -9,7 +9,7 @@ plugins {
 }
 
 // Every update adds 0.01.
-val appVersion = "0.909"
+val appVersion = "0.914"
 
 // Release signing is supplied by protected environment variables, never by a committed file.
 val signingKeystoreBase64 = providers.environmentVariable("ANDROID_SIGNING_KEYSTORE_BASE64").orNull
@@ -48,6 +48,16 @@ android {
         targetSdk = 35
         versionCode = appVersion.replace(".", "").toInt()
         versionName = appVersion
+    }
+    // One APK per processor, so a phone only carries its own native code. Phones take arm64; the
+    // x86_64 one is for the emulator that tests each build.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "x86_64")
+            isUniversalApk = false
+        }
     }
     signingConfigs {
         if (releaseKeystoreFile != null) {
@@ -100,6 +110,8 @@ dependencies {
     implementation("androidx.camera:camera-camera2:1.4.1")
     implementation("androidx.camera:camera-lifecycle:1.4.1")
     implementation("androidx.camera:camera-view:1.4.1")
+    // Reads text from scanned pages, offline. The language files are in assets/tessdata.
+    implementation("cz.adaptech.tesseract4android:tesseract4android:4.7.0")
     implementation(project(":core-ink"))
     implementation(project(":core-pdf"))
 }

@@ -167,7 +167,7 @@ fun ImagesToPdfScreen(model: AppViewModel, addMore: () -> Unit) {
 
     viewing?.let { start ->
         if (pages.isEmpty()) viewing = null
-        else PagePager(model, start.coerceIn(0, pages.lastIndex), cut = { cutting = it }) { viewing = null }
+        else PagePager(model, start.coerceIn(0, pages.lastIndex)) { viewing = null }
     }
 
     cutting?.let { index ->
@@ -256,28 +256,42 @@ private fun CutPicture(shown: ImageBitmap, e: ImageEdit, modifier: Modifier) {
 
 /** One page at a time, large: swipe to look through them all and fix any before creating the PDF. */
 @Composable
-private fun PagePager(model: AppViewModel, start: Int, cut: (Int) -> Unit, close: () -> Unit) {
+private fun PagePager(model: AppViewModel, start: Int, close: () -> Unit) {
     val pages = model.imagePages
     val pager = rememberPagerState(start) { model.imagePages.size }
     val scope = rememberCoroutineScope()
     val at = pager.currentPage.coerceIn(0, maxOf(0, pages.lastIndex))
-    BackHandler(onBack = close)
+    // Cutting happens on the page itself; swiping is off meanwhile, so a drag moves the box.
+    var cutting by remember { mutableStateOf<CutState?>(null) }
+    BackHandler { if (cutting != null) cutting = null else close() }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.safeDrawingPadding()) {
             Row(Modifier.fillMaxWidth().padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = close) { Icon(InkIcons.Back, tr("Back to all pages", "العودة لكل الصفحات")) }
                 Text("${at + 1} / ${pages.size}", Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                Button(onClick = { close(); model.runTool("") }, enabled = !model.busy) { Text(tr("Create PDF", "إنشاء PDF")) }
+                Button(onClick = { close(); model.runTool("") }, enabled = !model.busy && cutting == null) { Text(tr("Create PDF", "إنشاء PDF")) }
             }
-            HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { i ->
+            HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), userScrollEnabled = cutting == null) { i ->
                 val page = model.imagePages.getOrNull(i) ?: return@HorizontalPager
-                val picture by rememberPicture(page.uri, page.edit.turns, 1400)
-                Box(Modifier.fillMaxSize().padding(16.dp)) {
-                    picture?.let { CutPicture(it, page.edit, Modifier.fillMaxSize()) }
+                val box = cutting
+                if (box != null && i == at) {
+                    CropBox(page.uri, box, MaterialTheme.colorScheme.primary, Modifier.fillMaxSize())
+                } else {
+                    val picture by rememberPicture(page.uri, page.edit.turns, 1400)
+                    Box(Modifier.fillMaxSize().padding(16.dp)) {
+                        picture?.let { CutPicture(it, page.edit, Modifier.fillMaxSize()) }
+                    }
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+            val box = cutting
+            if (box != null) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                    TextButton(onClick = { cutting = null }) { Text(tr("Cancel", "إلغاء")) }
+                    TextButton(onClick = box::reset) { Text(tr("Reset", "إعادة الضبط")) }
+                    Button(onClick = { model.editImage(at, box.edit()); cutting = null }) { Text(tr("Done", "تم")) }
+                }
+            } else Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                 val free = !model.busy && pages.isNotEmpty()
                 @Composable
                 fun action(icon: ImageVector, name: String, enabled: Boolean = true, click: () -> Unit) {
@@ -291,7 +305,7 @@ private fun PagePager(model: AppViewModel, start: Int, cut: (Int) -> Unit, close
                     }
                 }
                 val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-                action(InkIcons.Select, tr("Cut", "قص")) { cut(at) }
+                action(InkIcons.Select, tr("Cut", "قص")) { cutting = CutState(pages[at].edit) }
                 action(InkIcons.Redo, tr("Turn", "تدوير")) { model.editImage(at, pages[at].edit.turnedClockwise()) }
                 action(if (rtl) InkIcons.Right else InkIcons.Left, tr("Earlier", "تقديم"), at > 0) {
                     model.moveImage(at, -1)
@@ -310,14 +324,7 @@ private fun PagePager(model: AppViewModel, start: Int, cut: (Int) -> Unit, close
 /** Drag the edges or corners of the box to cut the picture; drag inside it to move it. */
 @Composable
 private fun CropDialog(uri: Uri, edit: ImageEdit, apply: (ImageEdit) -> Unit, dismiss: () -> Unit) {
-    val picture by rememberPicture(uri, edit.turns, 1400)
-    var l by remember { mutableFloatStateOf(edit.left) }
-    var t by remember { mutableFloatStateOf(edit.top) }
-    var r by remember { mutableFloatStateOf(edit.right) }
-    var b by remember { mutableFloatStateOf(edit.bottom) }
-    var area by remember { mutableStateOf(IntSize.Zero) }
-    val density = LocalDensity.current
-    val colors = MaterialTheme.colorScheme
+    val cut = remember { CutState(edit) }
 
     Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = Color.Black) {
@@ -328,93 +335,122 @@ private fun CropDialog(uri: Uri, edit: ImageEdit, apply: (ImageEdit) -> Unit, di
                         tr("Cut the page", "قص الصفحة"), Modifier.weight(1f), color = Color.White,
                         fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
-                    TextButton(onClick = { apply(ImageEdit(l, t, r, b, edit.turns)) }) { Text(tr("Done", "تم")) }
+                    TextButton(onClick = { apply(cut.edit()) }) { Text(tr("Done", "تم")) }
                 }
-                Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp).onSizeChanged { area = it }) {
-                    val image = picture
-                    if (image != null && area.width > 0 && area.height > 0) {
-                        val scale = min(area.width / image.width.toFloat(), area.height / image.height.toFloat())
-                        val dw = image.width * scale
-                        val dh = image.height * scale
-                        val ox = (area.width - dw) / 2f
-                        val oy = (area.height - dh) / 2f
-                        val tolerance = with(density) { 36.dp.toPx() }
-                        val minimum = 0.08f
-                        Canvas(
-                            Modifier.fillMaxSize().pointerInput(image, area) {
-                                // 1 left, 2 top, 4 right, 8 bottom, 16 the whole box.
-                                var edges = 0
-                                detectDragGestures(
-                                    onDragStart = { p ->
-                                        val left = ox + l * dw
-                                        val right = ox + r * dw
-                                        val top = oy + t * dh
-                                        val bottom = oy + b * dh
-                                        val insideX = p.x in (left - tolerance)..(right + tolerance)
-                                        val insideY = p.y in (top - tolerance)..(bottom + tolerance)
-                                        var found = 0
-                                        if (insideY && abs(p.x - left) < tolerance) found = found or 1
-                                        if (insideX && abs(p.y - top) < tolerance) found = found or 2
-                                        if (insideY && abs(p.x - right) < tolerance) found = found or 4
-                                        if (insideX && abs(p.y - bottom) < tolerance) found = found or 8
-                                        // A small box can have both sides in reach: take the nearer one.
-                                        if (found and 1 != 0 && found and 4 != 0) {
-                                            found = found and (if (abs(p.x - left) <= abs(p.x - right)) 4.inv() else 1.inv())
-                                        }
-                                        if (found and 2 != 0 && found and 8 != 0) {
-                                            found = found and (if (abs(p.y - top) <= abs(p.y - bottom)) 8.inv() else 2.inv())
-                                        }
-                                        if (found == 0 && p.x in left..right && p.y in top..bottom) found = 16
-                                        edges = found
-                                    },
-                                    onDragEnd = { edges = 0 },
-                                    onDragCancel = { edges = 0 },
-                                ) { change, drag ->
-                                    change.consume()
-                                    val dx = drag.x / dw
-                                    val dy = drag.y / dh
-                                    if (edges == 16) {
-                                        val w = r - l
-                                        val h = b - t
-                                        val nl = (l + dx).coerceIn(0f, 1f - w)
-                                        val nt = (t + dy).coerceIn(0f, 1f - h)
-                                        l = nl
-                                        r = nl + w
-                                        t = nt
-                                        b = nt + h
-                                    } else {
-                                        if (edges and 1 != 0) l = (l + dx).coerceIn(0f, r - minimum)
-                                        if (edges and 4 != 0) r = (r + dx).coerceIn(l + minimum, 1f)
-                                        if (edges and 2 != 0) t = (t + dy).coerceIn(0f, b - minimum)
-                                        if (edges and 8 != 0) b = (b + dy).coerceIn(t + minimum, 1f)
-                                    }
-                                }
-                            },
-                        ) {
-                            drawImage(
-                                image, IntOffset.Zero, IntSize(image.width, image.height),
-                                IntOffset(ox.roundToInt(), oy.roundToInt()), IntSize(dw.roundToInt(), dh.roundToInt()),
-                            )
-                            val shade = Color.Black.copy(alpha = 0.6f)
-                            val bl = ox + l * dw
-                            val br = ox + r * dw
-                            val bt = oy + t * dh
-                            val bb = oy + b * dh
-                            drawRect(shade, Offset(ox, oy), Size(dw, bt - oy))
-                            drawRect(shade, Offset(ox, bb), Size(dw, oy + dh - bb))
-                            drawRect(shade, Offset(ox, bt), Size(bl - ox, bb - bt))
-                            drawRect(shade, Offset(br, bt), Size(ox + dw - br, bb - bt))
-                            drawRect(Color.White, Offset(bl, bt), Size(br - bl, bb - bt), style = Stroke(2.dp.toPx()))
-                            val corner = 7.dp.toPx()
-                            listOf(Offset(bl, bt), Offset(br, bt), Offset(bl, bb), Offset(br, bb)).forEach {
-                                drawCircle(Color.White, corner, it)
-                                drawCircle(colors.primary, corner - 2.dp.toPx(), it)
+                CropBox(uri, cut, Color.White, Modifier.weight(1f).fillMaxWidth())
+                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.Center) {
+                    OutlinedButton(onClick = cut::reset) { Text(tr("Reset", "إعادة الضبط"), color = Color.White) }
+                }
+            }
+        }
+    }
+}
+
+/** The box being dragged over a picture, as fractions of it. */
+private class CutState(private val from: ImageEdit) {
+    var l by mutableFloatStateOf(from.left)
+    var t by mutableFloatStateOf(from.top)
+    var r by mutableFloatStateOf(from.right)
+    var b by mutableFloatStateOf(from.bottom)
+
+    fun edit() = ImageEdit(l, t, r, b, from.turns)
+
+    fun reset() {
+        l = 0f
+        t = 0f
+        r = 1f
+        b = 1f
+    }
+
+    val turns get() = from.turns
+}
+
+/** The whole picture with a box whose edges and corners can be dragged; drag inside it to move it. */
+@Composable
+private fun CropBox(uri: Uri, cut: CutState, line: Color, modifier: Modifier) {
+    val picture by rememberPicture(uri, cut.turns, 1400)
+    var area by remember { mutableStateOf(IntSize.Zero) }
+    val density = LocalDensity.current
+    val colors = MaterialTheme.colorScheme
+    Box(modifier.padding(16.dp).onSizeChanged { area = it }) {
+        val image = picture
+        if (image != null && area.width > 0 && area.height > 0) {
+            val scale = min(area.width / image.width.toFloat(), area.height / image.height.toFloat())
+            val dw = image.width * scale
+            val dh = image.height * scale
+            val ox = (area.width - dw) / 2f
+            val oy = (area.height - dh) / 2f
+            val tolerance = with(density) { 36.dp.toPx() }
+            val minimum = 0.08f
+            Canvas(
+                Modifier.fillMaxSize().pointerInput(image, area, cut) {
+                    // 1 left, 2 top, 4 right, 8 bottom, 16 the whole box.
+                    var edges = 0
+                    detectDragGestures(
+                        onDragStart = { p ->
+                            val left = ox + cut.l * dw
+                            val right = ox + cut.r * dw
+                            val top = oy + cut.t * dh
+                            val bottom = oy + cut.b * dh
+                            val insideX = p.x in (left - tolerance)..(right + tolerance)
+                            val insideY = p.y in (top - tolerance)..(bottom + tolerance)
+                            var found = 0
+                            if (insideY && abs(p.x - left) < tolerance) found = found or 1
+                            if (insideX && abs(p.y - top) < tolerance) found = found or 2
+                            if (insideY && abs(p.x - right) < tolerance) found = found or 4
+                            if (insideX && abs(p.y - bottom) < tolerance) found = found or 8
+                            // A small box can have both sides in reach: take the nearer one.
+                            if (found and 1 != 0 && found and 4 != 0) {
+                                found = found and (if (abs(p.x - left) <= abs(p.x - right)) 4.inv() else 1.inv())
                             }
+                            if (found and 2 != 0 && found and 8 != 0) {
+                                found = found and (if (abs(p.y - top) <= abs(p.y - bottom)) 8.inv() else 2.inv())
+                            }
+                            if (found == 0 && p.x in left..right && p.y in top..bottom) found = 16
+                            edges = found
+                        },
+                        onDragEnd = { edges = 0 },
+                        onDragCancel = { edges = 0 },
+                    ) { change, drag ->
+                        change.consume()
+                        val dx = drag.x / dw
+                        val dy = drag.y / dh
+                        if (edges == 16) {
+                            val w = cut.r - cut.l
+                            val h = cut.b - cut.t
+                            val nl = (cut.l + dx).coerceIn(0f, 1f - w)
+                            val nt = (cut.t + dy).coerceIn(0f, 1f - h)
+                            cut.l = nl
+                            cut.r = nl + w
+                            cut.t = nt
+                            cut.b = nt + h
+                        } else {
+                            if (edges and 1 != 0) cut.l = (cut.l + dx).coerceIn(0f, cut.r - minimum)
+                            if (edges and 4 != 0) cut.r = (cut.r + dx).coerceIn(cut.l + minimum, 1f)
+                            if (edges and 2 != 0) cut.t = (cut.t + dy).coerceIn(0f, cut.b - minimum)
+                            if (edges and 8 != 0) cut.b = (cut.b + dy).coerceIn(cut.t + minimum, 1f)
                         }
                     }
-                }
-                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.Center) {
-                    OutlinedButton(onClick = { l = 0f; t = 0f; r = 1f; b = 1f }) { Text(tr("Reset", "إعادة الضبط"), color = Color.White) }
+                },
+            ) {
+                drawImage(
+                    image, IntOffset.Zero, IntSize(image.width, image.height),
+                    IntOffset(ox.roundToInt(), oy.roundToInt()), IntSize(dw.roundToInt(), dh.roundToInt()),
+                )
+                val shade = Color.Black.copy(alpha = 0.6f)
+                val bl = ox + cut.l * dw
+                val br = ox + cut.r * dw
+                val bt = oy + cut.t * dh
+                val bb = oy + cut.b * dh
+                drawRect(shade, Offset(ox, oy), Size(dw, bt - oy))
+                drawRect(shade, Offset(ox, bb), Size(dw, oy + dh - bb))
+                drawRect(shade, Offset(ox, bt), Size(bl - ox, bb - bt))
+                drawRect(shade, Offset(br, bt), Size(ox + dw - br, bb - bt))
+                drawRect(line, Offset(bl, bt), Size(br - bl, bb - bt), style = Stroke(2.dp.toPx()))
+                val corner = 7.dp.toPx()
+                listOf(Offset(bl, bt), Offset(br, bt), Offset(bl, bb), Offset(br, bb)).forEach {
+                    drawCircle(line, corner, it)
+                    drawCircle(colors.primary, corner - 2.dp.toPx(), it)
                 }
             }
         }

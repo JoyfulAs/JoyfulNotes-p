@@ -1,5 +1,8 @@
 package app.inkpdf.model
 
+import kotlin.math.cos
+import kotlin.math.sin
+
 /** An axis-aligned area in page units. */
 data class Area(val left: Float, val top: Float, val right: Float, val bottom: Float) {
     fun contains(p: Pt) = p.x in left..right && p.y in top..bottom
@@ -63,6 +66,48 @@ fun transform(marks: PageMarks, sel: Selection, ax: Float, ay: Float, k: Float, 
         },
         marks.notes.map { n ->
             if (n.id !in sel.notes) n else n.copy(x = x(n.x), y = y(n.y), w = n.w * k, size = n.size * k)
+        },
+    )
+}
+
+/** A turn within this many degrees of flat or upright settles there. */
+fun settledAngle(degrees: Float): Float {
+    val whole = ((degrees % 360) + 360) % 360
+    val square = (whole + 45).toInt() / 90 * 90
+    return if (kotlin.math.abs(whole - square) < 4f) (square % 360).toFloat() else whole
+}
+
+/**
+ * Turns the selection by [degrees], clockwise on screen, around ([cx], [cy]). Tape is a rectangle
+ * between two corners, so it travels with the turn but stays level.
+ */
+fun turnSelection(marks: PageMarks, sel: Selection, cx: Float, cy: Float, degrees: Float, noteArea: (Note) -> Area): PageMarks {
+    val radians = Math.toRadians(degrees.toDouble())
+    val c = cos(radians).toFloat()
+    val s = sin(radians).toFloat()
+    fun turned(x: Float, y: Float, f: Float = 1f) = Pt(cx + (x - cx) * c - (y - cy) * s, cy + (x - cx) * s + (y - cy) * c, f)
+    return PageMarks(
+        marks.strokes.mapIndexed { i, stroke ->
+            when {
+                i !in sel.strokes -> stroke
+                stroke.kind == Kind.TAPE -> {
+                    val mx = stroke.points.map { it.x }.average().toFloat()
+                    val my = stroke.points.map { it.y }.average().toFloat()
+                    val to = turned(mx, my)
+                    stroke.withPoints(stroke.points.map { Pt(it.x + to.x - mx, it.y + to.y - my, it.f) })
+                }
+                else -> stroke.withPoints(stroke.points.map { turned(it.x, it.y, it.f) })
+            }
+        },
+        marks.notes.map { n ->
+            if (n.id !in sel.notes) return@map n
+            val box = noteArea(n)
+            val mx = (box.left + box.right) / 2
+            val my = (box.top + box.bottom) / 2
+            val to = turned(mx, my)
+            // Only typed writing is turned itself; a signature or a voice button just moves round.
+            val angle = if (n.type == NoteType.TEXT || n.type == NoteType.STICKY) settledAngle(n.angle + degrees) else n.angle
+            n.copy(x = n.x + to.x - mx, y = n.y + to.y - my, angle = angle)
         },
     )
 }

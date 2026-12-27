@@ -1,4 +1,6 @@
 """Installs the release APK on a running emulator and walks the main path, with screenshots."""
+import base64
+import io
 import os
 import re
 import subprocess
@@ -19,6 +21,12 @@ def adb(*args, check=True):
 def shot(name):
     with open(f"shots/{name}.png", "wb") as out:
         out.write(adb("exec-out", "screencap", "-p"))
+    # Also a small copy in the log, for looking at the screens where the artifact cannot be fetched.
+    small = io.BytesIO()
+    picture = Image.open(f"shots/{name}.png").convert("RGB")
+    picture.thumbnail((960, 960))  # keeps a sideways screen sideways
+    picture.save(small, "JPEG", quality=55)
+    print(f"IMG {name} {base64.b64encode(small.getvalue()).decode()}", flush=True)
 
 
 def nodes():
@@ -56,6 +64,26 @@ def tap(label):
     x, y = find(label)
     adb("shell", "input", "tap", str(x), str(y))
     time.sleep(1)
+
+
+def layout(name):
+    """Screenshot, plus where every control sits, so the log shows the layout too."""
+    shot(name)
+    seen = [(n.get("text") or n.get("content-desc"), n.get("bounds")) for n in nodes()]
+    print(f"LAYOUT {name}: " + " | ".join(f"{t} {b}" for t, b in seen if t))
+
+
+def menu():
+    """Opens the wheel of the three dots, then every tool from the paper tag under it."""
+    tap("Menu")
+    if find("More", wait=10, soft=True) is None:
+        # Says which it was: the dots not answering at all, or only this once.
+        print("MENU did not open on the first tap", flush=True)
+        layout("menu-missed")
+        tap("Menu")
+        tap("More")
+        fail("the menu needed a second tap")
+    tap("More")
 
 
 def red_ink(name):
@@ -154,7 +182,7 @@ def walk_tutorial():
     titles = ["Meet JoyfulNotes", "Every book in its place", "Read your way", "Write like on paper",
               "Highlight and self-test", "Change your mind", "More than ink", "Work with the words",
               "Never lose a page", "Shape the document", "Paper to PDF",
-              "Your work stays yours", "You're ready"]
+              "Your work stays yours", "Maths at hand", "You're ready"]
     for i, title in enumerate(titles):
         find(title)
         time.sleep(1)
@@ -275,13 +303,6 @@ find("/ 5")
 time.sleep(3)
 expect(red_ink("6a-added-again")[0] > drawn * 0.8, "removing the book lost its ink")
 
-def layout(name):
-    """Screenshot, plus where every control sits, so the log shows the layout too."""
-    shot(name)
-    seen = [(n.get("text") or n.get("content-desc"), n.get("bounds")) for n in nodes()]
-    print(f"LAYOUT {name}: " + " | ".join(f"{t} {b}" for t, b in seen if t))
-
-
 # Page edits: the ink must follow its page.
 def editor():
     tap("Pages")
@@ -309,7 +330,7 @@ def leave_editor():
 
 
 before_count, before_span = red_ink("7a-before-edit")
-tap("Menu")
+menu()
 tap("Bookmark")
 editor()
 tap("Page 1")
@@ -343,7 +364,9 @@ delete_action = [n for n in nodes() if n.get("text") == "Delete"]
 expect(bool(delete_action) and any(n.get("enabled") != "false" for n in delete_action),
        "a JoyfulNotes-added page was not enabled for deletion")
 tap("Delete")
-tap("Delete page")
+find("Confirm?")
+layout("7d-confirm-page")
+tap("Confirm?")
 find("Page 2 / 5")
 time.sleep(4)
 leave_editor()
@@ -375,7 +398,7 @@ adb("shell", "input", "keyevent", "4")
 time.sleep(1)
 
 # Export asks what to keep and where to send it.
-tap("Menu")
+menu()
 find("Export PDF")
 layout("5b-menu")
 tap("Export PDF")
@@ -384,7 +407,7 @@ find("Share")
 tap("Cancel")
 
 # Full screen hides the controls and the dot brings them back.
-tap("Menu")
+menu()
 tap("Full screen")
 find("Show controls")
 time.sleep(2)
@@ -424,12 +447,183 @@ shot("7-locked")
 alive()
 
 # The About page and its tutorial.
-tap("Menu")
+menu()
 tap("Settings")
 find("AlSayedAzzam")
 shot("8-about")
 tap("Close about")
 find("/ 5")
+alive()
+# The wheel of the three dots, a button kept outside, and the calculator window.
+tap("Menu")
+find("More")
+layout("8c-wheel")
+tap("More")
+find("Color picker")
+layout("8c-wheel-all")
+x, y = find("Calculator")
+adb("shell", "input", "swipe", str(x), str(y), str(x), str(y), "900")
+tap("Keep outside")
+adb("shell", "input", "keyevent", "4")
+time.sleep(1)
+tap("Calculator")
+find("Close calculator")
+layout("8d-calculator")
+for key in ("7", "×", "8", "Equals"):
+    tap(key)
+find("Answer 56")
+find("Copy result")
+tap("AC")
+for key in ("Fraction", "3", "Down", "4", "Equals"):
+    tap(key)
+find("Answer 0.75")
+layout("8e-fraction")
+for page in ("Graph", "Convert", "Solve", "Stats", "More", "Calc"):
+    tap(f"Tab {page}")
+    time.sleep(1)
+    shot(f"8f-{page}")
+# The simple keypad.
+tap("Simple keys")
+for key in ("AC", "7", "÷", "2", "Equals"):
+    tap(key)
+find("Answer 3.5")
+layout("8f-simple")
+# Every key but the five left out, and no phone keyboard anywhere in the calculator.
+for key in ("Fraction", "SHIFT", "CALC", "MODE", "Power"):
+    find(key)
+expect(not any(n.get("content-desc") in ("Integral", "Log of a base", "2nd") for n in nodes()), "a key that was to go is still there")
+tap("MODE")
+tap("Equations")
+tap("c")
+tap("Pad 5")
+layout("8f-solve-keys")
+tap("Tab Calc")
+tap("All keys")
+# Graph and Convert are typed with the calculator's own keys.
+tap("Tab Graph")
+tap("y = f(x)")
+find("Pad 7")
+layout("8f-graph-keys")
+tap("Tab Convert")
+tap("Pad 5")
+layout("8f-convert-keys")
+tap("Tab Calc")
+# The smallest window still shows every key.
+x, y = find("Resize calculator")
+adb("shell", "input", "swipe", str(x), str(y), str(x - 700), str(y - 1600), "900")
+time.sleep(1)
+for key in ("Integral", "Fraction", "Equals", "0"):
+    find(key)
+layout("8f-smallest")
+tap("Make larger")
+tap("Make smaller")
+x, y = find("Move calculator")
+adb("shell", "input", "swipe", str(x), str(y), str(x), str(y - 300), "600")
+time.sleep(1)
+moved = y - find("Move calculator")[1]
+expect(moved > 220, f"the calculator lagged behind the finger: {moved} of 300")
+x, y = find("Resize calculator")
+adb("shell", "input", "swipe", str(x), str(y), str(x - 80), str(y + 120), "600")
+time.sleep(1)
+layout("8g-moved-resized")
+tap("Make larger")
+expect(find("Close calculator")[0] < 1060, "the larger calculator ran off the screen")
+layout("8h-larger")
+tap("Make smaller")
+tap("Minimize calculator")
+find("/ 5")
+layout("8i-minimized")
+tap("Open the calculator again")
+# Sideways, then on a screen the size of a tablet; the answer and the book must still be there.
+adb("shell", "settings", "put", "system", "accelerometer_rotation", "0")
+adb("shell", "settings", "put", "system", "user_rotation", "1")
+time.sleep(4)
+find("Close calculator")
+layout("8j-sideways")
+adb("shell", "settings", "put", "system", "user_rotation", "0")
+time.sleep(3)
+adb("shell", "wm", "size", "1600x2560")
+adb("shell", "wm", "density", "320")
+time.sleep(5)
+find("Close calculator")
+layout("8k-tablet")
+tap("Dock to the side")
+layout("8l-docked")
+tap("Float")
+adb("shell", "wm", "size", "reset")
+adb("shell", "wm", "density", "reset")
+time.sleep(5)
+alive()
+tap("Close calculator")
+find("/ 5")
+# Tabs stay away unless asked for, and the second PDF can float without losing its controls.
+expect(not any(n.get("content-desc") == "Close tab" for n in nodes()), "tabs showed although they are off")
+menu()
+tap("Side PDF")
+tap("smoke.pdf")
+tap("Float")
+find("Move side PDF")
+layout("8m-floating")
+x, y = find("Move side PDF")
+adb("shell", "input", "swipe", str(x), str(y), str(x), str(y + 300), "600")
+time.sleep(1)
+moved = find("Move side PDF")[1] - y
+expect(moved > 220, f"the floating PDF did not follow the finger: {moved} of 300")
+x, y = find("Resize side PDF")
+adb("shell", "input", "swipe", str(x), str(y), str(x - 100), str(y - 200), "600")
+tap("Next side page")
+x, y = find("Resize side PDF")
+tap("Write here")
+adb("shell", "input", "swipe", str(x - 350), str(y - 250), str(x - 100), str(y - 150), "600")
+find("Undo side writing")
+layout("8n-write-here")
+# Choosing to read stops the writing.
+tap("Read")
+expect(not find("Undo side writing", wait=3, soft=True), "the second PDF was still being written on after choosing Read")
+tap("Write here")
+find("Undo side writing")
+tap("Done")
+tap("See-through")
+find("75%")
+tap("Touch through")
+layout("8n-through")
+adb("shell", "settings", "put", "system", "user_rotation", "1")
+time.sleep(4)
+find("Close side PDF")
+find("Resize side PDF")
+layout("8o-floating-sideways")
+adb("shell", "settings", "put", "system", "user_rotation", "0")
+time.sleep(3)
+tap("Close side PDF")
+find("/ 5")
+alive()
+# Holding the ruler offers to delete it.
+print("STEP ruler", flush=True)
+menu()
+tap("Ruler")
+print("STEP ruler on", flush=True)
+x, y = find("Ruler angle")
+adb("shell", "input", "swipe", str(x - 190), str(y), str(x - 190), str(y), "900")
+tap("Delete ruler")
+find("Confirm?")
+layout("8p-confirm-ruler")
+tap("Confirm?")
+time.sleep(1)
+expect(not find("Ruler angle", wait=3, soft=True), "the ruler was not deleted")
+print("STEP ruler deleted", flush=True)
+# The colour picker reads the page under the finger.
+menu()
+tap("Color picker")
+find("Touch a colour on the page")
+adb("shell", "input", "tap", "540", "1000")
+find("Use as pen")
+layout("8p-eyedropper")
+tap("Use as highlighter")
+# The picked colour (the white of the page) is now a choice of the highlighter and of the pen.
+find("Bar color ffffff")
+tap("Pen")
+find("Bar color ffffff")
+tap("Read")
 alive()
 # The options that give the page more room.
 def scroll_to(label):
@@ -445,13 +639,17 @@ tap("Pen")
 time.sleep(1)
 layout("9a-default")
 find("Pen settings", wait=5)
-tap("Menu")
+menu()
 tap("Settings")
+scroll_to("Move earlier: Pen")
+layout("9b-bar-preview")
 for label in ("Hide the top bar (Back and Menu float in the corners)", "Short page bar (swipe and fit move to Menu)"):
     scroll_to(label)
     if label.startswith("Short page bar"):
         shot("9b-settings")
     tap(label)
+scroll_to("Floating bottom bar")
+tap("Floating bottom bar")
 tap("Close about")
 find("Pen style")
 time.sleep(2)
@@ -465,7 +663,14 @@ find("Size 2", wait=15)
 layout("9f-sizes")
 adb("shell", "input", "keyevent", "4")
 time.sleep(1)
-tap("Menu")
+# The settings sheet keeps a working copy of the pen bar at its head.
+tap("Pen settings")
+find("Customize the top bar", soft=True)
+time.sleep(1)
+shot("9g-preview")
+adb("shell", "input", "keyevent", "4")
+time.sleep(1)
+menu()
 find("Swipe pages")
 layout("9e-menu")
 adb("shell", "input", "keyevent", "4")
@@ -487,6 +692,13 @@ tap("Bold")
 adb("shell", "input", "text", "zebra")
 time.sleep(1)
 layout("10c-typing")
+tap("Fonts")
+pick = find("Young Serif", wait=5, soft=True)
+layout("10c-fonts")
+if pick:
+    tap("Young Serif")
+else:
+    tap("Fonts")  # the menu is its own window and may not be listed; shut it again
 tap("Finish writing")
 time.sleep(2)
 shot("10d-typed")
@@ -500,6 +712,15 @@ alive()
 tap("Pages")
 find("Page 2")
 layout("11-pages")
+# Holding a page added here offers to delete it.
+x, y = find("Page 2")
+adb("shell", "input", "swipe", str(x), str(y), str(x), str(y), "900")
+tap("Delete")
+find("Confirm?")
+layout("11b-confirm-grid")
+adb("shell", "input", "keyevent", "4")  # closes the small menu, deleting nothing
+time.sleep(1)
+find("Page 2")
 adb("shell", "input", "keyevent", "4")
 time.sleep(1)
 # Scanning is reached from PDF tools only, and opens the app's own camera.
@@ -532,5 +753,67 @@ if find("Save PDF", wait=5, soft=True):
     print("SCAN saved")
 else:
     fail("the scanner did not reach the review screen")
+alive()
+
+
+def heavy(name):
+    """A one-page PDF that is mostly one large picture, so compressing it has something to do."""
+    Image.effect_noise((2400, 3200), 30).convert("RGB").save(f"{name}.pdf", quality=95, resolution=300)
+    adb("push", f"{name}.pdf", f"/sdcard/Download/{name}.pdf")
+    adb("shell", "am", "force-stop", APP)
+    view(f"{name}.pdf")
+    find("/ 1")
+    time.sleep(3)
+    menu()
+    tap("Compress file")
+    find("Recommended")
+    layout(f"15-{name}-levels")
+    tap("Compress")
+    find("Keep compressed", wait=90)
+    time.sleep(2)
+    layout(f"15-{name}-result")
+
+
+# Compress the open file and keep it under its own name, after asking twice.
+heavy("keepme")
+tap("Keep compressed")
+find("Confirm?")
+expect(not find("Save as a copy", wait=2, soft=True), "the other choice stayed beside Confirm?")
+layout("15-keep-confirm")
+tap("Confirm?")
+find("/ 1", wait=60)
+time.sleep(3)
+shot("15-kept")
+alive()
+# Or keep both.
+heavy("copyme")
+tap("Save as a copy")
+find("Confirm?")
+expect(not find("Keep compressed", wait=2, soft=True), "the other choice stayed beside Confirm?")
+layout("15-copy-confirm")
+tap("Confirm?")
+find("/ 1", wait=60)
+time.sleep(3)
+tap("Back")
+time.sleep(2)
+layout("15-shelf")
+names = [n.get("text") or n.get("content-desc") or "" for n in nodes()]
+expect(any("(compressed)" in n for n in names), "the compressed copy is not on the shelf")
+alive()
+# The same main screens in the dark, to look at.
+adb("shell", "cmd", "uimode", "night", "yes")
+adb("shell", "am", "force-stop", APP)
+view("smoke.pdf")
+find("/ 5")
+time.sleep(3)
+layout("16-dark-reader")
+menu()
+layout("16-dark-wheel")
+adb("shell", "input", "keyevent", "4")
+time.sleep(1)
+tap("Back")
+time.sleep(2)
+layout("16-dark-home")
+adb("shell", "cmd", "uimode", "night", "no")
 alive()
 print("SMOKE TEST PASSED")
