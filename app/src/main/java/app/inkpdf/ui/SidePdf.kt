@@ -99,6 +99,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import app.inkpdf.AppViewModel
 import app.inkpdf.OpenBook
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalConfiguration

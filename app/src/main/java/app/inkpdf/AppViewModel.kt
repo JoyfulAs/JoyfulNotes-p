@@ -55,6 +55,7 @@ import app.inkpdf.pdf.fillForm
 import app.inkpdf.pdf.readFields
 import app.inkpdf.ui.Hit
 import app.inkpdf.ui.Session
+import app.inkpdf.ui.SideView
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import app.inkpdf.pdf.PasswordRequired
@@ -900,7 +901,7 @@ class AppViewModel @Inject constructor(
     /** The tools are on the book in the floating window; [side] then holds the one underneath. */
     var swapped by mutableStateOf(false)
         private set
-    val window = app.inkpdf.ui.SideView()
+    val window = SideView()
 
     fun openSide(book: Book) {
         val shown = open ?: return
