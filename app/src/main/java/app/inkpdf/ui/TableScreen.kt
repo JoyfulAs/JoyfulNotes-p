@@ -92,6 +92,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.times
 import androidx.compose.ui.unit.sp
 import app.inkpdf.AppViewModel
 import app.inkpdf.TableSession
@@ -642,7 +643,7 @@ private fun Groups(session: TableSession, state: TableState, rows: List<Record>,
     }
 }
 
-private const val PREVIEW_PAGES = 30
+private const val PREVIEW_PAGES = 10
 
 /** The pages exactly as they will be shared or printed. */
 @Composable
@@ -650,8 +651,12 @@ private fun Preview(model: AppViewModel, session: TableSession, look: Look) {
     val context = LocalContext.current
     val table = session.table
     val arabic = LocalArabic.current
+    var close by remember { mutableStateOf(false) } // tapping a page brings it nearer
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant)) {
-        val wide = with(LocalDensity.current) { minOf(maxWidth, PAGES_WIDTH).roundToPx() }.coerceIn(1, 1600)
+        val full = maxWidth
+        val across = minOf(full, PAGES_WIDTH) - 24.dp
+        // Drawn half as sharp again as it first shows, so it holds up when brought nearer.
+        val wide = with(LocalDensity.current) { (across.toPx() * 1.5f).toInt() }.coerceIn(1, 1600)
         val pages by produceState<Pair<List<Bitmap>, Int>?>(null, table, look, session.title, arabic, wide) {
             delay(200)
             value = withContext(Dispatchers.IO) {
@@ -676,16 +681,22 @@ private fun Preview(model: AppViewModel, session: TableSession, look: Look) {
             Text(tr("Making the pages…", "جارٍ إعداد الصفحات…"), Modifier.align(Alignment.Center), color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             val page = tr("Page", "صفحة")
-            LazyColumn(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            val width = if (close) across * 2.2f else across
+            Box(Modifier.fillMaxSize().horizontalScroll(rememberScrollState())) {
+            LazyColumn(
+                Modifier.width(maxOf(full, width + 24.dp)).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally,
+                contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 items(made.first.size) { index ->
                     Image(
                         made.first[index].asImageBitmap(), "$page ${index + 1}",
-                        Modifier.widthIn(max = PAGES_WIDTH).fillMaxWidth(), contentScale = ContentScale.FillWidth,
+                        Modifier.width(width).clickable { close = !close }, contentScale = ContentScale.FillWidth,
                     )
                 }
                 if (made.second > made.first.size) item {
                     Text(tr("Pages in the PDF: ", "صفحات الملف: ") + made.second, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+            }
             }
         }
     }
