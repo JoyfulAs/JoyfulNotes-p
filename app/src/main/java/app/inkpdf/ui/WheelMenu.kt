@@ -284,7 +284,7 @@ private fun Gadget(model: AppViewModel, tile: Tile, small: Boolean, shut: () -> 
     val circle = MenuPins.read(settings.circle, MenuPins.CIRCLE)
     val source = remember { MutableInteractionSource() }
     Column(
-        Modifier.pressScale(source).clip(RoundedCornerShape(16.dp))
+        Modifier.pressScale(source).clip(RoundedCornerShape(8.dp))
             .combinedClickable(
                 interactionSource = source,
                 indication = ripple(color = CHALK),
@@ -296,7 +296,7 @@ private fun Gadget(model: AppViewModel, tile: Tile, small: Boolean, shut: () -> 
                 },
             )
             .semantics(mergeDescendants = true) { contentDescription = tile.label }
-            .padding(horizontal = if (small) 1.dp else 6.dp, vertical = 1.dp),
+            .padding(horizontal = if (small) 4.dp else 6.dp, vertical = 1.dp),
         Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally,
     ) {
         // A switched-on tool sits in a filled pill, so it reads without relying on colour of a thin line.
