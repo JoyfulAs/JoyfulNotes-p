@@ -68,6 +68,8 @@ data class Table(
     val checks: Boolean = false,
     /** Tell the person on the day something is due. */
     val remind: Boolean = false,
+    /** The table's main colour as 0xRRGGBB; 0 wears the colours of the app. */
+    val tint: Int = 0,
 ) {
     fun column(id: Int?) = columns.firstOrNull { it.id == id }
     fun row(id: Int) = rows.firstOrNull { it.id == id }
@@ -224,7 +226,11 @@ data class Table(
         val bytes = ByteArrayOutputStream()
         DataOutputStream(bytes).use { out ->
             // The newer form only when it says something the first one cannot.
-            val version = if (remind || columns.any { !it.sum }) EXTRAS else VERSION
+            val version = when {
+                tint != 0 -> COLOURED
+                remind || columns.any { !it.sum } -> EXTRAS
+                else -> VERSION
+            }
             out.writeByte(version)
             out.writeInt(next)
             out.writeUTF(view.name)
@@ -244,6 +250,7 @@ data class Table(
                 if (version >= EXTRAS) out.writeBoolean(c.sum)
             }
             if (version >= EXTRAS) out.writeBoolean(remind)
+            if (version >= COLOURED) out.writeInt(tint)
             out.writeInt(rows.size)
             rows.forEach { r ->
                 out.writeInt(r.id)
@@ -258,6 +265,8 @@ data class Table(
         private const val VERSION = 1
         /** Adds which number columns are summed, and reminders. */
         private const val EXTRAS = 2
+        /** Adds the colour chosen for the table. */
+        private const val COLOURED = 3
         const val MOST_COLUMNS = 30
         const val MOST_ROWS = 2000
         const val MOST_LETTERS = 4000
@@ -267,7 +276,7 @@ data class Table(
         /** Throws on anything that is not a whole table, so a damaged file is never saved over. */
         fun decode(bytes: ByteArray): Table = DataInputStream(ByteArrayInputStream(bytes)).use { input ->
             val version = input.readByte().toInt()
-            require(version in VERSION..EXTRAS) { "A newer kind of table." }
+            require(version in VERSION..COLOURED) { "A newer kind of table." }
             fun count(most: Int) = input.readInt().also { require(it in 0..most) { "Damaged table." } }
             val next = input.readInt()
             val view = TableView.valueOf(input.readUTF())
@@ -287,7 +296,8 @@ data class Table(
                 Record(input.readInt(), List(count(MOST_COLUMNS)) { input.readInt() to input.readUTF() }.toMap())
             }
             val remind = version >= EXTRAS && input.readBoolean()
-            Table(columns, rows, next, view, sortBy, ascending, groupBy, letter, checks, remind)
+            val tint = if (version >= COLOURED) input.readInt() and 0xFFFFFF else 0
+            Table(columns, rows, next, view, sortBy, ascending, groupBy, letter, checks, remind, tint)
         }
 
         /** A number as typed, in either kind of digits; null when it is not one. */

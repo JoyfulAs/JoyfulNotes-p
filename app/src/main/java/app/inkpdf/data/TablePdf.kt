@@ -126,8 +126,13 @@ fun writeTablePdf(
         }
         val pages = planned.sumOf { it.down.size }
         val rule = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(205, 208, 216); strokeWidth = 0.6f }
-        val strong = Paint(rule).apply { color = Color.rgb(27, 31, 43); strokeWidth = 1.2f }
-        val tint = Paint().apply { color = Color.rgb(243, 243, 246) }
+        val main = if (table.tint == 0) Color.rgb(27, 31, 43) else 0xFF000000.toInt() or table.tint
+        val strong = Paint(rule).apply { color = main; strokeWidth = 1.2f }
+        // A pale wash of the table's colour, so black words stay easy to read on it.
+        fun pale(c: Int) = 255 - ((255 - c) * 0.14f).roundToInt()
+        val tint = Paint().apply {
+            color = if (table.tint == 0) Color.rgb(243, 243, 246) else Color.rgb(pale(Color.red(main)), pale(Color.green(main)), pale(Color.blue(main)))
+        }
 
         planned.forEach { plan ->
             plan.down.forEach { slices ->

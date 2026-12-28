@@ -1,5 +1,12 @@
 package app.inkpdf.ui
 
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -265,4 +272,53 @@ fun rememberReminders(model: AppViewModel, session: TableSession): (Boolean) -> 
         model.settings.remindAsked = true
         if (on && !Reminders.allowed(context)) ask.launch(Manifest.permission.POST_NOTIFICATIONS) else set(on)
     }
+}
+
+private val TABLE_COLOURS = listOf(
+    0x2F5FD0 to ("Blue" to "أزرق"), 0x0F766E to ("Teal" to "فيروزي"), 0x3F7D20 to ("Green" to "أخضر"),
+    0xB45309 to ("Amber" to "كهرماني"), 0xB3261E to ("Red" to "أحمر"), 0xB83280 to ("Pink" to "وردي"),
+    0x6D43C0 to ("Violet" to "بنفسجي"), 0x475569 to ("Slate" to "رمادي"),
+)
+
+/** The table in its own colour: titles, lines, ticks and buttons all follow it, in light and dark. */
+@Composable
+fun Tinted(tint: Int, content: @Composable () -> Unit) {
+    val base = MaterialTheme.colorScheme
+    val scheme = if (tint == 0) base else {
+        val main = Color(0xFF000000.toInt() or tint)
+        val dark = base.background.luminance() < 0.5f
+        // Lifted on a dark page, so it can still be read there.
+        val pen = if (dark) lerp(main, Color.White, 0.45f) else main
+        base.copy(
+            primary = pen, onPrimary = if (dark) Color.Black else Color.White,
+            primaryContainer = lerp(base.background, main, 0.24f), onPrimaryContainer = base.onBackground,
+            surfaceVariant = lerp(base.background, main, if (dark) 0.26f else 0.13f),
+            outline = lerp(base.outline, pen, 0.35f), outlineVariant = lerp(base.outlineVariant, pen, 0.35f),
+        )
+    }
+    MaterialTheme(colorScheme = scheme, content = content)
+}
+
+/** Choosing the table's colour. It shows at once behind, so there is nothing to confirm. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ColourDialog(chosen: Int, choose: (Int) -> Unit, dismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text(tr("Table colour", "لون الجدول")) },
+        text = {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                TABLE_COLOURS.forEach { (rgb, names) ->
+                    val name = tr(names.first, names.second)
+                    Box(
+                        Modifier.size(48.dp).clip(CircleShape).background(Color(0xFF000000.toInt() or rgb))
+                            .clickable { choose(rgb) }.semantics { contentDescription = name; selected = rgb == chosen },
+                        Alignment.Center,
+                    ) { if (rgb == chosen) Icon(InkIcons.Check, null, Modifier.size(24.dp), Color.White) }
+                }
+            }
+        },
+        confirmButton = { TextButton(dismiss) { Text(tr("Done", "تم")) } },
+        dismissButton = { TextButton({ choose(0) }) { Text(tr("Usual colours", "الألوان المعتادة")) } },
+    )
 }

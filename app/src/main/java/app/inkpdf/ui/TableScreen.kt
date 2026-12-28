@@ -17,6 +17,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -124,6 +125,7 @@ private class TableState {
     var column by mutableStateOf<Pair<Field?, Int?>?>(null) // a column to edit, or one to add after
     var tour by mutableStateOf(false) // the walk-through
     var columns by mutableStateOf(false) // choosing a column to rename or change
+    var colouring by mutableStateOf(false) // choosing the table's colour
 
     fun showEverything() {
         search = ""
@@ -184,7 +186,8 @@ fun TableScreen(model: AppViewModel, session: TableSession) {
         }
     }
 
-    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+    Tinted(table.tint) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
         TopRow(model, session, state, look)
         ViewSwitch(view) {
             state.cell = null
@@ -275,6 +278,8 @@ fun TableScreen(model: AppViewModel, session: TableSession) {
         RecordSheet(session, id, order, show = { state.showEverything(); state.record = it }) { state.record = null }
     }
     state.column?.let { (edit, after) -> ColumnDialog(session, edit, after) { state.column = null } }
+    if (state.colouring) ColourDialog(table.tint, { session.arrange(session.table.copy(tint = it)) }) { state.colouring = false }
+    }
 }
 
 @Composable
@@ -340,6 +345,7 @@ private fun TopRow(model: AppViewModel, session: TableSession, state: TableState
                             if (table.view == TableView.GROUPS || table.view == TableView.PREVIEW) session.arrange(table.copy(view = TableView.AUTO))
                         }
                         Item(tr("Rename or change columns…", "تسمية أو تعديل الأعمدة…")) { menu = null; state.columns = true }
+                        Item(tr("Table colour…", "لون الجدول…")) { menu = null; state.colouring = true }
                         Item(tr("Fit columns to the screen", "ضبط الأعمدة على الشاشة")) {
                             menu = null
                             session.arrange(table.fitted(screen - NUMBER.value.toInt()).copy(view = TableView.TABLE))
@@ -401,18 +407,18 @@ private fun Item(text: String, enabled: Boolean = true, click: () -> Unit) =
 
 @Composable
 private fun ViewSwitch(view: TableView, choose: (TableView) -> Unit) {
-    // Two ways to fill it in. Groups and the pages are places you visit and come back from.
-    if (view == TableView.GROUPS || view == TableView.PREVIEW) {
+    // Two ways to fill it in and a look at the printed pages. Groups are a place you visit and come back from.
+    if (view == TableView.GROUPS) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                if (view == TableView.GROUPS) tr("Grouped", "مجمّعة") else tr("How it will print", "شكلها عند الطباعة"),
-                Modifier.weight(1f), fontWeight = FontWeight.SemiBold,
-            )
+            Text(tr("Grouped", "مجمّعة"), Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
             OutlinedButton(onClick = { choose(TableView.AUTO) }) { Text(tr("Back to editing", "العودة إلى التعديل")) }
         }
         return
     }
-    val names = listOf(TableView.TABLE to tr("Table", "جدول"), TableView.LIST to tr("Cards", "بطاقات"))
+    val names = listOf(
+        TableView.TABLE to tr("Table", "جدول"), TableView.LIST to tr("Cards", "بطاقات"),
+        TableView.PREVIEW to tr("Preview", "معاينة"),
+    )
     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), Alignment.Center) {
         Row(
             Modifier.widthIn(max = 480.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))
@@ -510,6 +516,7 @@ private val NUMBER = 44.dp
 @Composable
 private fun Modifier.ruled() = border(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Heading(session: TableSession, state: TableState, column: Field) {
     var menu by remember { mutableStateOf<String?>(null) }
@@ -520,7 +527,7 @@ private fun Heading(session: TableSession, state: TableState, column: Field) {
     val resize = tr("Resize", "تغيير العرض") + " " + column.name
     Box(Modifier.width(column.width.dp).fillMaxHeight().ruled()) {
         Row(
-            Modifier.fillMaxSize().clickable { menu = "top" }.semantics { contentDescription = label }.padding(start = 10.dp, end = 16.dp),
+            Modifier.fillMaxSize().combinedClickable(onLongClick = { state.colouring = true }) { menu = "top" }.semantics { contentDescription = label }.padding(start = 10.dp, end = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(column.name, Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -564,6 +571,7 @@ private fun Heading(session: TableSession, state: TableState, column: Field) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun RowNumber(session: TableSession, state: TableState, row: Record, number: Int, flags: Pair<Boolean, Boolean>) {
     var menu by remember { mutableStateOf(false) }
@@ -576,7 +584,7 @@ private fun RowNumber(session: TableSession, state: TableState, row: Record, num
     Box(
         Modifier.width(NUMBER).fillMaxHeight().heightIn(min = 44.dp).ruled()
             .background(if (flags.first) colors.errorContainer else colors.background)
-            .clickable { menu = true; sure = false }.semantics { contentDescription = label },
+            .combinedClickable(onLongClick = { state.colouring = true }) { menu = true; sure = false }.semantics { contentDescription = label },
         Alignment.Center,
     ) {
         Text(
@@ -603,6 +611,7 @@ private fun RowNumber(session: TableSession, state: TableState, row: Record, num
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Cell(session: TableSession, state: TableState, row: Record, column: Field, side: ScrollState) {
     val value = row[column.id]
@@ -620,7 +629,7 @@ private fun Cell(session: TableSession, state: TableState, row: Record, column: 
     Box(
         Modifier.width(column.width.dp).fillMaxHeight().heightIn(min = 44.dp).ruled()
             .then(if (editing) Modifier.border(2.dp, colors.primary) else Modifier)
-            .clickable(enabled = !editing) {
+            .combinedClickable(enabled = !editing, onLongClick = { state.colouring = true }) {
                 if (column.type == ColumnType.TEXT || number) state.cell = mine
                 else { state.cell = null; picking = true }
             }
@@ -690,15 +699,16 @@ private fun Cell(session: TableSession, state: TableState, row: Record, column: 
 }
 
 /** A record as an entry to read: its first column as the name, the rest under it. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Entry(session: TableSession, row: Record, flags: Pair<Boolean, Boolean>, open: () -> Unit) {
+private fun Entry(session: TableSession, row: Record, flags: Pair<Boolean, Boolean>, hold: () -> Unit, open: () -> Unit) {
     val table = session.table
     val colors = MaterialTheme.colorScheme
     val first = table.columns.first()
     val number = table.number(row.id)
     val tick = table.columns.firstOrNull { it.tick }
     val done = table.done(row)
-    Row(Modifier.fillMaxWidth().clickable(onClick = open)) {
+    Row(Modifier.fillMaxWidth().combinedClickable(onLongClick = hold, onClick = open)) {
     if (tick != null) {
         val label = tick.name + ", " + tr("row", "صف") + " " + number
         TickBox(tick.ticked(row[tick.id]), label, Modifier.padding(start = 8.dp).size(48.dp)) {
@@ -735,7 +745,7 @@ private fun Records(
     session: TableSession, state: TableState, rows: List<Record>, list: LazyListState, flag: (Int) -> Pair<Boolean, Boolean>,
 ) {
     LazyColumn(Modifier.fillMaxSize(), state = list) {
-        items(rows, key = { it.id }) { row -> Entry(session, row, flag(row.id)) { state.record = row.id } }
+        items(rows, key = { it.id }) { row -> Entry(session, row, flag(row.id), { state.colouring = true }) { state.record = row.id } }
     }
 }
 
@@ -765,7 +775,7 @@ private fun Groups(session: TableSession, state: TableState, rows: List<Record>,
                             fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                         )
                     }
-                    items(held, key = { it.id }) { row -> Entry(session, row, flag(row.id)) { state.record = row.id } }
+                    items(held, key = { it.id }) { row -> Entry(session, row, flag(row.id), { state.colouring = true }) { state.record = row.id } }
                 }
             }
         }

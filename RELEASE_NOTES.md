@@ -13,6 +13,8 @@
 - Pages are easier to follow: the chosen page is named and says what can be done with it, arrows move it, turn buttons have their own icons, and pages you added are marked.
 - The scanner no longer has its own "Photos" button: use "Images to PDF" for pictures.
 - Fixed: the app could close while the screen changed size with the calculator open.
+- Tables have a Preview tab again, and holding a table changes its colour (screen and printed pages).
+- Two pages side by side now meet in the middle, like an open book.
 - One floating window at a time: opening the calculator, second PDF or a pinned part asks first, then minimizes the other.
 - A small mark when today keeps your study streak, and a ticked task is crossed off with a pen stroke.
 

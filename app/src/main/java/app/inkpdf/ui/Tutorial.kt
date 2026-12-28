@@ -130,6 +130,7 @@ private val LESSONS = listOf(
             f(I.Right, "Row after row", "صف بعد صف", "In the row form, Next on the keyboard moves down and Add another starts a new row", "في نموذج الصف ينقلك «التالي» للخانة التالية، و«أضف آخر» يبدأ صفاً جديداً"),
             f(I.Add, "Totals", "المجاميع", "Number columns are added up at the bottom, and in each group. No formulas", "أعمدة الأرقام تُجمع في الأسفل وفي كل مجموعة، دون معادلات"),
             f(I.Text, "Your own titles", "عناوينك أنت", "Tap a column title to rename it. In cards: the three dots", "اضغط عنوان العمود لتغييره. في البطاقات: من النقاط الثلاث"),
+            f(I.Palette, "Your own colour", "لونك أنت", "Hold any part of the table to change its colour. Preview shows the printed pages", "اضغط مطولاً على أي جزء من الجدول لتغيير لونه. «معاينة» تُظهر الصفحات المطبوعة"),
             f(I.Check, "Tick it off", "علّم ما انتهى", "Tick a task and a pen stroke crosses it out", "علّم المهمة فيشطبها خط قلم"),
             f(I.Star, "Due reminders", "تذكير بالمواعيد", "Turn on Remind me on due dates. You are told around 9 in the morning", "فعّل «ذكّرني بالمواعيد». يصلك التذكير نحو التاسعة صباحاً"),
         ),
