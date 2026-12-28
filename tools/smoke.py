@@ -985,5 +985,36 @@ tap("Back")
 time.sleep(2)
 layout("16-dark-home")
 adb("shell", "cmd", "uimode", "night", "no")
+
+
+# A colour changed on the pen bar is still there after the app is closed.
+def bar_colours():
+    found = [n.get("content-desc") for n in nodes() if n.get("content-desc", "").startswith("Bar color ")]
+    print("BAR COLOURS:", found)
+    return found
+
+
+def pen_bar():
+    adb("shell", "am", "force-stop", APP)
+    view("smoke.pdf")
+    find("/ 5")
+    time.sleep(3)
+    tap("Pen")
+    time.sleep(2)
+    return bar_colours()
+
+
+before = pen_bar()
+expect(bool(before), "the pen bar shows no colours")
+x, y = find(before[0])
+adb("shell", "input", "swipe", str(x), str(y), str(x), str(y), "900")
+find("New color")
+tap("Rainbow")
+tap("Add this color")
+time.sleep(3)
+after = bar_colours()
+expect(after != before, "holding a colour did not change the bar")
+expect(pen_bar() == after, "the changed bar colour was lost when the app was closed")
+layout("16b-bar-colour-kept")
 alive()
 print("SMOKE TEST PASSED")
