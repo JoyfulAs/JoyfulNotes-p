@@ -115,4 +115,14 @@ class TableTest {
         val sheets = TablePages.down(listOf(80f, 15f, 30f), body = 100f, line = 10f, leads = setOf(1))
         assertEquals(listOf(listOf(0), listOf(1, 2)), sheets.map { sheet -> sheet.map { it.row } })
     }
+
+    /** Reminders, a column left out of the total and a colour are each saved in the longer forms. */
+    @Test
+    fun theLaterSettingsAreReadBack() {
+        val plain = filled("a" to "1", "b" to "2")
+        val unsummed = plain.copy(columns = plain.columns.map { it.copy(sum = false) })
+        for (table in listOf(plain.copy(remind = true), unsummed, plain.copy(tint = 0x0F766E), unsummed.copy(remind = true, tint = 0xB3261E))) {
+            assertEquals(table, Table.decode(table.encode()))
+        }
+    }
 }

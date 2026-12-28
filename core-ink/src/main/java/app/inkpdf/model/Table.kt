@@ -292,11 +292,12 @@ data class Table(
                 )
                 if (version >= EXTRAS) column.copy(sum = input.readBoolean()) else column
             }
+            // Read in the order they are written: both stand between the columns and the rows.
+            val remind = version >= EXTRAS && input.readBoolean()
+            val tint = if (version >= COLOURED) input.readInt() and 0xFFFFFF else 0
             val rows = List(count(MOST_ROWS)) {
                 Record(input.readInt(), List(count(MOST_COLUMNS)) { input.readInt() to input.readUTF() }.toMap())
             }
-            val remind = version >= EXTRAS && input.readBoolean()
-            val tint = if (version >= COLOURED) input.readInt() and 0xFFFFFF else 0
             Table(columns, rows, next, view, sortBy, ascending, groupBy, letter, checks, remind, tint)
         }
 
