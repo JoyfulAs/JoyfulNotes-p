@@ -180,7 +180,7 @@ def skip_tutorial_if_shown():
 def walk_tutorial():
     """Goes through every page of the first-run tour, so a broken page fails the build."""
     titles = ["Meet JoyfulNotes", "Every book in its place", "Read your way", "Write like on paper",
-              "Highlight and self-test", "Change your mind", "More than ink", "Work with the words",
+              "Highlight and self-test", "Lists that add themselves up", "Change your mind", "More than ink", "Work with the words",
               "Never lose a page", "Shape the document", "Paper to PDF",
               "Your work stays yours", "Maths at hand", "You're ready"]
     for i, title in enumerate(titles):
