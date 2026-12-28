@@ -1,5 +1,6 @@
 package app.inkpdf.ui
 
+import androidx.compose.foundation.verticalScroll
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
