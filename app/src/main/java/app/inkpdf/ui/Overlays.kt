@@ -76,7 +76,7 @@ fun ReadingLine() {
                     .pointerInput(limit) {
                         detectDragGestures { change, drag ->
                             change.consume()
-                            y = (y + drag.y).coerceIn(0f, limit - 36 * density)
+                            y = (y + drag.y).coerceIn(0f, maxOf(0f, limit - 36 * density))
                         }
                     }
             )

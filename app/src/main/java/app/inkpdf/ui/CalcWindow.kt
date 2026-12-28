@@ -75,6 +75,8 @@ fun BoxScope.CalculatorWindow(model: AppViewModel, open: OpenBook, state: Viewer
     BoxWithConstraints(Modifier.matchParentSize()) {
         val across = maxWidth.value
         val down = maxHeight.value
+        // While the screen changes size it can be measured at nothing; there is no window to place then.
+        if (across <= 0f || down <= 0f) return@BoxWithConstraints
         val tablet = across >= 600f && down >= 520f
         // A phone on its side: the screen stands beside the keys.
         val flat = down < 520f && across > down
@@ -95,7 +97,7 @@ fun BoxScope.CalculatorWindow(model: AppViewModel, open: OpenBook, state: Viewer
         )
         // It opens low on a phone, so the top of the page stays readable, and at the side of a tablet.
         val x = if (docked) across - wide else (calc.x ?: if (tablet || flat) across - wide - 12f else (across - wide) / 2)
-            .coerceIn(96f - wide, across - 96f)
+            .coerceIn(96f - wide, maxOf(96f - wide, across - 96f))
         val y = if (docked) 0f else (calc.y ?: if (tablet || flat) (down - tall) / 2 else down - tall - margin)
             .coerceIn(0f, maxOf(0f, down - 48f))
         val frame by rememberUpdatedState(Frame(x, y, wide, tall, across, down))

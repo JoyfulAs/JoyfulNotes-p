@@ -12,6 +12,7 @@
 - Scanning: a magnifier while you drag a corner, "Find the page" again, and a blink and thumbnail when a picture is taken.
 - Pages are easier to follow: the chosen page is named and says what can be done with it, arrows move it, turn buttons have their own icons, and pages you added are marked.
 - The scanner no longer has its own "Photos" button: use "Images to PDF" for pictures.
+- Fixed: the app could close while the screen changed size with the calculator open.
 - One floating window at a time: opening the calculator, second PDF or a pinned part asks first, then minimizes the other.
 - A small mark when today keeps your study streak, and a ticked task is crossed off with a pen stroke.
 
