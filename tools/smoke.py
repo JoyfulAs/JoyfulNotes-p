@@ -127,6 +127,12 @@ def fail(why):
         print("ON SCREEN: unreadable")
     log = adb("logcat", "-d", check=False).decode(errors="replace").splitlines()
     keep = [l for l in log if re.search(r"AndroidRuntime|app\.inkpdf|FATAL|ANR in| DEBUG ", l)]
+    # A long trace pushes its own first lines, which name the error, out of the tail.
+    for at, line in enumerate(log):
+        if "FATAL EXCEPTION" in line or "Fatal signal" in line:
+            print("CRASH:")
+            print("\n".join(log[at:at + 30]))
+            break
     print("APPLOG:")
     print("\n".join(keep[-80:]))
     sys.exit("SMOKE TEST FAILED: " + why)
