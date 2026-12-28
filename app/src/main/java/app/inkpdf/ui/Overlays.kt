@@ -1,5 +1,6 @@
 package app.inkpdf.ui
 
+import app.inkpdf.model.NoteType
 import app.inkpdf.model.Pt
 import app.inkpdf.model.Selection
 import android.content.ClipData
@@ -168,7 +169,7 @@ fun PickBar(model: AppViewModel, open: OpenBook) {
                         .map { s -> s.withPoints(s.points.map { Pt(it.x + step, it.y + step, it.f) }) }
                     val stamp = System.currentTimeMillis()
                     // A voice note owns its recording, so it is not copied.
-                    val notes = marks.notes.filter { it.id in selection.notes && it.audio == null }
+                    val notes = marks.notes.filter { it.id in selection.notes && (it.audio == null || it.type == NoteType.IMAGE) }
                         .mapIndexed { i, n -> n.copy(id = stamp + i, x = n.x + step, y = n.y + step) }
                     model.edit(selection.page) { it.copy(strokes = it.strokes + strokes, notes = it.notes + notes) }
                     // The copy is what stays selected, ready to be dragged into place.

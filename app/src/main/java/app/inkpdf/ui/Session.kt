@@ -14,6 +14,7 @@ import app.inkpdf.model.Pt
 import app.inkpdf.model.Ruler
 import app.inkpdf.model.Selection
 import app.inkpdf.model.Stroke
+import app.inkpdf.model.TapeQuiz
 import app.inkpdf.pdf.FormField
 import app.inkpdf.pdf.TextLayer
 
@@ -45,6 +46,8 @@ class Session(val text: TextLayer) {
     var box by mutableStateOf<Pair<Int, Area>?>(null)
     var textSelection by mutableStateOf<TextSelection?>(null)
     var revealed by mutableStateOf(emptySet<Stroke>())
+    var quiz by mutableStateOf<TapeQuiz?>(null)
+    var toolBeforeQuiz: Tool? = null
     var inkView by mutableIntStateOf(0) // 0 everything, 1 hidden, 2 highlights only
     var draft by mutableStateOf<Draft?>(null)
     var composing by mutableStateOf<Composing?>(null) // text being typed on a page

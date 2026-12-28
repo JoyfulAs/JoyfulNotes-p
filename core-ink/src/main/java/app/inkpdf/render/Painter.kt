@@ -1,5 +1,8 @@
 package app.inkpdf.render
 
+import java.io.File
+import android.util.LruCache
+import android.graphics.BitmapFactory
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.BlendMode
@@ -43,6 +46,22 @@ import java.util.WeakHashMap
  * Everything is laid out 1000 units to the page width and then scaled.
  */
 object Painter {
+    /** Where pictures cut from one file and put on another are kept. Set once, when the app starts. */
+    @Volatile
+    var pictures: File? = null
+
+    private val loaded = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap) = value.byteCount
+    }
+
+    private fun picture(name: String): Bitmap? {
+        // Only the names this app gives; a file from a backup must not reach outside the folder.
+        if (!name.startsWith("snip-") || '/' in name) return null
+        loaded.get(name)?.let { return it }
+        val folder = pictures ?: return null
+        return BitmapFactory.decodeFile(File(folder, name).path)?.also { loaded.put(name, it) }
+    }
+
     private const val U = 1000f
     private val paths = WeakHashMap<Stroke, Path>()
 
@@ -77,13 +96,13 @@ object Painter {
         canvas.save()
         if (peeled) {
             paint.style = Paint.Style.STROKE
-            paint.color = 0xFF000000.toInt() or s.color
+            paint.color = 0xFF000000.toInt() or s.paint
             paint.alpha = 230
             paint.strokeWidth = maxOf(1f, pageWidth * 0.003f)
             paint.pathEffect = android.graphics.DashPathEffect(floatArrayOf(gap / 2, gap / 3), 0f)
             canvas.drawRect(x, y, x + w, y + h, paint)
         } else {
-            paint.color = 0xFF000000.toInt() or s.color
+            paint.color = 0xFF000000.toInt() or s.paint
             canvas.drawRect(x, y, x + w, y + h, paint)
             canvas.clipRect(x, y, x + w, y + h)
             paint.color = 0x59FFFFFF
@@ -181,7 +200,7 @@ object Painter {
     /** The space a note takes before it is turned, in page units. */
     private fun box(n: Note): Area {
         val height = when (n.type) {
-            NoteType.SIGNATURE -> n.w * n.ratio
+            NoteType.SIGNATURE, NoteType.IMAGE -> n.w * n.ratio
             NoteType.VOICE -> n.size * 2.4f
             else -> (layout(n).height + 2 * pad(n)) / U
         }
@@ -220,6 +239,16 @@ object Painter {
                         path.lineTo(x, y)
                     }
                     canvas.drawPath(path, paint)
+                }
+            }
+            NoteType.IMAGE -> {
+                val image = n.audio?.let { picture(it) }
+                paint.isFilterBitmap = true
+                if (image != null) canvas.drawBitmap(image, null, box, paint)
+                else {
+                    // The file is gone: the space it took stays visible, to be moved or deleted.
+                    paint.color = 0xFFD9DDE8.toInt()
+                    canvas.drawRect(box, paint)
                 }
             }
             NoteType.VOICE -> {

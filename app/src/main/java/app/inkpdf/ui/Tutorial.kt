@@ -118,6 +118,19 @@ private val LESSONS = listOf(
             f(I.Down, "Underline and strike", "تسطير وشطب", "Switch the highlighter style", "بدّل نمط قلم التظليل"),
             f(I.ListAll, "Snap to text", "التصاق بالنص", "Highlights line up with the words", "التظليل يصطف مع الكلمات"),
             f(I.EyeOff, "Tape", "الشريط", "Cover an answer, tap to peel it, tap again to cover it", "غطِّ الإجابة، اضغط لكشفها، واضغط ثانية لتغطيتها"),
+            f(I.Quiz, "Test yourself", "اختبر نفسك", "Menu, More, Self-test. Say Knew it or Didn't know: the tape turns green or red, then review only the misses", "القائمة ثم المزيد ثم «اختبر نفسك». قل عرفتها أو لم أعرفها: يصير الشريط أخضر أو أحمر، ثم راجع ما فاتك فقط"),
+        ),
+    ),
+    Lesson(
+        "TABLES" to "الجداول", "Lists that add themselves up" to "قوائم تجمع نفسها",
+        "Tap New note, then Table. A short walk-through shows you round the first time, and again from the three dots: Show me how." to
+            "اضغط ملاحظة جديدة ثم جدول. يظهر شرح قصير أول مرة، ويمكن إعادته من النقاط الثلاث: «أرني كيف».",
+        listOf(I.Grid, I.Check, I.ListAll),
+        listOf(
+            f(I.Add, "Totals", "المجاميع", "Number columns are added up at the bottom, and in each group. No formulas", "أعمدة الأرقام تُجمع في الأسفل وفي كل مجموعة، دون معادلات"),
+            f(I.Text, "Your own titles", "عناوينك أنت", "Tap a column title to rename it. In cards: the three dots", "اضغط عنوان العمود لتغييره. في البطاقات: من النقاط الثلاث"),
+            f(I.Check, "Tick it off", "علّم ما انتهى", "Tick a task and a pen stroke crosses it out", "علّم المهمة فيشطبها خط قلم"),
+            f(I.Star, "Due reminders", "تذكير بالمواعيد", "Turn on Remind me on due dates. You are told around 9 in the morning", "فعّل «ذكّرني بالمواعيد». يصلك التذكير نحو التاسعة صباحاً"),
         ),
     ),
     Lesson(
@@ -168,7 +181,8 @@ private val LESSONS = listOf(
             "اضغط الصفحات في شريط الأدوات لترى الكتاب كله.",
         listOf(I.ListAll, I.Pages, I.Star),
         listOf(
-            f(I.Pages, "Second PDF (tablets)", "ملف ثانٍ (للأجهزة اللوحية)", "A second file in a floating window. Use tools here moves every tool onto it", "ملف آخر في نافذة عائمة. «استخدم الأدوات هنا» ينقل كل الأدوات إليه"),
+            f(I.Pages, "Second PDF", "ملف ثانٍ", "A second file in a floating window. Use tools here moves every tool onto it", "ملف آخر في نافذة عائمة. «استخدم الأدوات هنا» ينقل كل الأدوات إليه"),
+            f(I.Crop, "Send a piece across", "أرسل قطعة للملف الآخر", "With two files open, copy an area and choose Put on the other file", "والملفان مفتوحان، انسخ منطقة واختر «ضعها على الملف الآخر»"),
             f(I.File, "Tabs", "تبويبات", "Switch them on in Settings to move between open books along the top", "فعّلها من الإعدادات للتنقل بين الكتب المفتوحة من الأعلى"),
             f(I.Grid, "Thumbnails", "مصغرات", "Four to a row. Tap one to go there", "أربع صفحات في الصف. اضغط واحدة للانتقال"),
             f(I.ListAll, "Contents", "المحتويات", "Open chapters from the PDF's own contents", "افتح الفصول من فهرس الملف"),
@@ -212,6 +226,7 @@ private val LESSONS = listOf(
             f(I.File, "Original untouched", "الأصل لا يتغير", "Your source PDF is never modified", "ملفك الأصلي لا يُعدّل أبداً"),
             f(I.File, "PDF tools", "أدوات PDF", "Compress shows how far it has got, and the size before and after, and never changes your text", "الضغط يعرض نسبة ما تم، والحجم قبل وبعد، ولا يغيّر نصك"),
             f(I.Export, "Kept on your phone", "محفوظ على هاتفك", "A PDF from the cloud, mail or chat is saved with your ink in Documents/JoyfulNotes on Android 10+, or the app’s Documents folder on older versions", "ملف PDF من السحابة أو البريد أو المحادثات يُحفظ بكتابتك في Documents/JoyfulNotes على Android 10 أو أحدث، أو في مجلد Documents الخاص بالتطبيق على الإصدارات الأقدم"),
+            f(I.History, "Automatic backup", "نسخ تلقائي", "Pick a folder once and your ink is copied there when you leave the app", "اختر مجلداً مرة واحدة فيُنسخ حبرك إليه عند مغادرة التطبيق"),
             f(I.Lock, "Backup and restore", "نسخ واستعادة", "In Settings. PDFs are not inside the backup, so keep those too", "من الإعدادات. الملفات نفسها ليست داخل النسخة، فاحتفظ بها"),
         ),
     ),
@@ -238,7 +253,7 @@ private val LESSONS = listOf(
             f(I.Full, "More room for the page", "مساحة أكبر للصفحة", "In Settings: hide the top bar, or choose short or full floating bars", "من الإعدادات: أخفِ الشريط العلوي، أو اختر أشرطة عائمة قصيرة أو كاملة"),
             f(I.File, "Paper colour", "لون الورق", "White, sepia, grey or night, chosen in Settings", "أبيض أو بني فاتح أو رمادي أو ليلي، من الإعدادات"),
             f(I.Check, "Study log", "سجل المذاكرة", "Tap Study today to see two weeks and start a focus timer", "اضغط المذاكرة اليوم لترى أسبوعين وتبدأ مؤقت التركيز"),
-            f(I.Moon, "Light or dark", "فاتح أو داكن", "Follow your phone or pick one", "حسب هاتفك أو باختيارك"),
+            f(I.Moon, "Light or dark", "فاتح أو داكن", "Follow your phone or pick one. Choose which colours each of the two uses", "حسب هاتفك أو باختيارك، واختر ألوان كل منهما"),
             f(I.Read, "English or Arabic", "عربي أو إنجليزي", "The whole app, right to left included", "التطبيق كله، بما فيه الاتجاه"),
             f(I.Sliders, "Your pen bar", "شريط أقلامك", "Tap the chosen size again to change it; colours and buttons are yours too", "اضغط المقاس المختار مرة أخرى لتغييره، والألوان والأزرار كما تحب"),
             f(I.Swipe, "Bottom bar order", "ترتيب الشريط السفلي", "Put the tools in the order you like, in Settings", "رتّب الأدوات كما تحب من الإعدادات"),

@@ -558,9 +558,8 @@ tap("Close calculator")
 find("/ 5")
 # Tabs stay away unless asked for.
 expect(not any(n.get("content-desc") == "Close tab" for n in nodes()), "tabs showed although they are off")
-# A phone is not offered a second PDF, but it can show two pages at once.
+# A phone can show two pages at once.
 menu()
-expect(not find("Second PDF", wait=3, soft=True), "a phone was offered a second PDF")
 tap("Two pages")
 find("1-2")
 layout("8m-two-pages")
@@ -668,8 +667,8 @@ for label in ("Hide the top bar (Back and Menu float in the corners)", "Short pa
     if label.startswith("Short page bar"):
         shot("9b-settings")
     tap(label)
+# The floating bar is already the choice.
 scroll_to("Floating bottom bar")
-tap("Floating bottom bar")
 tap("Close about")
 find("Pen style")
 time.sleep(2)
@@ -840,6 +839,8 @@ def top(label):
 tap("New note")
 tap("Table")
 tap("Create")
+# The walk-through greets the first table.
+tap("Close the walk-through")
 # It starts with a few empty rows, ready to be filled in.
 find("Row 3")
 for number, (name, note) in enumerate((("pear", "green"), ("apple", "red")), 1):

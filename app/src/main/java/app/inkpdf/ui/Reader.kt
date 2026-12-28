@@ -42,6 +42,7 @@ import androidx.activity.compose.BackHandler
 import app.inkpdf.model.MenuPins
 import app.inkpdf.model.NoteType
 import app.inkpdf.model.Kind
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -157,6 +158,7 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
             peek -> peek = false
             session.focus -> session.focus = false
             session.finding -> model.endSearch()
+            session.quiz != null -> model.endQuiz()
             session.picking -> session.picking = false
             session.held != null -> session.held = null
             session.textView -> session.textView = false
@@ -167,12 +169,16 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
         }
     }
 
+    // Leaving the book leaves the test, and gives the tool back.
+    DisposableEffect(session) { onDispose { model.endQuiz(session) } }
+    val quizzing = session.quiz != null
+
     val floatingTop = settings.hideTopBar
     // While a line is being drawn the floating bars step back, so the page under them shows.
     val steppedBack = Modifier.graphicsLayer { alpha = if (settings.fadeBars && session.live != null) 0.15f else 1f }
 
     val composing = session.composing
-    val floatingBar = settings.floatingBar && !focused && composing == null
+    val floatingBar = settings.floatingBar && !focused && composing == null && !quizzing
     val room = if (floatingBar) FLOATING_ROOM else 0.dp
     // In the floating window the bars are not over the page.
     state.under = if (model.swapped) 0f else with(LocalDensity.current) { room.toPx() }
@@ -253,7 +259,11 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
                     // Under the pen bar, clear of the writing below.
                     HintCard(it, Modifier.align(Alignment.TopCenter).padding(top = if (compactLandscape) 56.dp else 68.dp), model::closeHint)
                 }
-                Column(
+                if (quizzing) QuizPanel(
+                    model, open, state,
+                    Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = if (compactLandscape) 4.dp else 12.dp),
+                )
+                else Column(
                     Modifier.align(Alignment.BottomCenter).padding(bottom = room + if (compactLandscape) 4.dp else 8.dp).then(steppedBack),
                     Arrangement.spacedBy(if (compactLandscape) 4.dp else 8.dp), Alignment.CenterHorizontally,
                 ) {
@@ -280,15 +290,15 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = if (compactLandscape) 2.dp else 6.dp).then(steppedBack),
                 )
             }
-            if (!focused && composing == null && !session.finding) WheelMenu(model, open, state) { model.exportAsking = true }
+            if (!focused && composing == null && !session.finding && !quizzing) WheelMenu(model, open, state) { model.exportAsking = true }
             if (model.calculator) CalculatorWindow(model, open, state)
         }
 
-        if (!focused && !compactLandscape && composing == null && !floatingBar) {
+        if (!focused && !compactLandscape && composing == null && !floatingBar && !quizzing) {
             Toolbar(model, openSheet = { sheet = it }, showPage = { if (it != state.current) state.goTo(it) })
         }
     } }
-    if (compactLandscape && !focused && composing == null && !floatingBar) {
+    if (compactLandscape && !focused && composing == null && !floatingBar && !quizzing) {
         Row(Modifier.safeDrawingPadding()) {
             page(Modifier.weight(1f))
             Toolbar(model, openSheet = { sheet = it }, showPage = { if (it != state.current) state.goTo(it) }, compact = true, vertical = true)
@@ -303,7 +313,15 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
             onDismissRequest = { sheet = null },
         ) {
             when (which) {
-                Sheet.TOOL -> ToolSettings(settings) {
+                Sheet.TOOL -> ToolSettings(
+                    settings,
+                    test = if (!model.hasTape()) null else {
+                        {
+                            sheet = null
+                            model.startQuiz()
+                        }
+                    },
+                ) {
                     PenBar(
                         model, open, {}, {},
                         compact = compactLandscape, tight = floatingTop, preview = true,

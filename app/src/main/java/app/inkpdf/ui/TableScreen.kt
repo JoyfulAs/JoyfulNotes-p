@@ -49,6 +49,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -58,6 +59,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -83,6 +85,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -118,6 +121,8 @@ private class TableState {
     var cell by mutableStateOf<Pair<Int, Int>?>(null) // record and column being typed into
     var record by mutableStateOf<Int?>(null) // the record opened on its own
     var column by mutableStateOf<Pair<Field?, Int?>?>(null) // a column to edit, or one to add after
+    var tour by mutableStateOf(false) // the walk-through
+    var columns by mutableStateOf(false) // choosing a column to rename or change
 
     fun showEverything() {
         search = ""
@@ -130,7 +135,8 @@ private class TableState {
 @Composable
 fun TableScreen(model: AppViewModel, session: TableSession) {
     val table = session.table
-    val state = remember(session) { TableState() }
+    val state = remember(session) { TableState().apply { tour = !model.settings.tableTourSeen } }
+    val remind = rememberReminders(model, session)
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val tablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
@@ -198,6 +204,14 @@ fun TableScreen(model: AppViewModel, session: TableSession) {
             state.search = it
         }
         Narrowed(session, state)
+        // Offered once there is a date to be reminded of, and only for lists that can be ticked off.
+        if (!table.remind && !model.settings.remindAsked && table.columns.any { it.tick } && table.due().isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("Remind you on the day something is due?", "هل نذكّرك في يوم استحقاق كل شيء؟"), Modifier.weight(1f), fontSize = 13.sp)
+                TextButton({ model.settings.remindAsked = true }) { Text(tr("No", "لا")) }
+                TextButton({ remind(true) }) { Text(tr("Remind me", "ذكّرني"), fontWeight = FontWeight.Bold) }
+            }
+        }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (view) {
@@ -215,6 +229,13 @@ fun TableScreen(model: AppViewModel, session: TableSession) {
                 )
             }
         }
+        if (state.tour && view != TableView.PREVIEW && state.record == null) {
+            TableTour(table, view == TableView.TABLE) {
+                state.tour = false
+                model.settings.tableTourSeen = true
+            }
+        }
+        if (view == TableView.LIST || view == TableView.AUTO || view == TableView.GROUPS) TotalsStrip(table, rows, look.narrowed)
         if (view != TableView.PREVIEW) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -234,6 +255,21 @@ fun TableScreen(model: AppViewModel, session: TableSession) {
         }
     }
 
+    if (state.columns) AlertDialog(
+        onDismissRequest = { state.columns = false },
+        title = { Text(tr("Which column?", "أي عمود؟")) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                table.columns.forEach { column ->
+                    Text(
+                        column.name, Modifier.fillMaxWidth().clickable { state.columns = false; state.column = column to null }.padding(vertical = 14.dp),
+                        fontSize = 16.sp,
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton({ state.columns = false }) { Text(tr("Cancel", "إلغاء")) } },
+    )
     state.record?.let { id -> RecordSheet(session, id) { state.record = null } }
     state.column?.let { (edit, after) -> ColumnDialog(session, edit, after) { state.column = null } }
 }
@@ -241,6 +277,8 @@ fun TableScreen(model: AppViewModel, session: TableSession) {
 @Composable
 private fun TopRow(model: AppViewModel, session: TableSession, state: TableState, look: Look) {
     val context = LocalContext.current
+    val remind = rememberReminders(model, session)
+    val screen = LocalConfiguration.current.screenWidthDp
     val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) {
         if (it != null) model.saveTablePdf(look, it)
     }
@@ -293,6 +331,22 @@ private fun TopRow(model: AppViewModel, session: TableSession, state: TableState
             DropdownMenu(menu != null, { menu = null }) {
                 when (menu) {
                     "top" -> {
+                        Item(tr("Show me how", "علّمني الطريقة")) {
+                            menu = null
+                            state.tour = true
+                            if (table.view == TableView.GROUPS || table.view == TableView.PREVIEW) session.arrange(table.copy(view = TableView.AUTO))
+                        }
+                        Item(tr("Rename or change columns…", "تسمية أو تعديل الأعمدة…")) { menu = null; state.columns = true }
+                        Item(tr("Fit columns to the screen", "ضبط الأعمدة على الشاشة")) {
+                            menu = null
+                            session.arrange(table.fitted(screen - NUMBER.value.toInt()).copy(view = TableView.TABLE))
+                        }
+                        if (table.columns.any { it.type == ColumnType.DATE }) {
+                            Item((if (table.remind) "✓ " else "") + tr("Remind me on due dates", "ذكّرني في المواعيد")) {
+                                menu = null
+                                remind(!table.remind)
+                            }
+                        }
                         Item(tr("Put in order by…", "رتّب حسب…")) { menu = "sort" }
                         Item(tr("Show only…", "اعرض فقط…")) { menu = "filter" }
                         Item(tr("Group together by…", "جمّع حسب…")) { menu = "group" }
@@ -443,6 +497,7 @@ private fun Grid(
                     }
                 }
             }
+            TotalsRow(table, rows, state.search.isNotBlank() || state.filter != null, held, loose, side, NUMBER)
         }
     }
 }
@@ -493,7 +548,7 @@ private fun Heading(session: TableSession, state: TableState, column: Field) {
                     Item(value.ifEmpty { tr("(empty)", "(فارغ)") }) { menu = null; state.filter = column.id to value }
                 }
             } else {
-                Item(tr("Edit column", "تعديل العمود")) { menu = null; state.column = column to null }
+                Item(tr("Rename or change column", "تسمية أو تعديل العمود")) { menu = null; state.column = column to null }
                 Item(tr("Order: A to Z, small first", "رتّب من الأصغر للأكبر")) { menu = null; session.arrange(table.copy(sortBy = column.id, ascending = true)) }
                 Item(tr("Order: Z to A, big first", "رتّب من الأكبر للأصغر")) { menu = null; session.arrange(table.copy(sortBy = column.id, ascending = false)) }
                 Item(tr("Show only…", "اعرض فقط…")) { menu = "filter" }
@@ -570,7 +625,12 @@ private fun Cell(session: TableSession, state: TableState, row: Record, column: 
             .padding(horizontal = 10.dp, vertical = 10.dp),
         Alignment.CenterStart,
     ) {
-        if (editing) {
+        if (column.tick && !wrong) {
+            TickBox(column.ticked(value), label, Modifier.matchParentSize()) {
+                state.cell = null
+                session.change(session.table.set(row.id, column.id, column.choices[if (it) 0 else 1]))
+            }
+        } else if (editing) {
             var typed by remember(mine) { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
             // Undo changes the record from outside; the field follows.
             if (typed.text != value) typed = TextFieldValue(value, TextRange(value.length))
@@ -606,7 +666,13 @@ private fun Cell(session: TableSession, state: TableState, row: Record, column: 
                 keyboardActions = KeyboardActions(onNext = { next() }),
             )
         } else {
-            Text(value, Modifier.fillMaxWidth(), style = style, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            var shaped by remember { mutableStateOf<TextLayoutResult?>(null) }
+            val struck = column.id == session.table.naming.id && session.table.done(row)
+            Text(
+                value, Modifier.fillMaxWidth().struck(struck, shaped, colors.onSurfaceVariant),
+                style = if (struck) style.copy(color = colors.onSurfaceVariant) else style,
+                maxLines = 4, overflow = TextOverflow.Ellipsis, onTextLayout = { shaped = it },
+            )
         }
         if (column.type == ColumnType.CHOICE) DropdownMenu(picking, { picking = false }) {
             column.choices.forEach { choice ->
@@ -627,9 +693,26 @@ private fun Entry(session: TableSession, row: Record, flags: Pair<Boolean, Boole
     val colors = MaterialTheme.colorScheme
     val first = table.columns.first()
     val number = table.number(row.id)
-    Column(Modifier.fillMaxWidth().clickable(onClick = open).padding(horizontal = 20.dp, vertical = 12.dp), Arrangement.spacedBy(3.dp)) {
-        Text(row[first.id].ifEmpty { tr("Row", "صف") + " $number" }, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-        table.columns.drop(1).forEach { column ->
+    val tick = table.columns.firstOrNull { it.tick }
+    val done = table.done(row)
+    Row(Modifier.fillMaxWidth().clickable(onClick = open)) {
+    if (tick != null) {
+        val label = tick.name + ", " + tr("row", "صف") + " " + number
+        TickBox(tick.ticked(row[tick.id]), label, Modifier.padding(start = 8.dp).size(48.dp)) {
+            session.change(session.table.set(row.id, tick.id, tick.choices[if (it) 0 else 1]))
+        }
+    }
+    Column(
+        Modifier.weight(1f).padding(start = if (tick == null) 20.dp else 4.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
+        Arrangement.spacedBy(3.dp),
+    ) {
+        var shaped by remember { mutableStateOf<TextLayoutResult?>(null) }
+        Text(
+            row[first.id].ifEmpty { tr("Row", "صف") + " $number" }, Modifier.struck(done, shaped, colors.onSurfaceVariant),
+            fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (done) colors.onSurfaceVariant else colors.onBackground,
+            onTextLayout = { shaped = it },
+        )
+        table.columns.drop(1).filter { it.id != tick?.id }.forEach { column ->
             val value = row[column.id]
             if (value.isNotEmpty()) Row(Modifier.fillMaxWidth()) {
                 Text(column.name, Modifier.widthIn(min = 72.dp, max = 120.dp).padding(end = 10.dp), fontSize = 13.sp, color = colors.onSurfaceVariant)
@@ -639,6 +722,7 @@ private fun Entry(session: TableSession, row: Record, flags: Pair<Boolean, Boole
         if (table.columns.all { row[it.id].isEmpty() }) Text(tr("Tap to fill in: ", "اضغط للملء: ") + table.columns.joinToString(" · ") { it.name }, fontSize = 13.sp, color = colors.onSurfaceVariant)
         if (flags.first) Text(tr("Duplicate", "مكرر"), fontSize = 12.sp, color = colors.error)
         if (flags.second) Text(tr("Incomplete", "ناقص"), fontSize = 12.sp, color = colors.primary)
+    }
     }
     HorizontalDivider(color = colors.outlineVariant)
 }
@@ -670,7 +754,10 @@ private fun Groups(session: TableSession, state: TableState, rows: List<Record>,
                 table.groups(rows, by.id).forEach { (value, held) ->
                     stickyHeader(key = "group $value") {
                         Text(
-                            by.name + ": " + value.ifEmpty { "—" } + "  (" + held.size + ")",
+                            by.name + ": " + value.ifEmpty { "—" } + "  (" + held.size + ")" +
+                                table.columns.filter { it.summed }.joinToString("") { c ->
+                                    table.total(c.id, held)?.let { "  ·  " + c.name + ": " + Table.written(it) }.orEmpty()
+                                },
                             Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 20.dp, vertical = 8.dp),
                             fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                         )

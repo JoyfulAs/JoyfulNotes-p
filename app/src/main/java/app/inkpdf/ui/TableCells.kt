@@ -4,6 +4,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Switch
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -154,6 +159,7 @@ fun ColumnDialog(session: TableSession, edit: Field?, after: Int?, close: () -> 
     var name by remember { mutableStateOf(edit?.name.orEmpty()) }
     var type by remember { mutableStateOf(edit?.type ?: ColumnType.TEXT) }
     var choices by remember { mutableStateOf(edit?.choices.orEmpty().joinToString("\n")) }
+    var sum by remember { mutableStateOf(edit?.sum ?: true) }
     val listed = choices.lines().map { it.trim().take(80) }.filter { it.isNotEmpty() }.distinct().take(100)
     AlertDialog(
         onDismissRequest = close,
@@ -177,6 +183,13 @@ fun ColumnDialog(session: TableSession, edit: Field?, after: Int?, close: () -> 
                     choices, { choices = it.take(4000) }, Modifier.fillMaxWidth(),
                     label = { Text(tr("Choices, one on each line", "اختيار في كل سطر")) }, minLines = 3,
                 )
+                if (type == ColumnType.NUMBER) Row(
+                    Modifier.fillMaxWidth().toggleable(sum, role = Role.Switch) { sum = it }.heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(tr("Add it up at the bottom", "اجمعه في الأسفل"), Modifier.weight(1f))
+                    Switch(sum, null)
+                }
                 if (edit != null && session.table.columns.size > 1) SureButton(tr("Delete column", "حذف العمود")) {
                     close()
                     session.change(session.table.removeColumn(edit.id))
@@ -190,8 +203,10 @@ fun ColumnDialog(session: TableSession, edit: Field?, after: Int?, close: () -> 
                     val table = session.table
                     val kept = if (type == ColumnType.CHOICE) listed else emptyList()
                     session.change(
-                        if (edit == null) table.addColumn(name.trim(), type, after, kept)
-                        else table.change((table.column(edit.id) ?: edit).copy(name = name.trim(), type = type, choices = kept))
+                        if (edit == null) {
+                            val added = table.addColumn(name.trim(), type, after, kept)
+                            added.column(table.next)?.let { added.change(it.copy(sum = sum)) } ?: added
+                        } else table.change((table.column(edit.id) ?: edit).copy(name = name.trim(), type = type, choices = kept, sum = sum))
                     )
                     close()
                 },

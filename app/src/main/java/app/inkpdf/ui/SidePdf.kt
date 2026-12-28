@@ -1,5 +1,6 @@
 package app.inkpdf.ui
 
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
@@ -103,7 +104,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.platform.LocalConfiguration
 import app.inkpdf.SideBook
 import app.inkpdf.pdf.Priority
 
@@ -122,10 +122,12 @@ class SideView {
     var pillY by mutableStateOf<Float?>(null)
     var zoom by mutableFloatStateOf(1f)
     var page by mutableIntStateOf(0) // of the book being read in the window
+    var underPage by mutableIntStateOf(0) // of the book underneath while the window holds the tools
 
     /** Solid, open and unzoomed again, where it was last left. */
     fun fresh(at: Int = 0) {
         page = at
+        underPage = at
         opacity = 1f
         through = false
         minimized = false
@@ -133,11 +135,10 @@ class SideView {
     }
 }
 
-/** A second PDF needs a tablet: a phone has no room for two. */
-@Composable
-fun tabletSized() = LocalConfiguration.current.smallestScreenWidthDp >= 600
-
 private const val CLOSEST = 4f
+// The least the window may be: still wide enough for its row of buttons, on the narrowest phone.
+private const val NARROWEST = 300f
+private const val SHORTEST = 220f
 
 /**
  * Two fingers zoom the second PDF about the point between them and move about it, whether or not one
@@ -192,11 +193,28 @@ private fun Modifier.twoTaps(view: SideView, scope: CoroutineScope, at: () -> Of
 private class WindowAt(val x: Float, val y: Float, val wide: Float, val tall: Float)
 
 private fun frame(view: SideView, across: Float, down: Float): WindowAt {
-    val wide = (view.wide ?: minOf(across * 0.62f, 560f)).coerceIn(minOf(320f, across), across)
-    val tall = (view.tall ?: (down * 0.64f)).coerceIn(minOf(280f, down), down)
+    // Upright phones have no room beside the page: the window takes the width and the lower half.
+    // A phone on its side has no room under it: the window takes one side and the height.
+    val upright = across < 600f
+    val flat = !upright && down < 440f
+    val wide = (view.wide ?: when {
+        upright -> across - 16f
+        flat -> across * 0.48f
+        else -> minOf(across * 0.62f, 560f)
+    }).coerceIn(minOf(NARROWEST, across), across)
+    val tall = (view.tall ?: when {
+        upright -> down * 0.48f
+        flat -> down - 16f
+        else -> down * 0.64f
+    }).coerceIn(minOf(SHORTEST, down), down)
     return WindowAt(
-        (view.x ?: (across - wide - 16f)).coerceIn(0f, across - wide),
-        (view.y ?: minOf(72f, down - tall)).coerceIn(0f, down - tall),
+        (view.x ?: if (upright) (across - wide) / 2 else across - wide - 16f).coerceIn(0f, across - wide),
+        (view.y ?: when {
+            // Low, clear of the floating tool bar, so the top of the page stays in sight.
+            upright -> down - tall - 76f
+            flat -> 8f
+            else -> minOf(72f, down - tall)
+        }).coerceIn(0f, down - tall),
         wide, tall,
     )
 }
@@ -215,7 +233,7 @@ fun WithSide(model: AppViewModel, modifier: Modifier, sheet: @Composable () -> U
         val side = model.side
         val view = model.window
         val held = model.swapped && side != null
-        if (held) Waiting(side!!)
+        if (held) Waiting(side!!, view)
         val at = frame(view, across, down)
         val density = LocalDensity.current.density
         val colors = MaterialTheme.colorScheme
@@ -308,8 +326,8 @@ private fun Corner(view: SideView, at: WindowAt, across: Float, down: Float) {
             .pointerInput(view) {
                 detectDragGestures(onDragStart = { view.x = now.x; view.y = now.y; view.wide = now.wide; view.tall = now.tall }) { change, amount ->
                     change.consume()
-                    view.wide = ((view.wide ?: now.wide) + amount.x / density).coerceIn(minOf(320f, across), maxOf(minOf(320f, across), across - now.x))
-                    view.tall = ((view.tall ?: now.tall) + amount.y / density).coerceIn(minOf(280f, down), maxOf(minOf(280f, down), down - now.y))
+                    view.wide = ((view.wide ?: now.wide) + amount.x / density).coerceIn(minOf(NARROWEST, across), maxOf(minOf(NARROWEST, across), across - now.x))
+                    view.tall = ((view.tall ?: now.tall) + amount.y / density).coerceIn(minOf(SHORTEST, down), maxOf(minOf(SHORTEST, down), down - now.y))
                 }
             },
     ) {
@@ -339,8 +357,9 @@ private fun Leaf(side: SideBook, index: Int, zoom: Float, modifier: Modifier) {
 
 /** The book underneath while the window holds the tools: it scrolls, to be read and copied from. */
 @Composable
-private fun Waiting(side: SideBook) {
+private fun Waiting(side: SideBook, view: SideView) {
     val list = rememberLazyListState(side.page)
+    LaunchedEffect(list) { snapshotFlow { list.firstVisibleItemIndex }.collect { view.underPage = it } }
     LazyColumn(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant), list,
         verticalArrangement = Arrangement.spacedBy(6.dp),

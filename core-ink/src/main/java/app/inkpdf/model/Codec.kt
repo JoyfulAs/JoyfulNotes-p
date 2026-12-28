@@ -14,8 +14,12 @@ object Codec {
     private const val FONTED = 3
     /** Notes that have been turned. */
     private const val TURNED = 4
+    /** Strokes where some tape remembers a self-test. */
+    private const val GRADED = 5
 
-    fun strokes(list: List<Stroke>): ByteArray = write {
+    fun strokes(list: List<Stroke>): ByteArray = write(
+        if (list.any { it.grade != UNTESTED }) GRADED else VERSION
+    ) { version ->
         writeInt(list.size)
         list.forEach {
             writeUTF(it.kind.name)
@@ -24,17 +28,19 @@ object Codec {
             writeFloat(it.width)
             writeFloat(it.alpha)
             points(it.points)
+            if (version >= GRADED) writeByte(it.grade)
         }
     }
 
-    fun strokes(bytes: ByteArray): List<Stroke> = read(bytes) {
+    fun strokes(bytes: ByteArray): List<Stroke> = read(bytes) { version ->
         List(readInt()) {
             val kind = Kind.valueOf(readUTF())
             val nib = Nib.valueOf(readUTF())
             val color = readInt()
             val width = readFloat()
             val alpha = readFloat()
-            Stroke(kind, color, width, alpha, points(), nib)
+            val points = points()
+            Stroke(kind, color, width, alpha, points, nib, if (version >= GRADED) readByte().toInt() else UNTESTED)
         }
     }
 
@@ -97,7 +103,7 @@ object Codec {
     private fun <T> read(bytes: ByteArray, body: DataInputStream.(Int) -> T): T {
         val input = DataInputStream(ByteArrayInputStream(bytes))
         val version = input.readByte().toInt()
-        require(version in VERSION..TURNED) { "Unknown ink format" }
+        require(version in VERSION..GRADED) { "Unknown ink format" }
         return input.body(version)
     }
 

@@ -1,5 +1,8 @@
 package app.inkpdf.ui
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import app.inkpdf.data.FolderBackup
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.border
@@ -104,6 +107,15 @@ fun About(model: AppViewModel, dark: Boolean, close: () -> Unit) {
                             FilterChip(settings.theme == value, { settings.theme = value }, { Text(label) })
                         }
                     }
+                    Shades(tr("Colours in light mode", "ألوان الوضع الفاتح"), LIGHT_SHADES, settings.lightLook) {
+                        settings.lightLook = it
+                        // Choosing a look for the other mode switches to it, so it can be seen.
+                        if (dark) settings.theme = "light"
+                    }
+                    Shades(tr("Colours in dark mode", "ألوان الوضع الداكن"), DARK_SHADES, settings.darkLook) {
+                        settings.darkLook = it
+                        if (!dark) settings.theme = "dark"
+                    }
                 }
                 item {
                     Heading(tr("Bottom bar order", "ترتيب الشريط السفلي"))
@@ -187,6 +199,25 @@ fun About(model: AppViewModel, dark: Boolean, close: () -> Unit) {
                 // Restoring replaces saved data, so it is offered only when no book is open.
                 if (model.open == null) item {
                     Heading(tr("Backup and updates", "النسخ الاحتياطي والتحديث"))
+                    val folder = settings.backupFolder
+                    val chooser = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) {
+                        if (it != null) model.chooseBackupFolder(it)
+                    }
+                    Text(
+                        when {
+                            folder.isEmpty() -> tr("Choose a folder and a copy of your drawings and tables is saved there each time you leave the app. The PDFs you added are not in it.", "اختر مجلداً لتُحفظ فيه نسخة من رسوماتك وجداولك كلما غادرت التطبيق. ملفات PDF التي أضفتها ليست ضمنها.")
+                            settings.backupFailed -> tr("The last automatic backup failed. Choose the folder again.", "فشل آخر نسخ تلقائي. اختر المجلد من جديد.")
+                            else -> tr("Automatic backup is on, in: ", "النسخ التلقائي يعمل في: ") + FolderBackup.label(folder)
+                        },
+                        color = if (settings.backupFailed && folder.isNotEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 13.sp,
+                    )
+                    OutlinedButton(onClick = { chooser.launch(null) }, Modifier.fillMaxWidth()) {
+                        Text(if (folder.isEmpty()) tr("Choose a backup folder", "اختر مجلد النسخ") else tr("Change folder", "تغيير المجلد"))
+                    }
+                    if (folder.isNotEmpty()) androidx.compose.material3.TextButton({ settings.backupFolder = ""; settings.backupFailed = false }) {
+                        Text(tr("Turn automatic backup off", "إيقاف النسخ التلقائي"))
+                    }
                     OutlinedButton(onClick = { saver.launch("joyfulnotes-backup.json") }, Modifier.fillMaxWidth()) {
                         Text(tr("Back up everything", "نسخ احتياطي لكل شيء"))
                     }
@@ -218,6 +249,42 @@ fun About(model: AppViewModel, dark: Boolean, close: () -> Unit) {
                 item { Text("") }
             }
         }
+        }
+    }
+}
+
+/** The looks of one mode, each shown as a slip of its own paper with its ink and pen. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Shades(title: String, shades: List<Shade>, chosen: String, choose: (String) -> Unit) {
+    Text(title, Modifier.padding(top = 8.dp, bottom = 6.dp), fontWeight = FontWeight.Medium)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        shades.forEach { shade ->
+            val on = shade.id == chosen
+            val own = shade.colors
+            Column(
+                Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                    .selectable(on, role = Role.RadioButton) { choose(shade.id) },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().height(68.dp).clip(RoundedCornerShape(12.dp)).background(own.background)
+                        .border(
+                            if (on) 3.dp else 1.dp,
+                            if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                            RoundedCornerShape(12.dp),
+                        ).padding(12.dp),
+                    Arrangement.spacedBy(7.dp),
+                ) {
+                    Box(Modifier.fillMaxWidth(0.8f).height(5.dp).clip(CircleShape).background(own.onBackground))
+                    Box(Modifier.fillMaxWidth(0.55f).height(5.dp).clip(CircleShape).background(own.onSurfaceVariant))
+                    Box(Modifier.width(32.dp).height(12.dp).clip(CircleShape).background(own.primary))
+                }
+                Text(
+                    tr(shade.english, shade.arabic), Modifier.padding(vertical = 4.dp), fontSize = 12.sp, maxLines = 1,
+                    fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                )
+            }
         }
     }
 }

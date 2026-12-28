@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -53,7 +54,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 @Composable
-fun ToolSettings(settings: Settings, preview: @Composable () -> Unit = {}) {
+fun ToolSettings(settings: Settings, test: (() -> Unit)? = null, preview: @Composable () -> Unit = {}) {
     // The bar itself stays at the head of the sheet, so each choice below shows at once.
     Box(Modifier.fillMaxWidth().padding(bottom = 12.dp), Alignment.Center) { preview() }
     Column(
@@ -62,7 +63,7 @@ fun ToolSettings(settings: Settings, preview: @Composable () -> Unit = {}) {
     ) {
         when (settings.tool) {
             Tool.PEN -> Pen(settings)
-            Tool.HIGHLIGHT -> Highlighter(settings)
+            Tool.HIGHLIGHT -> Highlighter(settings, test)
             Tool.ERASE -> {
                 Text(tr("Eraser", "الممحاة"), fontWeight = FontWeight.SemiBold)
                 Chips(
@@ -108,7 +109,7 @@ private fun Pen(settings: Settings) {
 }
 
 @Composable
-private fun Highlighter(settings: Settings) {
+private fun Highlighter(settings: Settings, test: (() -> Unit)?) {
     Text(tr("Highlighter", "قلم التمييز"), fontWeight = FontWeight.SemiBold)
     Styles(
         listOf("BALL" to tr("Highlighter", "تظليل"), "CHISEL" to tr("Chisel tip", "رأس مشطوف"), "TAPE" to tr("Tape", "شريط")),
@@ -130,6 +131,9 @@ private fun Highlighter(settings: Settings) {
             ),
             fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (test != null) {
+            FilledTonalButton(onClick = test, Modifier.fillMaxWidth()) { Text(tr("Test yourself on the tapes", "اختبر نفسك على الأشرطة")) }
+        }
         BarSettings(settings)
         return
     }

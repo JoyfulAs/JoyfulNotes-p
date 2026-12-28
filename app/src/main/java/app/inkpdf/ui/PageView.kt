@@ -408,6 +408,17 @@ fun PageView(model: AppViewModel, open: OpenBook, state: ViewerState, modifier: 
             // Picks and search hits go over the page and keep their own colours.
             clipRect(topLeft.x, topLeft.y, topLeft.x + page.width, topLeft.y + page.height) {
 
+                // The tape being asked about.
+                session.quiz?.card?.takeIf { it.page == i }?.let { card ->
+                    marks?.let { card.find(it) }?.let { tape ->
+                        val pad = 4 * density
+                        val b = tape.bounds
+                        val from = topLeft + Offset(b.left * page.width - pad, b.top * page.width - pad)
+                        val extent = Size((b.right - b.left) * page.width + 2 * pad, (b.bottom - b.top) * page.width + 2 * pad)
+                        drawRect(Color(0xFF3B82F6), from, extent, style = Stroke(3 * density))
+                    }
+                }
+
                 if (settings.tool == Tool.READ) {
                     session.fields.filter { it.page == i }.forEach { rect(it.area, Color(0x223B82F6)) }
                 }

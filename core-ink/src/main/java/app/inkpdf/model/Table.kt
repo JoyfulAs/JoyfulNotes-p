@@ -4,8 +4,12 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.math.BigDecimal
 import java.text.Collator
+import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
 import java.time.LocalDate
+import java.util.Locale
 
 enum class ColumnType { TEXT, NUMBER, DATE, CHOICE }
 
@@ -19,7 +23,23 @@ data class Column(
     /** Width on screen in dp; print keeps the same proportions. */
     val width: Int = 140,
     val choices: List<String> = emptyList(),
-)
+    /** A number column is added up at the bottom unless this is turned off (years, ages, codes). */
+    val sum: Boolean = true,
+) {
+    val summed get() = type == ColumnType.NUMBER && sum
+
+    /** A yes-or-no column, shown as a box to tick. The first choice is the ticked one. */
+    val tick get() = type == ColumnType.CHOICE && choices.size == 2 && choices[0].trim().lowercase() in YES
+
+    fun ticked(value: String) = tick && value.trim() == choices[0]
+
+    private companion object {
+        val YES = setOf("yes", "نعم")
+    }
+}
+
+/** Something a table says is due: the day, and the words of the record. */
+data class Due(val day: LocalDate, val words: String)
 
 /** One record. Cells are kept by column id, so moving or removing a column never shifts a value. */
 data class Record(val id: Int, val cells: Map<Int, String> = emptyMap()) {
@@ -46,6 +66,8 @@ data class Table(
     val groupBy: Int? = null,
     val letter: Boolean = false,
     val checks: Boolean = false,
+    /** Tell the person on the day something is due. */
+    val remind: Boolean = false,
 ) {
     fun column(id: Int?) = columns.firstOrNull { it.id == id }
     fun row(id: Int) = rows.firstOrNull { it.id == id }
@@ -147,12 +169,63 @@ data class Table(
         .filter { (cells, same) -> same.size > 1 && cells.any { it.isNotEmpty() } }
         .values.flatten().map { it.id }.toSet()
 
+    /** What [column] adds up to over [records]; null when none of them holds a number. */
+    fun total(column: Int, records: List<Record> = rows): BigDecimal? {
+        var sum: BigDecimal? = null
+        records.forEach { row ->
+            val plain = plain(row[column]) ?: return@forEach
+            sum = (sum ?: BigDecimal.ZERO) + BigDecimal(plain)
+        }
+        return sum
+    }
+
+    /** True once a record is ticked off in any of its yes-or-no columns. */
+    fun done(row: Record) = columns.any { it.ticked(row[it.id]) }
+
+    /** The column that names a record: the first one of words, else the first one. */
+    val naming get() = columns.firstOrNull { it.type == ColumnType.TEXT } ?: columns.first()
+
+    /** Records with a date that are not ticked off yet, by the first date column. */
+    fun due(): List<Due> {
+        val dates = columns.firstOrNull { it.type == ColumnType.DATE } ?: return emptyList()
+        return rows.mapNotNull { row ->
+            val day = date(row[dates.id]) ?: return@mapNotNull null
+            if (done(row)) return@mapNotNull null
+            Due(day, row[naming.id].trim().ifEmpty { dates.name })
+        }
+    }
+
+    /**
+     * Narrows or widens the columns so that they fill [room] together, keeping their proportions.
+     * No column goes under [NARROWEST], so a table of many columns still slides sideways.
+     */
+    fun fitted(room: Int): Table {
+        var free = room
+        var open = columns
+        val widths = HashMap<Int, Int>()
+        // Columns that would be too narrow are held at the least width, and the rest share what is left.
+        while (open.isNotEmpty()) {
+            val whole = open.sumOf { it.width }
+            val small = open.filter { it.width * free / whole < NARROWEST }
+            if (small.isEmpty()) {
+                open.forEach { widths[it.id] = (it.width * free / whole).coerceAtMost(WIDEST) }
+                break
+            }
+            small.forEach { widths[it.id] = NARROWEST }
+            free -= NARROWEST * small.size
+            open = open - small.toSet()
+        }
+        return copy(columns = columns.map { it.copy(width = widths.getValue(it.id)) })
+    }
+
     fun incomplete(): Set<Int> = rows.filter { row -> columns.any { row[it.id].isBlank() } }.map { it.id }.toSet()
 
     fun encode(): ByteArray {
         val bytes = ByteArrayOutputStream()
         DataOutputStream(bytes).use { out ->
-            out.writeByte(VERSION)
+            // The newer form only when it says something the first one cannot.
+            val version = if (remind || columns.any { !it.sum }) EXTRAS else VERSION
+            out.writeByte(version)
             out.writeInt(next)
             out.writeUTF(view.name)
             out.writeInt(sortBy ?: 0)
@@ -168,7 +241,9 @@ data class Table(
                 out.writeInt(c.width)
                 out.writeInt(c.choices.size)
                 c.choices.forEach { out.writeUTF(it) }
+                if (version >= EXTRAS) out.writeBoolean(c.sum)
             }
+            if (version >= EXTRAS) out.writeBoolean(remind)
             out.writeInt(rows.size)
             rows.forEach { r ->
                 out.writeInt(r.id)
@@ -181,6 +256,8 @@ data class Table(
 
     companion object {
         private const val VERSION = 1
+        /** Adds which number columns are summed, and reminders. */
+        private const val EXTRAS = 2
         const val MOST_COLUMNS = 30
         const val MOST_ROWS = 2000
         const val MOST_LETTERS = 4000
@@ -189,7 +266,8 @@ data class Table(
 
         /** Throws on anything that is not a whole table, so a damaged file is never saved over. */
         fun decode(bytes: ByteArray): Table = DataInputStream(ByteArrayInputStream(bytes)).use { input ->
-            require(input.readByte().toInt() == VERSION) { "A newer kind of table." }
+            val version = input.readByte().toInt()
+            require(version in VERSION..EXTRAS) { "A newer kind of table." }
             fun count(most: Int) = input.readInt().also { require(it in 0..most) { "Damaged table." } }
             val next = input.readInt()
             val view = TableView.valueOf(input.readUTF())
@@ -199,23 +277,32 @@ data class Table(
             val letter = input.readBoolean()
             val checks = input.readBoolean()
             val columns = List(count(MOST_COLUMNS)) {
-                Column(
+                val column = Column(
                     input.readInt(), input.readUTF(), ColumnType.valueOf(input.readUTF()), input.readInt(),
                     List(count(200)) { input.readUTF() },
                 )
+                if (version >= EXTRAS) column.copy(sum = input.readBoolean()) else column
             }
             val rows = List(count(MOST_ROWS)) {
                 Record(input.readInt(), List(count(MOST_COLUMNS)) { input.readInt() to input.readUTF() }.toMap())
             }
-            Table(columns, rows, next, view, sortBy, ascending, groupBy, letter, checks)
+            val remind = version >= EXTRAS && input.readBoolean()
+            Table(columns, rows, next, view, sortBy, ascending, groupBy, letter, checks, remind)
         }
 
         /** A number as typed, in either kind of digits; null when it is not one. */
-        fun number(text: String): Double? {
-            val plain = western(text.trim()).replace(",", "").replace("٬", "").replace('٫', '.')
-            if (!plain.matches(Regex("[+-]?(\\d+(\\.\\d*)?|\\.\\d+)"))) return null
-            return plain.toDoubleOrNull()?.takeIf { it.isFinite() }
-        }
+        fun number(text: String): Double? = plain(text)?.toDoubleOrNull()?.takeIf { it.isFinite() }
+
+        private val NUMERAL = Regex("[+-]?(\\d+(\\.\\d*)?|\\.\\d+)")
+
+        /** The digits of a typed number without separators; null when it is not a number. */
+        private fun plain(text: String): String? =
+            western(text.trim()).replace(",", "").replace("٬", "").replace('٫', '.')
+                .takeIf { it.length <= 40 && it.matches(NUMERAL) }
+
+        /** A total as it is written: thousands grouped, and only the decimals it has. */
+        fun written(total: BigDecimal): String =
+            DecimalFormat("#,##0.######", DecimalFormatSymbols(Locale.ROOT)).format(total)
 
         /** A date written year-month-day. */
         fun date(text: String): LocalDate? = runCatching { LocalDate.parse(western(text.trim())) }.getOrNull()

@@ -1,5 +1,12 @@
 package app.inkpdf
 
+import app.inkpdf.model.Selection
+import app.inkpdf.model.UNTESTED
+import app.inkpdf.model.TapeQuiz
+import app.inkpdf.model.Stroke
+import app.inkpdf.model.MISSED
+import app.inkpdf.model.Kind
+import app.inkpdf.model.KNEW
 import app.inkpdf.model.Table
 import app.inkpdf.model.Look
 import app.inkpdf.model.Column
@@ -17,7 +24,10 @@ import java.time.LocalDate
 import androidx.core.content.FileProvider
 import app.inkpdf.data.Jump
 import app.inkpdf.data.JumpLog
+import android.content.Intent
 import androidx.compose.runtime.mutableStateListOf
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.withLock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -86,6 +96,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
+
+private const val SNIP_SIDE = 1400f
 
 class OpenBook(val book: Book, val doc: PdfDoc, val session: Session, val locked: Boolean = false)
 
@@ -377,6 +389,44 @@ class AppViewModel @Inject constructor(
         }
     }
 
+    private val folderCopy = Mutex()
+
+    /** A folder was picked for automatic backups: keep the permission and make the first copy now. */
+    fun chooseBackupFolder(folder: Uri) {
+        val resolver = getApplication<Application>().contentResolver
+        val rights = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        runCatching { resolver.takePersistableUriPermission(folder, rights) }
+        settings.backupFolder = folder.toString()
+        autoBackUp(say = true)
+    }
+
+    fun autoBackUp(say: Boolean = false) {
+        val folder = settings.backupFolder
+        if (folder.isEmpty()) return
+        flush()
+        viewModelScope.launch {
+            val ok = withContext(NonCancellable + Dispatchers.IO) {
+                folderCopy.withLock { runCatching { library.backUpToFolder(Uri.parse(folder), settings.snapshot()) }.isSuccess }
+            }
+            settings.backupFailed = !ok
+            if (ok) settings.lastBackup = today().toInt()
+            if (say) message = if (ok) "Automatic backup is on. A copy is in that folder now." to "النسخ التلقائي يعمل. توجد نسخة في المجلد الآن."
+            else "Could not write to that folder. Choose another one." to "تعذرت الكتابة في المجلد. اختر مجلداً آخر."
+        }
+    }
+
+    /** The app is going out of sight: the moment to copy the work and set tomorrow's alarm. */
+    fun leaving() {
+        library.refreshReminders()
+        autoBackUp()
+    }
+
+    fun remindersChanged(on: Boolean) {
+        Reminders.language(getApplication(), settings.arabic)
+        library.refreshReminders()
+        if (on) message = "You will be told at 9 in the morning on due days." to "سنذكّرك الساعة ٩ صباحاً في أيام الاستحقاق."
+    }
+
     fun restoreBackup(source: Uri) {
         busy = true
         viewModelScope.launch {
@@ -399,6 +449,7 @@ class AppViewModel @Inject constructor(
             } catch (e: Throwable) {
                 "That is not a JoyfulNotes backup." to "هذا ليس ملف نسخة احتياطية من JoyfulNotes."
             }
+            library.refreshReminders()
             busy = false
         }
     }
@@ -970,6 +1021,44 @@ class AppViewModel @Inject constructor(
         refreshHistory()
     }
 
+    /** Puts a piece cut from this file onto the other open one, and hands the tools to it. */
+    fun sendAcross(image: Bitmap) {
+        val other = side ?: return
+        val current = open ?: return
+        if (busy || squeeze != null) return
+        val id = System.currentTimeMillis()
+        val name = "snip-$id.jpg"
+        viewModelScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                runCatching {
+                    val folder = File(getApplication<Application>().filesDir, "snips").apply { mkdirs() }
+                    val shrink = minOf(1f, SNIP_SIDE / maxOf(image.width, image.height).toFloat())
+                    val small = if (shrink == 1f) image else Bitmap.createScaledBitmap(
+                        image, (image.width * shrink).toInt().coerceAtLeast(1), (image.height * shrink).toInt().coerceAtLeast(1), true,
+                    )
+                    File(folder, name).outputStream().use { check(small.compress(Bitmap.CompressFormat.JPEG, 92, it)) }
+                }.isSuccess
+            }
+            if (side !== other || open !== current) return@launch
+            if (!saved) {
+                message = "Could not save that piece. Is the phone full?" to "تعذّر حفظ القطعة. هل ذاكرة الهاتف ممتلئة؟"
+                return@launch
+            }
+            val target = if (swapped) window.underPage else window.page
+            swapSide(target)
+            val session = open?.session ?: return@launch
+            if (session === current.session) return@launch
+            val ratio = image.height / image.width.toFloat()
+            // Six tenths of the page wide, less if that would make it very tall.
+            val wide = minOf(0.6f, 0.7f / ratio)
+            val note = Note(id, NoteType.IMAGE, x = (1f - wide) / 2, y = 0.08f, w = wide, ratio = ratio, audio = name)
+            edit(page) { it.copy(notes = it.notes + note) }
+            settings.tool = Tool.SELECT
+            session.selection = Selection(page, emptySet(), setOf(id))
+            message = "Placed on the other file. Drag it where you want it." to "وُضعت على الملف الآخر. اسحبها إلى حيث تريد."
+        }
+    }
+
     fun closeSide() {
         if (swapped && open != null) swapSide()
         dropSide()
@@ -1001,17 +1090,18 @@ class AppViewModel @Inject constructor(
         val yesNo = listOf(say("Yes", "نعم"), say("No", "لا"))
         val columns = when (kind) {
             "expenses" -> listOf(
-                words(say("Item", "البند"), 170), Triple(say("Amount", "المبلغ"), ColumnType.NUMBER, 110),
-                Triple(say("Date", "التاريخ"), ColumnType.DATE, 130),
+                // Narrow enough that all three are in sight on a phone, so no title is cut in half.
+                words(say("Item", "البند"), 118), Triple(say("Amount", "المبلغ"), ColumnType.NUMBER, 90),
+                Triple(say("Date", "التاريخ"), ColumnType.DATE, 108),
             )
             "tasks" -> listOf(
-                words(say("Task", "المهمة"), 190), Triple(say("Done?", "تمت؟"), ColumnType.CHOICE, 90),
-                Triple(say("Due", "الموعد"), ColumnType.DATE, 130),
+                words(say("Task", "المهمة"), 138), Triple(say("Done?", "تمت؟"), ColumnType.CHOICE, 72),
+                Triple(say("Due", "الموعد"), ColumnType.DATE, 106),
             )
             "contacts" -> listOf(words(say("Name", "الاسم"), 150), words(say("Phone", "الهاتف"), 140), words(say("Notes", "ملاحظات"), 180))
             "study" -> listOf(
-                words(say("Subject", "المادة"), 160), Triple(say("Date", "التاريخ"), ColumnType.DATE, 130),
-                Triple(say("Done?", "تمت؟"), ColumnType.CHOICE, 90),
+                words(say("Subject", "المادة"), 138), Triple(say("Date", "التاريخ"), ColumnType.DATE, 106),
+                Triple(say("Done?", "تمت؟"), ColumnType.CHOICE, 72),
             )
             else -> listOf(words(say("Name", "الاسم"), 150), words(say("Notes", "ملاحظات"), 200))
         }
@@ -1037,6 +1127,7 @@ class AppViewModel @Inject constructor(
     fun closeTable() {
         val session = table ?: return
         printTable(session)
+        library.refreshReminders()
         table = null
     }
 
@@ -1148,6 +1239,77 @@ class AppViewModel @Inject constructor(
     fun edit(pageIndex: Int, change: (PageMarks) -> PageMarks) {
         val before = marksOf(pageIndex)
         commit(pageIndex, before, change(before))
+    }
+
+    // ---- Self-test with tape ----
+
+    fun hasTape() = marks.values.any { page -> page.strokes.any { it.kind == Kind.TAPE } }
+
+    /** Covers every tape again and asks about them one at a time. */
+    fun startQuiz(missesOnly: Boolean = false) {
+        val session = open?.session ?: return
+        finishTyping()
+        val quiz = TapeQuiz.of(marks, missesOnly)
+        if (quiz.cards.isEmpty()) {
+            message = "Cover an answer with tape first: Highlighter, then Tape." to "غطِّ إجابة بالشريط أولاً: قلم التمييز ثم الشريط."
+            return
+        }
+        if (session.quiz == null) session.toolBeforeQuiz = settings.tool
+        // A finger moves the page during a test instead of drawing on it.
+        settings.tool = Tool.READ
+        session.revealed = emptySet()
+        session.inkView = 0
+        session.clearPicks()
+        calculator = false
+        session.quiz = quiz
+    }
+
+    fun revealCard() {
+        val session = open?.session ?: return
+        val quiz = session.quiz ?: return
+        val card = quiz.card ?: return
+        card.find(marksOf(card.page))?.let { session.revealed = session.revealed + it }
+        session.quiz = quiz.reveal()
+    }
+
+    /** A tape lifted by tapping it counts as asking for the answer. */
+    fun quizPeeked(tape: Stroke) {
+        val session = open?.session ?: return
+        val quiz = session.quiz ?: return
+        if (quiz.card?.points === tape.points) session.quiz = quiz.reveal()
+    }
+
+    /** Turns the tape green or red, covers it again and moves on. */
+    fun markCard(knew: Boolean) {
+        val session = open?.session ?: return
+        val quiz = session.quiz ?: return
+        val card = quiz.card ?: return
+        val tape = card.find(marksOf(card.page))
+        if (tape != null) {
+            session.revealed = session.revealed - tape
+            val grade = if (knew) KNEW else MISSED
+            if (tape.grade != grade) edit(card.page) { marks ->
+                marks.copy(strokes = marks.strokes.map { if (it === tape) tape.graded(grade) else it })
+            }
+        }
+        session.quiz = quiz.answer(knew)
+    }
+
+    /** Puts every tested tape back in its own colour. */
+    fun clearGrades() {
+        open?.session?.revealed = emptySet()
+        marks.keys.toList().forEach { page ->
+            if (marksOf(page).strokes.any { it.grade != UNTESTED }) edit(page) { marks ->
+                marks.copy(strokes = marks.strokes.map { if (it.grade != UNTESTED) it.graded(UNTESTED) else it })
+            }
+        }
+    }
+
+    fun endQuiz(session: Session? = open?.session) {
+        if (session?.quiz == null) return
+        session.quiz = null
+        session.revealed = emptySet()
+        session.toolBeforeQuiz?.let { settings.tool = it }
     }
 
     /** Shows [which] if it never has been and no other hint is up; returns whether it did. */

@@ -1,5 +1,6 @@
 package app.inkpdf.ui
 
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.semantics.selected
@@ -558,7 +559,19 @@ fun ShareDialog(model: AppViewModel, open: OpenBook) {
     AlertDialog(
         onDismissRequest = { session.shared = null },
         title = { Text(tr("Copied area", "المنطقة المحددة")) },
-        text = { Image(image.asImageBitmap(), null, Modifier.fillMaxWidth().heightIn(max = 280.dp)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Image(image.asImageBitmap(), null, Modifier.fillMaxWidth().heightIn(max = 280.dp))
+                // With two files open, the piece can go straight across to the other one.
+                if (model.side != null) FilledTonalButton(
+                    onClick = {
+                        model.sendAcross(image)
+                        session.shared = null
+                    },
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) { Text(tr("Put on the other file", "ضعها على الملف الآخر")) }
+            }
+        },
         confirmButton = {
             Row {
                 TextButton(onClick = {

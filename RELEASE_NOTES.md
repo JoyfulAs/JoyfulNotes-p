@@ -1,3 +1,15 @@
+## New in 0.915
+- Tables add up: number columns are totalled at the bottom and in each group, and on the printed page. A column can be left out of it.
+- Tables are easier: a walk-through the first time (and again from the three dots, "Show me how"), tick boxes instead of Yes/No, columns that fit a phone, and "Rename or change column" in plain words.
+- Due-date reminders for To-do and Study plan tables, around 9 in the morning.
+- Self-test with tape: cover answers, then "Self-test". Tape turns green if you knew it, red if you did not, and you can review only the misses.
+- With two files open, a copied piece can be put straight onto the other one.
+- The second PDF is back on phones.
+- Automatic backup to a folder you choose, when you leave the app. PDFs are still not inside it.
+- Colours: two more light looks and two more dark ones. The light/dark button goes to the one you chose for each.
+- The floating bottom bar is now the usual one.
+- A small mark when today keeps your study streak, and a ticked task is crossed off with a pen stroke.
+
 ## New in 0.914
 - Tables: a new page type under New note, to fill in, print and share. Start empty or as Expenses, To-do, Contacts or Study plan. Fill it as a table or as cards; put it in order, search, show only some rows or group them.
 - Second PDF, on tablets only: it opens in a floating window that you can move, resize, fold into a small pill and see through. "Use tools here" moves every tool onto it (pen, highlighter, eraser, typing, select, ruler, undo, search, the circle); "Done" or Back gives them to the page underneath again.

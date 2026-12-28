@@ -63,7 +63,7 @@ fun InkApp(model: AppViewModel, onDarkChange: (Boolean) -> Unit, onFullScreen: (
         LocalNightPages provides (settings.pageTone == "NIGHT"),
         LocalLayoutDirection provides if (settings.arabic) LayoutDirection.Rtl else LayoutDirection.Ltr,
     ) {
-        MaterialTheme(colorScheme = colorsFor(dark), shapes = AppShapes) {
+        MaterialTheme(colorScheme = colorsFor(dark, if (dark) settings.darkLook else settings.lightLook), shapes = AppShapes) {
             val snackbar = remember { SnackbarHostState() }
             val message = model.message?.let { tr(it.first, it.second) }
             LaunchedEffect(model.message) {

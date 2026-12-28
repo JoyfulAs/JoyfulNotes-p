@@ -49,9 +49,58 @@ val LightColors = lightColorScheme(
     outline = Color(0xFF8A8B93), outlineVariant = Color(0xFFE3E3E4),
 )
 
-/** The colours of the app. */
-fun colorsFor(dark: Boolean): ColorScheme {
-    val base = if (dark) DarkColors else LightColors
+/**
+ * One way the app can be coloured. Light and dark each have their own list, and the person's choice
+ * in each is what the light or dark switch goes to. Every pairing of words on its background here
+ * keeps at least 4.5 to 1.
+ */
+class Shade(val id: String, val english: String, val arabic: String, val colors: ColorScheme)
+
+/** A scheme from the few colours that give a look its character: its paper, its ink and its pen. */
+private fun shade(
+    dark: Boolean, background: Long, surface: Long, variant: Long, ink: Long, muted: Long,
+    pen: Long, onPen: Long, outline: Long, hairline: Long,
+): ColorScheme {
+    val from = if (dark) DarkColors else LightColors
+    val paper = Color(background)
+    val raised = Color(surface)
+    val sunk = Color(variant)
+    val words = Color(ink)
+    return from.copy(
+        primary = Color(pen), onPrimary = Color(onPen), inversePrimary = if (dark) from.inversePrimary else AccentDark,
+        background = paper, onBackground = words, surface = raised, onSurface = words,
+        surfaceVariant = sunk, onSurfaceVariant = Color(muted),
+        surfaceContainerLowest = paper, surfaceContainerLow = raised, surfaceContainer = if (dark) sunk else paper,
+        surfaceContainerHigh = if (dark) sunk else paper, surfaceContainerHighest = sunk,
+        surfaceBright = if (dark) sunk else paper, surfaceDim = sunk, surfaceTint = sunk,
+        secondary = Color(muted), onSecondary = paper, tertiary = Color(muted), onTertiary = paper,
+        secondaryContainer = sunk, onSecondaryContainer = words,
+        tertiaryContainer = sunk, onTertiaryContainer = words,
+        inverseSurface = words, inverseOnSurface = paper,
+        outline = Color(outline), outlineVariant = Color(hairline),
+    )
+}
+
+val LIGHT_SHADES = listOf(
+    Shade("CLASSIC", "White", "أبيض", LightColors),
+    // Green ledger paper and a pine-green pen.
+    Shade("SAGE", "Sage ledger", "دفتر أخضر", shade(false, 0xFFEDF3EA, 0xFFE6EEE2, 0xFFDDE8D9, 0xFF17261C, 0xFF4A5C4E, 0xFF1E6B45, 0xFFFFFFFF, 0xFF6F8574, 0xFFC9D8C5)),
+    // Drafting paper in daylight and a cobalt pen.
+    Shade("HARBOUR", "Harbour blue", "أزرق المرفأ", shade(false, 0xFFEDF3F9, 0xFFE5EDF6, 0xFFDAE5F1, 0xFF12233D, 0xFF455673, 0xFF1D57A8, 0xFFFFFFFF, 0xFF6B7E9C, 0xFFC4D3E6)),
+)
+
+val DARK_SHADES = listOf(
+    Shade("BLACK", "Black", "أسود", DarkColors),
+    // A night sky with a coral pen.
+    Shade("MIDNIGHT", "Midnight", "منتصف الليل", shade(true, 0xFF0D1626, 0xFF142036, 0xFF1C2A44, 0xFFE8EEF8, 0xFFA3B1C9, 0xFFFF9B7A, 0xFF2B0E05, 0xFF6F809F, 0xFF2A3A57)),
+    // A school board and yellow chalk.
+    Shade("CHALKBOARD", "Chalkboard", "السبورة", shade(true, 0xFF13211B, 0xFF1A2B23, 0xFF23372D, 0xFFEBF1EC, 0xFFA6B8AC, 0xFFF2C45A, 0xFF2A1D00, 0xFF75907F, 0xFF2F4639)),
+)
+
+/** The colours of the app, in the chosen look of light or dark. */
+fun colorsFor(dark: Boolean, look: String = ""): ColorScheme {
+    val shades = if (dark) DARK_SHADES else LIGHT_SHADES
+    val base = (shades.firstOrNull { it.id == look } ?: shades.first()).colors
     return base.copy(
         // Behind the chosen tool: the red, washed into the background.
         primaryContainer = lerp(base.background, base.primary, if (dark) 0.3f else 0.14f),

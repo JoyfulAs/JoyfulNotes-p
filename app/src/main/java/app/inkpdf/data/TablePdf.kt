@@ -22,6 +22,7 @@ import kotlin.math.roundToInt
 private const val MARGIN = 36
 private const val PAD_X = 6f
 private const val PAD_Y = 5f
+private const val TOTALS = -1
 
 /** One set of columns that share a sheet, laid out and cut into pages. */
 private class Sheet(
@@ -78,12 +79,21 @@ fun writeTablePdf(
     val records = table.shown(look)
     val group = table.column(table.groupBy).takeIf { table.view == TableView.GROUPS || table.view == TableView.PREVIEW }
     // A line of the printout is a record, or the name of a group.
-    val lines: List<Pair<String?, Record?>> =
+    val grouped: List<Pair<String?, Record?>> =
         if (group == null) records.map { null to it }
         else table.groups(records, group.id).flatMap { (value, held) ->
-            val name = group.name + ": " + value.ifEmpty { "—" } + "  (" + held.size + ")"
+            val sums = table.columns.filter { it.summed }.mapNotNull { c ->
+                table.total(c.id, held)?.let { "  ·  " + c.name + ": " + Table.written(it) }
+            }.joinToString("")
+            val name = group.name + ": " + value.ifEmpty { "—" } + "  (" + held.size + ")" + sums
             listOf<Pair<String?, Record?>>(name to null) + held.map { null to it }
         }
+    // The totals are one more line at the end, named in the first column when that one is not summed.
+    val totals = table.columns.filter { it.summed }.mapNotNull { c -> table.total(c.id, records)?.let { c.id to Table.written(it) } }.toMap()
+    val sumRow = if (totals.isEmpty()) null else table.columns.first().let { first ->
+        Record(TOTALS, if (first.id in totals) totals else totals + (first.id to if (rtl) "المجموع" else "Total"))
+    }
+    val lines: List<Pair<String?, Record?>> = if (sumRow == null) grouped else grouped + (null to sumRow)
 
     val sheetsAcross = TablePages.across(natural, across)
     val document = PdfDocument()
@@ -102,7 +112,10 @@ fun writeTablePdf(
                 if (record == null) listOf(layout(name!!, head, across - 2 * PAD_X))
                 else columns.mapIndexed { i, c ->
                     val column = table.columns[c]
-                    layout(record[column.id], body, widths[i] - 2 * PAD_X, column.type == ColumnType.NUMBER && Table.fits(column, record[column.id]))
+                    layout(
+                        record[column.id], if (record.id == TOTALS) head else body, widths[i] - 2 * PAD_X,
+                        column.type == ColumnType.NUMBER && Table.fits(column, record[column.id]),
+                    )
                 }
             }
             val heights = cells.map { row -> max(lineHeight, row.maxOf { it.height }.toFloat()) }
@@ -153,6 +166,10 @@ fun writeTablePdf(
                         val made = cells.single()
                         text(made, if (rtl) left + span - PAD_X - made.width else left + PAD_X, y + PAD_Y, inner)
                     } else {
+                        if (lines[slice.row].second?.id == TOTALS) {
+                            canvas.drawRect(left, y, left + span, y + slice.height, tint)
+                            canvas.drawLine(left, y, left + span, y, strong)
+                        }
                         // A very tall row is cut between lines; the padding is shared by its pieces.
                         cells.forEachIndexed { i, made -> text(made, edges[i] + PAD_X, start + PAD_Y, max(0f, inner), slice.from) }
                     }

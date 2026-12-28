@@ -8,6 +8,7 @@ import androidx.room.withTransaction
 import app.inkpdf.model.PageMarks
 import app.inkpdf.model.Pages
 import app.inkpdf.model.PageRef
+import app.inkpdf.Reminders
 import app.inkpdf.model.Table
 import app.inkpdf.pdf.buildPages
 import app.inkpdf.pdf.pageCount
@@ -351,6 +352,11 @@ class Library @Inject constructor(
      */
     fun remove(id: String) = later {
         val book = dao.book(id)
+        // A table taken off the shelf stops reminding.
+        tableFile(id).takeIf { it.exists() }?.let { file ->
+            runCatching { Table.decode(file.readBytes()) }.getOrNull()?.takeIf { it.remind }
+                ?.let { writeTable(id, it.copy(remind = false)) }
+        }
         // A compressed copy, like a note, exists nowhere else.
         if (book?.isNote == true || book?.uri?.startsWith(COPY) == true) {
             // Removing a note from the shelf is not permanent deletion. Its PDF and inserted
@@ -475,6 +481,25 @@ class Library @Inject constructor(
     fun studyPages(): Flow<Map<Long, Int>> = dao.studyPageCounts().map { days -> days.associate { it.day to it.pages } }
 
     suspend fun backUp(target: Uri, settings: Map<String, Any>) {
+        val bytes = packed(settings)
+        context.contentResolver.openOutputStream(target, "wt")!!.use { it.write(bytes) }
+    }
+
+    private var keptInFolder: Int? = null
+
+    /** The automatic copy; nothing is written when nothing has changed since the last one. */
+    suspend fun backUpToFolder(folder: Uri, settings: Map<String, Any>) {
+        val bytes = packed(settings)
+        val print = 31 * folder.hashCode() + bytes.contentHashCode()
+        if (print == keptInFolder) return
+        FolderBackup.write(context, folder, bytes)
+        keptInFolder = print
+    }
+
+    /** Sets the alarm again once the tables on disk are up to date. */
+    fun refreshReminders() = later { Reminders.schedule(context) }
+
+    private suspend fun packed(settings: Map<String, Any>): ByteArray {
         val data = now {
             val books = dao.allBooks()
             val files = Backup.filesToKeep(context.filesDir).toMutableMap()
@@ -488,7 +513,7 @@ class Library @Inject constructor(
                 files, settings, dao.allBookmarks(),
             )
         }
-        context.contentResolver.openOutputStream(target, "wt")!!.use { it.write(Backup.write(data).toByteArray()) }
+        return Backup.write(data).toByteArray()
     }
 
     /** Puts a backup in place. Books in it get its drawings; books not in it are left alone. */

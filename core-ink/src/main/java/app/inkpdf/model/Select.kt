@@ -62,7 +62,7 @@ fun transform(marks: PageMarks, sel: Selection, ax: Float, ay: Float, k: Float, 
     return PageMarks(
         marks.strokes.mapIndexed { i, s ->
             if (i !in sel.strokes) s
-            else Stroke(s.kind, s.color, s.width * k, s.alpha, s.points.map { Pt(x(it.x), y(it.y), it.f) }, s.nib)
+            else Stroke(s.kind, s.color, s.width * k, s.alpha, s.points.map { Pt(x(it.x), y(it.y), it.f) }, s.nib, s.grade)
         },
         marks.notes.map { n ->
             if (n.id !in sel.notes) n else n.copy(x = x(n.x), y = y(n.y), w = n.w * k, size = n.size * k)

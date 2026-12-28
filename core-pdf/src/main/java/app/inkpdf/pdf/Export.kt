@@ -79,7 +79,7 @@ private fun ink(out: PDPageContentStream, frame: Frame, s: Stroke, states: Mutab
             if (highlight) it.cosObject.setName(COSName.BM, "Multiply")
         }
     })
-    val rgb = floatArrayOf((s.color shr 16 and 255) / 255f, (s.color shr 8 and 255) / 255f, (s.color and 255) / 255f)
+    val rgb = floatArrayOf((s.paint shr 16 and 255) / 255f, (s.paint shr 8 and 255) / 255f, (s.paint and 255) / 255f)
     val color = PDColor(rgb, PDDeviceRGB.INSTANCE)
     // Points closer to the line than a twentieth of the pen width cannot be seen.
     val tolerance = s.width * 0.05f
@@ -130,7 +130,7 @@ private fun tape(out: PDPageContentStream, frame: Frame, s: Stroke, color: PDCol
     // The stripes are cut to the rectangle.
     rectangle()
     out.clip()
-    val light = tapeBase(s.color)
+    val light = tapeBase(s.paint)
     val stripe = floatArrayOf((light shr 16 and 255) / 255f, (light shr 8 and 255) / 255f, (light and 255) / 255f)
     val x0 = corners.minOf { it.x }
     val x1 = corners.maxOf { it.x }

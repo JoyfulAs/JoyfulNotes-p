@@ -145,10 +145,10 @@ object Pages {
             if (right) Pt((aspect - y) / aspect, x / aspect, f) else Pt(y / aspect, (1f - x) / aspect, f)
         return PageMarks(
             marks.strokes.map { s ->
-                Stroke(s.kind, s.color, s.width / aspect, s.alpha, s.points.map { point(it.x, it.y, it.f) }, s.nib)
+                Stroke(s.kind, s.color, s.width / aspect, s.alpha, s.points.map { point(it.x, it.y, it.f) }, s.nib, s.grade)
             },
             marks.notes.map { n ->
-                val tall = if (n.type == NoteType.SIGNATURE) n.w * n.ratio else n.size * 2f
+                val tall = if (n.type == NoteType.SIGNATURE || n.type == NoteType.IMAGE) n.w * n.ratio else n.size * 2f
                 val middle = point(n.x + n.w / 2, n.y + tall / 2, 1f)
                 val w = (n.w / aspect).coerceAtMost(1f)
                 val size = n.size / aspect
