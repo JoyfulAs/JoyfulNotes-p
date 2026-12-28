@@ -9,7 +9,9 @@
 - Colours: two more light looks and two more dark ones. The light/dark button goes to the one you chose for each.
 - The floating bottom bar is now the usual one.
 - The row form is quicker: Next on the keyboard goes down the boxes, arrows go between rows, "Add another" starts a new one, and dates have Today and Tomorrow.
-- Scanning: a magnifier while you drag a corner, "Find the page" again, add pictures from your photos, and a blink and thumbnail when a picture is taken.
+- Scanning: a magnifier while you drag a corner, "Find the page" again, and a blink and thumbnail when a picture is taken.
+- Pages are easier to follow: the chosen page is named and says what can be done with it, arrows move it, turn buttons have their own icons, and pages you added are marked.
+- The scanner no longer has its own "Photos" button: use "Images to PDF" for pictures.
 - One floating window at a time: opening the calculator, second PDF or a pinned part asks first, then minimizes the other.
 - A small mark when today keeps your study streak, and a ticked task is crossed off with a pen stroke.
 

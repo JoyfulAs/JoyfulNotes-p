@@ -137,9 +137,9 @@ fun PageEditor(model: AppViewModel, open: OpenBook, close: () -> Unit, pickPage:
                 )
             }
             Text(
-                tr("Tap to select. Hold and drag to move.", "اضغط للاختيار. اضغط مطولًا واسحب للنقل."),
+                tr("Tap a page to choose it, then use the buttons below. Hold and drag to move it.", "اضغط صفحة لاختيارها ثم استخدم الأزرار. اضغط مطولًا واسحب لنقلها."),
                 Modifier.padding(horizontal = 16.dp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
             )
             Thumbnails(
                 Modifier.weight(1f), model, open, selected, confirmDelete,
@@ -149,7 +149,28 @@ fun PageEditor(model: AppViewModel, open: OpenBook, close: () -> Unit, pickPage:
                 },
                 { index -> if (Pages.canDelete(plan, index)) confirmDelete = index },
                 { from, to -> model.editPages(PageOp.Move(from, to)) },
+                { index -> Pages.canDelete(plan, index) },
             )
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                    Text(
+                        tr("Page ${selected + 1} selected", "الصفحة ${selected + 1} مختارة"),
+                        fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
+                    )
+                    Text(
+                        if (selectedCanDelete) tr("Added by you. It can be moved, turned or deleted.", "أضفتها أنت. يمكن نقلها وتدويرها وحذفها.")
+                        else tr("From your PDF. It can be moved and turned, not deleted.", "من ملفك. يمكن نقلها وتدويرها دون حذفها."),
+                        fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                val mirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
+                IconButton(
+                    { model.editPages(PageOp.Move(selected, selected - 1)) }, enabled = !model.busy && selected > 0,
+                ) { Icon(if (mirrored) InkIcons.Right else InkIcons.Left, tr("Move page earlier", "قدّم الصفحة")) }
+                IconButton(
+                    { model.editPages(PageOp.Move(selected, selected + 1)) }, enabled = !model.busy && selected < count - 1,
+                ) { Icon(if (mirrored) InkIcons.Left else InkIcons.Right, tr("Move page later", "أخّر الصفحة")) }
+            }
             val armed = selectedCanDelete && confirmDelete == selected
             if (armed) Explain(pageGoes(selected), Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 16.dp, vertical = 8.dp))
             Surface(color = MaterialTheme.colorScheme.surfaceVariant) {
@@ -167,8 +188,8 @@ fun PageEditor(model: AppViewModel, open: OpenBook, close: () -> Unit, pickPage:
                             Text(name, color = tint, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 2, lineHeight = 13.sp)
                         }
                     }
-                    action(InkIcons.Undo, tr("Turn left", "تدوير لليسار")) { model.editPages(PageOp.Rotate(selected, false)) }
-                    action(InkIcons.Redo, tr("Turn right", "تدوير لليمين")) { model.editPages(PageOp.Rotate(selected, true)) }
+                    action(InkIcons.RotateLeft, tr("Turn left", "تدوير لليسار")) { model.editPages(PageOp.Rotate(selected, false)) }
+                    action(InkIcons.RotateRight, tr("Turn right", "تدوير لليمين")) { model.editPages(PageOp.Rotate(selected, true)) }
                     action(InkIcons.Add, tr("Add page", "إضافة صفحة")) {
                         model.editPages(PageOp.Add(selected + 1, listOf(templateFor(selected))))
                     }
@@ -293,6 +314,7 @@ private fun Thumbnails(
     pick: (Int) -> Unit,
     longPress: (Int) -> Unit,
     move: (Int, Int) -> Unit,
+    added: (Int) -> Boolean,
 ) {
     val grid = rememberLazyGridState(selected)
     val scope = rememberCoroutineScope()
@@ -407,8 +429,18 @@ private fun Thumbnails(
                         .border(3.dp, ring).padding(3.dp).background(Color.White).withMarks { model.marks[index] },
                 ) {
                     image?.let { Image(it, null, Modifier.fillMaxWidth()) }
+                    if (selected == index) Box(
+                        Modifier.align(Alignment.TopEnd).padding(4.dp).size(20.dp).clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(InkIcons.Check, null, Modifier.size(14.dp), MaterialTheme.colorScheme.onPrimary) }
                 }
-                Text((index + 1).toString(), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    if (added(index)) "${index + 1} · " + tr("added", "مضافة") else "${index + 1}",
+                    fontSize = 12.sp, maxLines = 1,
+                    fontWeight = if (selected == index) FontWeight.Bold else FontWeight.Normal,
+                    color = if (selected == index) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

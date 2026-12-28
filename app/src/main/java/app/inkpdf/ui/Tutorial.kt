@@ -199,7 +199,7 @@ private val LESSONS = listOf(
         listOf(I.Add, I.Pages, I.Redo),
         listOf(
             f(I.Add, "Add pages", "إضافة صفحات", "Blank, lined, or pages from another PDF", "فارغة أو مسطرة أو من ملف PDF آخر"),
-            f(I.Redo, "Tap, then act", "اضغط ثم نفّذ", "Select a page and use the buttons along the bottom to turn or add", "اختر صفحة واستخدم الأزرار بالأسفل للتدوير أو الإضافة"),
+            f(I.Redo, "Tap, then act", "اضغط ثم نفّذ", "Choose a page: the arrows move it, the buttons along the bottom turn or add", "اختر صفحة: الأسهم تنقلها، والأزرار بالأسفل تديرها أو تضيف"),
             f(I.Swipe, "Reorder", "إعادة ترتيب", "Hold a page and drag it to a new spot", "اضغط مطولاً على صفحة واسحبها لمكان جديد"),
             f(I.Lock, "Safe delete", "حذف آمن", "Delete pages you added. Original pages are protected", "احذف الصفحات التي أضفتها. الصفحات الأصلية محمية"),
         ),
@@ -214,7 +214,6 @@ private val LESSONS = listOf(
             f(I.Search, "Check it can be read", "تأكد من وضوحها", "Pinch or double tap a page before saving, and tap Retake if it is not sharp", "قرّب الصفحة قبل الحفظ، واضغط إعادة إن لم تكن واضحة"),
             f(I.Add, "Many pages", "صفحات كثيرة", "Keep turning pages, then tap Done", "تابع تقليب الصفحات ثم اضغط تم"),
             f(I.Crop, "Fix the corners", "ضبط الأركان", "Drag the four corners with a magnifier to guide you, turn, reorder and pick a look", "اسحب الأركان الأربعة بمساعدة المكبّر ودوّر ورتّب واختر المظهر"),
-            f(I.Upload, "Add from your photos", "أضف من صورك", "Pictures you already have can join a scan", "يمكن ضم صور موجودة لديك إلى المسح"),
             f(I.Swipe, "Images to PDF", "صور إلى PDF", "Tap a page to see it large, swipe through them all, and cut or turn any right there", "اضغط صفحة لتكبيرها وقلّب بينها وعدّل ما تشاء قبل الإنشاء"),
         ),
     ),

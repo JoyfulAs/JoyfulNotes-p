@@ -1,4 +1,15 @@
-# Handoff, 2026-12-24
+# Handoff, 2026-12-28
+
+0.915 is on `claude/study-tools-themes-0915` (PR #6). It contains the tables work from `notes-tables`, which
+never reached `main`. **Not merged, not released.** The user is trying the APK and will decide about merging.
+Do not merge or publish until the user asks. After a merge, publishing is a separate step.
+
+Not covered by the device test: tape self-test, sending a piece to the other PDF, the scanner magnifier,
+reminders, automatic backup, the new looks. TESTING.md lists the checks by hand.
+Known: if the app is killed during a self-test, the tool stays on Read. Older versions cannot read tested
+tape, sent pieces or the new table settings.
+
+## Earlier, 2026-12-24
 
 PR #4 (`fully-offline`) is merged into `main` at the user's request. **0.909 is NOT released.**
 Latest release is v0.908. Do not publish until the user asks.

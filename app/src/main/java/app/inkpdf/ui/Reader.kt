@@ -548,7 +548,7 @@ private fun Pages(model: AppViewModel, open: OpenBook, current: Int, edit: () ->
                 )
                 // Says which way the book reads; a tap changes it.
                 TextButton({ model.setDirection(!model.rtl) }) {
-                    Text(if (model.rtl) tr("RTL ⇄", "يمين ⇄") else tr("LTR ⇄", "يسار ⇄"))
+                    Text(if (model.rtl) tr("Right to left ⇄", "من اليمين ⇄") else tr("Left to right ⇄", "من اليسار ⇄"), maxLines = 1)
                 }
                 if (!open.locked) {
                     FilledTonalButton(onClick = edit) {
@@ -568,6 +568,12 @@ private fun Pages(model: AppViewModel, open: OpenBook, current: Int, edit: () ->
                     }, Modifier.weight(1f))
                 }
             }
+            if (tab == "pages") Text(
+                if (open.locked) tr("Tap a page to go to it.", "اضغط صفحة للانتقال إليها.")
+                else tr("Tap a page to go to it. To add, turn, move or delete, use Edit pages.", "اضغط صفحة للانتقال إليها. للإضافة أو التدوير أو النقل أو الحذف استخدم «تحرير الصفحات»."),
+                Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                fontSize = 13.sp, lineHeight = 18.sp, color = colors.onSurfaceVariant,
+            )
             if (tab != "pages") {
                 Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp)) {
                     if (tab == "contents") ContentsList(open, pick) else BookmarkList(model, current, pick)
@@ -606,6 +612,10 @@ private fun Pages(model: AppViewModel, open: OpenBook, current: Int, edit: () ->
                                 .withMarks { model.marks[i] },
                         ) {
                             image?.let { Image(it, null, Modifier.fillMaxWidth()) }
+                            if (model.bookmarked(i)) Icon(
+                                InkIcons.Star, tr("Bookmarked", "عليها علامة"),
+                                Modifier.align(Alignment.TopEnd).padding(2.dp).size(18.dp), tint = Color(0xFFB7791F),
+                            )
                             // One tap asks "Confirm?" in place; the next one deletes.
                             DropdownMenu(held == i, {
                                 held = null
@@ -637,7 +647,8 @@ private fun Pages(model: AppViewModel, open: OpenBook, current: Int, edit: () ->
                             }
                         }
                         Text(
-                            (i + 1).toString(), fontSize = 13.sp,
+                            if (selected) "${i + 1} · " + tr("here", "هنا") else "${i + 1}",
+                            fontSize = 13.sp, maxLines = 1,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             color = if (selected) colors.primary else colors.onSurfaceVariant,
                         )
@@ -690,7 +701,7 @@ private fun BookmarkList(model: AppViewModel, current: Int, pick: (Int) -> Unit)
     }
     if (model.bookmarks.isEmpty()) {
         Text(
-            tr("No bookmarks yet.", "لا توجد علامات بعد."),
+            tr("No bookmarks yet. The button above keeps your place on this page.", "لا توجد علامات بعد. الزر أعلاه يحفظ مكانك في هذه الصفحة."),
             Modifier.padding(vertical = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }

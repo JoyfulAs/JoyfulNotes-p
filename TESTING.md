@@ -101,6 +101,17 @@ Check each on a phone (portrait) and a tablet (portrait and landscape):
 - The eraser button on the bar toggles between eraser and pen.
 - Turn on "Ruler" under "Customize the top bar": the bar shows a ruler icon that lights up when the ruler is on.
 
+## 0.915
+- [ ] Table: the walk-through appears once; totals match by hand, on screen and on the printed page
+- [ ] To-do table with a date for tomorrow: a reminder arrives around 9; ticking the row stops it
+- [ ] Cover two answers with tape, Self-test: green and red stay after reopening; review only the misses
+- [ ] Two PDFs open: copy a piece and put it on the other one; on a phone too
+- [ ] Choose a backup folder, leave the app, and find the backup file there
+- [ ] Each light and dark look: text is readable; the light/dark button goes to the chosen ones
+- [ ] With one floating window open, open another: it asks, then minimizes the first
+- [ ] Edit pages: arrows move the chosen page, in English and Arabic; added pages are marked
+- [ ] Scanner: drag a corner with the magnifier, then "Find the page"
+
 ## 0.910
 - [ ] Scan a workbook page on a blanket: the whole page is outlined, not a box printed on it
 - [ ] Scan while moving the phone: the shot is taken again; Done works at any moment

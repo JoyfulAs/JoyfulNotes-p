@@ -9,9 +9,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Rect
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -266,10 +263,6 @@ fun ScanScreen(model: AppViewModel, draft: ScanDraft) {
     var leaving by remember { mutableStateOf(false) }
     var cropping by remember { mutableStateOf(false) }
     val more = rememberScanner(model)
-    val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(30)) {
-        draft.retake = null
-        model.scanned(it)
-    }
     val colors = MaterialTheme.colorScheme
     BackHandler { leaving = true }
 
@@ -317,9 +310,6 @@ fun ScanScreen(model: AppViewModel, draft: ScanDraft) {
             }
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
                 action(InkIcons.Camera, tr("Add", "إضافة")) { draft.retake = null; more() }
-                action(InkIcons.Upload, tr("Photos", "الصور")) {
-                    photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                }
                 action(InkIcons.Redo, tr("Retake", "إعادة"), page != null) { draft.retake = index; more() }
                 action(InkIcons.Crop, tr("Crop", "قص"), page != null) { cropping = true }
                 action(InkIcons.Rotate, tr("Rotate", "تدوير"), page != null) { draft.turn(index) }

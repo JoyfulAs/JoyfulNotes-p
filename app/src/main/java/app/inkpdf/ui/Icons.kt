@@ -55,6 +55,8 @@ object InkIcons {
     val Sun = line("M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19")
     val Dots = line("M5 12h.01M12 12h.01M19 12h.01")
     val Grid = line("M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z")
+    val RotateLeft = line("M4 4v6h6M4.5 10a8 8 0 1 1 1.5 7")
+    val RotateRight = line("M20 4v6h-6M19.5 10a8 8 0 1 0-1.5 7")
     val Quiz = line("M4 5h16v14H4zM8 12l3 3 5-6")
     val Check = line("M5 13l4 4L19 7")
     val Lock = line("M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3")

@@ -152,7 +152,8 @@ fun FloatWarning(model: AppViewModel) {
         Floating.PIN -> tr("the pinned part", "الجزء المثبت")
     }
     val next = name(ask.next)
-    val now = name(ask.now)
+    // Two pins are the same kind of window, and need telling apart.
+    val now = if (ask.now == ask.next) tr("the one already open", "النافذة المفتوحة") else name(ask.now)
     val title = tr("One floating window at a time", "نافذة عائمة واحدة في كل مرة")
     AlertDialog(
         onDismissRequest = { model.floatAsk = null },
