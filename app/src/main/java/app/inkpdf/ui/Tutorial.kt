@@ -127,6 +127,7 @@ private val LESSONS = listOf(
             "اضغط ملاحظة جديدة ثم جدول. يظهر شرح قصير أول مرة، ويمكن إعادته من النقاط الثلاث: «أرني كيف».",
         listOf(I.Grid, I.Check, I.ListAll),
         listOf(
+            f(I.Right, "Row after row", "صف بعد صف", "In the row form, Next on the keyboard moves down and Add another starts a new row", "في نموذج الصف ينقلك «التالي» للخانة التالية، و«أضف آخر» يبدأ صفاً جديداً"),
             f(I.Add, "Totals", "المجاميع", "Number columns are added up at the bottom, and in each group. No formulas", "أعمدة الأرقام تُجمع في الأسفل وفي كل مجموعة، دون معادلات"),
             f(I.Text, "Your own titles", "عناوينك أنت", "Tap a column title to rename it. In cards: the three dots", "اضغط عنوان العمود لتغييره. في البطاقات: من النقاط الثلاث"),
             f(I.Check, "Tick it off", "علّم ما انتهى", "Tick a task and a pen stroke crosses it out", "علّم المهمة فيشطبها خط قلم"),
@@ -183,6 +184,7 @@ private val LESSONS = listOf(
         listOf(
             f(I.Pages, "Second PDF", "ملف ثانٍ", "A second file in a floating window. Use tools here moves every tool onto it", "ملف آخر في نافذة عائمة. «استخدم الأدوات هنا» ينقل كل الأدوات إليه"),
             f(I.Crop, "Send a piece across", "أرسل قطعة للملف الآخر", "With two files open, copy an area and choose Put on the other file", "والملفان مفتوحان، انسخ منطقة واختر «ضعها على الملف الآخر»"),
+            f(I.Minimize, "One window at a time", "نافذة واحدة", "Opening the calculator, second PDF or a pin minimizes the other, after asking", "فتح الآلة الحاسبة أو الملف الثاني أو الجزء المثبت يطوي الآخر بعد سؤالك"),
             f(I.File, "Tabs", "تبويبات", "Switch them on in Settings to move between open books along the top", "فعّلها من الإعدادات للتنقل بين الكتب المفتوحة من الأعلى"),
             f(I.Grid, "Thumbnails", "مصغرات", "Four to a row. Tap one to go there", "أربع صفحات في الصف. اضغط واحدة للانتقال"),
             f(I.ListAll, "Contents", "المحتويات", "Open chapters from the PDF's own contents", "افتح الفصول من فهرس الملف"),
@@ -211,7 +213,8 @@ private val LESSONS = listOf(
             f(I.Camera, "Live page outline", "تحديد مباشر للصفحة", "Scan to PDF outlines the page as you aim. Hold still and it takes the picture; a blurred one is taken again", "المسح إلى PDF يحدد الصفحة وأنت توجّه الكاميرا. ثبّت الهاتف ليلتقطها، وتُعاد الصورة غير الواضحة"),
             f(I.Search, "Check it can be read", "تأكد من وضوحها", "Pinch or double tap a page before saving, and tap Retake if it is not sharp", "قرّب الصفحة قبل الحفظ، واضغط إعادة إن لم تكن واضحة"),
             f(I.Add, "Many pages", "صفحات كثيرة", "Keep turning pages, then tap Done", "تابع تقليب الصفحات ثم اضغط تم"),
-            f(I.Crop, "Fix the corners", "ضبط الأركان", "Drag the four corners, turn, reorder and pick a look", "اسحب الأركان الأربعة ودوّر ورتّب واختر المظهر"),
+            f(I.Crop, "Fix the corners", "ضبط الأركان", "Drag the four corners with a magnifier to guide you, turn, reorder and pick a look", "اسحب الأركان الأربعة بمساعدة المكبّر ودوّر ورتّب واختر المظهر"),
+            f(I.Upload, "Add from your photos", "أضف من صورك", "Pictures you already have can join a scan", "يمكن ضم صور موجودة لديك إلى المسح"),
             f(I.Swipe, "Images to PDF", "صور إلى PDF", "Tap a page to see it large, swipe through them all, and cut or turn any right there", "اضغط صفحة لتكبيرها وقلّب بينها وعدّل ما تشاء قبل الإنشاء"),
         ),
     ),

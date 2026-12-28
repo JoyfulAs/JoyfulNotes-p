@@ -8,6 +8,9 @@
 - Automatic backup to a folder you choose, when you leave the app. PDFs are still not inside it.
 - Colours: two more light looks and two more dark ones. The light/dark button goes to the one you chose for each.
 - The floating bottom bar is now the usual one.
+- The row form is quicker: Next on the keyboard goes down the boxes, arrows go between rows, "Add another" starts a new one, and dates have Today and Tomorrow.
+- Scanning: a magnifier while you drag a corner, "Find the page" again, add pictures from your photos, and a blink and thumbnail when a picture is taken.
+- One floating window at a time: opening the calculator, second PDF or a pinned part asks first, then minimizes the other.
 - A small mark when today keeps your study streak, and a ticked task is crossed off with a pen stroke.
 
 ## New in 0.914

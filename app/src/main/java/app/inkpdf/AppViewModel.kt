@@ -99,6 +99,8 @@ import java.io.File
 
 private const val SNIP_SIDE = 1400f
 
+enum class Floating { CALCULATOR, SIDE, PIN }
+
 class OpenBook(val book: Book, val doc: PdfDoc, val session: Session, val locked: Boolean = false)
 
 /**
@@ -194,8 +196,51 @@ class AppViewModel @Inject constructor(
     /** Why a gadget could not be put in the circle or kept outside, to say under the wheel. */
     var circleFull by mutableStateOf<Pair<String, String>?>(null)
 
+    // ---- One floating window at a time ----
+
+    /** Waiting for a yes: opening [next] will put [now] away. */
+    class FloatAsk(val next: Floating, val now: Floating, val go: () -> Unit)
+
+    var floatAsk by mutableStateOf<FloatAsk?>(null)
+
+    private fun floatingBesides(next: Floating): Floating? {
+        val pins = open?.session?.pins.orEmpty()
+        return when {
+            next != Floating.CALCULATOR && calculator && !calc.minimized && !calc.docked -> Floating.CALCULATOR
+            // A pin made inside the tools window lives in it, so the two count as one.
+            next != Floating.SIDE && !(next == Floating.PIN && swapped) && side != null && (swapped || !window.minimized) -> Floating.SIDE
+            !(next != Floating.PIN && swapped) && pins.any { !it.folded } -> Floating.PIN
+            else -> null
+        }
+    }
+
+    /** Runs [go], which opens a floating window; asks first when another one is open. */
+    fun openFloating(next: Floating, go: () -> Unit) {
+        val now = floatingBesides(next)
+        if (now == null) go() else floatAsk = FloatAsk(next, now, go)
+    }
+
+    fun confirmFloat() {
+        val ask = floatAsk ?: return
+        floatAsk = null
+        if (busy || squeeze != null) return
+        // More than one may be in the way after switching books, so each is put away in turn.
+        var guard = 3
+        while (guard-- > 0) {
+            when (floatingBesides(ask.next) ?: break) {
+                Floating.CALCULATOR -> calc.minimized = true
+                Floating.SIDE -> {
+                    if (swapped) swapSide()
+                    window.minimized = true
+                }
+                Floating.PIN -> open?.session?.pins?.forEach { it.folded = true }
+            }
+        }
+        ask.go()
+    }
+
     /** The calculator opens on its keys, unless one of its other tools was asked for. */
-    fun openCalculator(page: String = "keys") {
+    fun openCalculator(page: String = "keys") = openFloating(Floating.CALCULATOR) {
         calc.page = page
         calc.minimized = false
         calculator = true
@@ -1018,6 +1063,8 @@ class AppViewModel @Inject constructor(
         side = mine
         swapped = !swapped
         window.fresh(mine.page)
+        calc.minimized = true
+        open?.session?.pins?.forEach { it.folded = true }
         refreshHistory()
     }
 

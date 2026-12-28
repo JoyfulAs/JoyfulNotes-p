@@ -1,5 +1,21 @@
 package app.inkpdf.ui
 
+import kotlinx.coroutines.delay
+import java.time.LocalDate
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.runtime.key
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Button
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -91,53 +107,113 @@ fun SureButton(label: String, modifier: Modifier = Modifier, act: () -> Unit) {
     }
 }
 
-/** One record with every field, for reading and filling in comfortably. */
+/**
+ * One row as a form, big enough for thumbs. The keyboard's Next goes down the boxes, and the buttons
+ * at the foot go on to the next row or start a new one, so a whole list is typed without closing it.
+ * [order] is the rows as they are shown; [show] changes which one is on the form.
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun RecordSheet(session: TableSession, id: Int, close: () -> Unit) {
+fun RecordSheet(session: TableSession, id: Int, order: List<Int>, show: (Int) -> Unit, close: () -> Unit) {
     val table = session.table
     val row = table.row(id) ?: return
+    val at = order.indexOf(id)
+    val focus = LocalFocusManager.current
+    fun another() {
+        val next = session.table.addRow()
+        if (next === session.table) return
+        val made = session.table.next
+        session.change(next)
+        show(made)
+    }
     ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    tr("Row ", "الصف ") + table.number(id) + tr(" of ", " من ") + table.rows.size,
+                    Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                )
+                val mirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
+                IconButton({ show(order[at - 1]) }, enabled = at > 0) {
+                    Icon(if (mirrored) InkIcons.Right else InkIcons.Left, tr("Previous row", "الصف السابق"))
+                }
+                IconButton({ show(order[at + 1]) }, enabled = at >= 0 && at < order.lastIndex) {
+                    Icon(if (mirrored) InkIcons.Left else InkIcons.Right, tr("Next row", "الصف التالي"))
+                }
+            }
+            // A new, empty row is ready to be typed into at once.
+            val first = table.columns.firstOrNull { it.type == ColumnType.TEXT || it.type == ColumnType.NUMBER }
+            val cursor = remember(id) { FocusRequester() }
+            LaunchedEffect(id) {
+                if (first != null && table.columns.all { row[it.id].isEmpty() }) {
+                    // Once the sheet has finished coming up.
+                    delay(250)
+                    runCatching { cursor.requestFocus() }
+                }
+            }
             table.columns.forEach { column ->
-                val value = row[column.id]
-                val wrong = fault(column, value)
-                fun put(next: String, typing: Any? = null) = session.change(session.table.set(id, column.id, next), typing)
-                when (column.type) {
-                    ColumnType.TEXT, ColumnType.NUMBER -> OutlinedTextField(
-                        value, { put(it, id to column.id) }, Modifier.fillMaxWidth(),
-                        label = { Text(column.name) }, isError = wrong != null,
-                        supportingText = wrong?.let { { Text(it) } },
-                        singleLine = column.type == ColumnType.NUMBER,
-                        keyboardOptions = if (column.type == ColumnType.NUMBER) KeyboardOptions(keyboardType = KeyboardType.Decimal) else KeyboardOptions.Default,
-                    )
-                    ColumnType.DATE -> {
-                        var picking by remember { mutableStateOf(false) }
-                        Column {
+                key(id, column.id) {
+                    val value = row[column.id]
+                    val wrong = fault(column, value)
+                    fun put(next: String, typing: Any? = null) = session.change(session.table.set(id, column.id, next), typing)
+                    when (column.type) {
+                        ColumnType.TEXT, ColumnType.NUMBER -> OutlinedTextField(
+                            value, { put(it, id to column.id) },
+                            Modifier.fillMaxWidth().then(if (column.id == first?.id) Modifier.focusRequester(cursor) else Modifier),
+                            label = { Text(column.name) }, isError = wrong != null,
+                            supportingText = wrong?.let { { Text(it) } },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = if (column.type == ColumnType.NUMBER) KeyboardType.Decimal else KeyboardType.Text,
+                                imeAction = ImeAction.Next,
+                            ),
+                            keyboardActions = KeyboardActions(onNext = {
+                                if (!focus.moveFocus(FocusDirection.Down)) focus.clearFocus()
+                            }),
+                        )
+                        ColumnType.DATE -> {
+                            var picking by remember { mutableStateOf(false) }
+                            Column {
+                                Label(column.name)
+                                val today = LocalDate.now()
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    val quick = listOf(tr("Today", "اليوم") to today.toString(), tr("Tomorrow", "غداً") to today.plusDays(1).toString())
+                                    quick.forEach { (word, date) ->
+                                        FilterChip(value == date, { put(if (value == date) "" else date) }, { Text(word) })
+                                    }
+                                    val other = value.isNotEmpty() && quick.none { it.second == value }
+                                    val name = column.name
+                                    FilterChip(
+                                        other, { picking = true }, { Text(if (other) value else tr("Other date", "تاريخ آخر")) },
+                                        Modifier.semantics { contentDescription = name },
+                                    )
+                                }
+                                if (wrong != null) Text(wrong, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                            }
+                            if (picking) PickDate(value, { picking = false }) { put(it) }
+                        }
+                        ColumnType.CHOICE -> Column {
                             Label(column.name)
-                            OutlinedButton(onClick = { picking = true }, Modifier.heightIn(min = 48.dp).semantics { contentDescription = column.name }) {
-                                Text(value.ifEmpty { tr("Choose a date", "اختر تاريخاً") })
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                column.choices.forEach { choice ->
+                                    FilterChip(value == choice, { put(if (value == choice) "" else choice) }, { Text(choice) })
+                                }
                             }
-                            if (wrong != null) Text(wrong, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                            if (wrong != null) Text("$value: $wrong", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                         }
-                        if (picking) PickDate(value, { picking = false }) { put(it) }
-                    }
-                    ColumnType.CHOICE -> Column {
-                        Label(column.name)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            column.choices.forEach { choice ->
-                                FilterChip(value == choice, { put(if (value == choice) "" else choice) }, { Text(choice) })
-                            }
-                        }
-                        if (wrong != null) Text("$value: $wrong", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                     }
                 }
             }
-            androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = close) { Text(tr("Done", "تم")) }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(
+                    ::another, Modifier.weight(1f).heightIn(min = 48.dp), enabled = table.rows.size < Table.MOST_ROWS,
+                ) { Text(tr("Add another", "أضف آخر")) }
+                Button(close, Modifier.weight(1f).heightIn(min = 48.dp)) { Text(tr("Done", "تم")) }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(onClick = { session.change(session.table.duplicateRow(id)); close() }) { Text(tr("Duplicate", "تكرار")) }
                 SureButton(tr("Delete row", "حذف الصف")) {
                     close()
@@ -179,6 +255,16 @@ fun ColumnDialog(session: TableSession, edit: Field?, after: Int?, close: () -> 
                         }, { Text(typeName(each)) })
                     }
                 }
+                // What the choice means, in a line.
+                Text(
+                    when (type) {
+                        ColumnType.TEXT -> tr("Names, notes, anything.", "أسماء وملاحظات وأي شيء.")
+                        ColumnType.NUMBER -> tr("Money, marks, counts. These can be added up.", "مبالغ ودرجات وأعداد، ويمكن جمعها.")
+                        ColumnType.DATE -> tr("You pick the day from a calendar.", "تختار اليوم من التقويم.")
+                        ColumnType.CHOICE -> tr("Write the choices once, then just tap one.", "اكتب الاختيارات مرة ثم اضغط أحدها.")
+                    },
+                    fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 if (type == ColumnType.CHOICE) OutlinedTextField(
                     choices, { choices = it.take(4000) }, Modifier.fillMaxWidth(),
                     label = { Text(tr("Choices, one on each line", "اختيار في كل سطر")) }, minLines = 3,

@@ -271,7 +271,9 @@ fun TableScreen(model: AppViewModel, session: TableSession) {
         },
         confirmButton = { TextButton({ state.columns = false }) { Text(tr("Cancel", "إلغاء")) } },
     )
-    state.record?.let { id -> RecordSheet(session, id) { state.record = null } }
+    state.record?.let { id ->
+        RecordSheet(session, id, order, show = { state.showEverything(); state.record = it }) { state.record = null }
+    }
     state.column?.let { (edit, after) -> ColumnDialog(session, edit, after) { state.column = null } }
 }
 

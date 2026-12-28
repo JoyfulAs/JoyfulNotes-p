@@ -1,5 +1,17 @@
 package app.inkpdf.ui
 
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Rect
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -86,6 +98,8 @@ private fun CropDialog(page: ScanPage, close: () -> Unit, done: (Crop) -> Unit) 
         value = withContext(Dispatchers.IO) { ScanImages.load(page.file, 1200, ScanLook.ORIGINAL, page.turn)?.asImageBitmap() }
     }
     val colors = MaterialTheme.colorScheme
+    var held by remember { mutableStateOf<Int?>(null) } // the corner under the finger
+    val scope = rememberCoroutineScope()
     // An ordinary full screen, not a dialog window, so the buttons stay above the system bar.
     BackHandler(onBack = close)
     Surface(Modifier.fillMaxSize(), color = colors.background) {
@@ -98,11 +112,14 @@ private fun CropDialog(page: ScanPage, close: () -> Unit, done: (Crop) -> Unit) 
                             Modifier.fillMaxSize().pointerInput(page) {
                                 var corner = 0
                                 detectDragGestures(
+                                    onDragEnd = { held = null },
+                                    onDragCancel = { held = null },
                                     onDragStart = { at ->
                                         corner = (0..3).minBy { i ->
                                             val (x, y) = Crop.turned(crop.x(i), crop.y(i), page.turn)
                                             (Offset(x * size.width, y * size.height) - at).getDistanceSquared()
                                         }
+                                        held = corner
                                     },
                                 ) { change, amount ->
                                     change.consume()
@@ -125,16 +142,43 @@ private fun CropDialog(page: ScanPage, close: () -> Unit, done: (Crop) -> Unit) 
                                 drawCircle(colors.primary, 12.dp.toPx(), it)
                                 drawCircle(colors.onPrimary, 5.dp.toPx(), it)
                             }
+                            held?.let { corner ->
+                                val spot = points[corner]
+                                val radius = minOf(60.dp.toPx(), size.minDimension / 3)
+                                // In the top corner on the other side from the finger.
+                                val middle = Offset(if (spot.x < size.width / 2) size.width - radius else radius, radius)
+                                val round = Path().apply { addOval(Rect(middle, radius)) }
+                                val closer = 3f
+                                clipPath(round) {
+                                    drawRect(Color.Black, Offset(middle.x - radius, middle.y - radius), Size(radius * 2, radius * 2))
+                                    drawImage(
+                                        image,
+                                        dstOffset = IntOffset((middle.x - spot.x * closer).roundToInt(), (middle.y - spot.y * closer).roundToInt()),
+                                        dstSize = IntSize((size.width * closer).roundToInt(), (size.height * closer).roundToInt()),
+                                    )
+                                    // The two edges that meet here, so they can be laid along the paper's own.
+                                    for (other in listOf((corner + 1) % 4, (corner + 3) % 4)) {
+                                        drawLine(colors.primary, middle, middle + (points[other] - spot) * closer, 1.5.dp.toPx())
+                                    }
+                                }
+                                drawCircle(Color.White, radius, middle, style = Stroke(3.dp.toPx()))
+                                drawCircle(colors.primary, 4.dp.toPx(), middle, style = Stroke(1.5.dp.toPx()))
+                            }
                         }
                     }
                 }
             }
+            Row(Modifier.fillMaxWidth(), Arrangement.Center) {
+                TextButton({
+                    scope.launch { crop = withContext(Dispatchers.IO) { ScanImages.findPage(page.file) } }
+                }) { Text(tr("Find the page", "ابحث عن الصفحة")) }
+                TextButton({ crop = Crop.WHOLE }) { Text(tr("Whole picture", "الصورة كلها")) }
+            }
             Row(
-                Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 28.dp),
+                Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 28.dp),
                 Arrangement.SpaceBetween, Alignment.CenterVertically,
             ) {
                 TextButton(close) { Text(tr("Cancel", "إلغاء")) }
-                TextButton({ crop = Crop.WHOLE }) { Text(tr("Whole picture", "الصورة كلها")) }
                 Button({ done(crop) }) { Text(tr("Done", "تم")) }
             }
         }
@@ -222,6 +266,10 @@ fun ScanScreen(model: AppViewModel, draft: ScanDraft) {
     var leaving by remember { mutableStateOf(false) }
     var cropping by remember { mutableStateOf(false) }
     val more = rememberScanner(model)
+    val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(30)) {
+        draft.retake = null
+        model.scanned(it)
+    }
     val colors = MaterialTheme.colorScheme
     BackHandler { leaving = true }
 
@@ -259,7 +307,7 @@ fun ScanScreen(model: AppViewModel, draft: ScanDraft) {
             @Composable
             fun action(icon: ImageVector, label: String, enabled: Boolean = true, click: () -> Unit) {
                 Column(
-                    Modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled, onClick = click).padding(horizontal = 6.dp, vertical = 6.dp),
+                    Modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled, onClick = click).padding(horizontal = 2.dp, vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     val tint = colors.onSurface.copy(alpha = if (enabled) 1f else 0.3f)
@@ -269,6 +317,9 @@ fun ScanScreen(model: AppViewModel, draft: ScanDraft) {
             }
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
                 action(InkIcons.Camera, tr("Add", "إضافة")) { draft.retake = null; more() }
+                action(InkIcons.Upload, tr("Photos", "الصور")) {
+                    photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }
                 action(InkIcons.Redo, tr("Retake", "إعادة"), page != null) { draft.retake = index; more() }
                 action(InkIcons.Crop, tr("Crop", "قص"), page != null) { cropping = true }
                 action(InkIcons.Rotate, tr("Rotate", "تدوير"), page != null) { draft.turn(index) }

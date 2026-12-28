@@ -1,5 +1,6 @@
 package app.inkpdf.ui
 
+import app.inkpdf.Floating
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -212,7 +213,8 @@ private fun TopStrip(model: AppViewModel, flat: Boolean, tablet: Boolean, wide: 
         // The narrowest window has no room for it; SHIFT = opens the history too.
         if (!narrow) StripButton(InkIcons.History, tr("History", "السجل")) { calc.page = "history" }
         if (tablet) StripButton(InkIcons.Dock, if (calc.docked) tr("Float", "نافذة عائمة") else tr("Dock to the side", "تثبيت على الجانب")) {
-            calc.docked = !calc.docked
+            if (calc.docked) model.openFloating(Floating.CALCULATOR) { calc.docked = false }
+            else calc.docked = true
         }
         if (!flat && !calc.docked) StripButton(
             if (calc.expanded) InkIcons.Shrink else InkIcons.Full,
@@ -293,7 +295,7 @@ private fun Minimized(model: AppViewModel, modifier: Modifier) {
     Surface(modifier, RoundedCornerShape(24.dp), BODY, Color.White, shadowElevation = 8.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(
-                Modifier.height(48.dp).clickable { calc.minimized = false }.semantics { contentDescription = restore }
+                Modifier.height(48.dp).clickable { model.openFloating(Floating.CALCULATOR) { calc.minimized = false } }.semantics { contentDescription = restore }
                     .padding(start = 14.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

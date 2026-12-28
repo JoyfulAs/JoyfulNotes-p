@@ -1,5 +1,6 @@
 package app.inkpdf.ui
 
+import app.inkpdf.Floating
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.foundation.Image
@@ -388,7 +389,7 @@ private fun Reading(model: AppViewModel, side: SideBook, across: Float, down: Fl
             RoundedCornerShape(24.dp), colors.primaryContainer, shadowElevation = 6.dp,
         ) {
             val back = tr("Open the second PDF again", "فتح الملف الثاني من جديد")
-            Row(Modifier.width(240.dp).height(48.dp).clickable { view.minimized = false }, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.width(240.dp).height(48.dp).clickable { model.openFloating(Floating.SIDE) { view.minimized = false } }, verticalAlignment = Alignment.CenterVertically) {
                 Icon(InkIcons.Pages, back, Modifier.padding(start = 14.dp).size(20.dp), colors.onPrimaryContainer)
                 Text(
                     side.open.book.name, Modifier.weight(1f).padding(horizontal = 10.dp), fontSize = 13.sp,
@@ -482,7 +483,7 @@ fun SideChooser(model: AppViewModel, close: () -> Unit) {
                 LazyColumn {
                     items(books.size) { i ->
                         Text(
-                            books[i].name, Modifier.fillMaxWidth().clickable { model.openSide(books[i]); close() }.padding(vertical = 12.dp),
+                            books[i].name, Modifier.fillMaxWidth().clickable { close(); model.openFloating(Floating.SIDE) { model.openSide(books[i]) } }.padding(vertical = 12.dp),
                             maxLines = 2, overflow = TextOverflow.Ellipsis,
                         )
                     }

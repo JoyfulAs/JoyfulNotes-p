@@ -198,7 +198,7 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
                 PageView(model, open, state)
                 if (session.readingLine) ReadingLine()
                 RulerOverlay(open)
-                Pins(session)
+                Pins(model, session)
                 HeldMenu(model, open)
                 if (composing != null) TypingBox(composing, state, settings.pageTone == "NIGHT")
                 Eyedropper(model, open)
@@ -304,6 +304,8 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
             Toolbar(model, openSheet = { sheet = it }, showPage = { if (it != state.current) state.goTo(it) }, compact = true, vertical = true)
         }
     } else page(Modifier.safeDrawingPadding())
+
+    FloatWarning(model)
 
     sheet?.let { which ->
         ModalBottomSheet(

@@ -1,5 +1,6 @@
 package app.inkpdf.ui
 
+import app.inkpdf.Floating
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Build
@@ -697,7 +698,11 @@ class Editor(
             settings.tool = Tool.READ
             model.capture(page, area) { bitmap ->
                 if (tool == Tool.PIN) {
-                    session.pins.add(Pin(System.currentTimeMillis(), bitmap, 220 * density, Offset(24 * density, 24 * density)))
+                    val pin = Pin(System.currentTimeMillis(), bitmap, 220 * density, Offset(24 * density, 24 * density))
+                    model.openFloating(Floating.PIN) {
+                        session.pins.forEach { it.folded = true }
+                        session.pins.add(pin)
+                    }
                 } else {
                     session.shared = bitmap
                 }
