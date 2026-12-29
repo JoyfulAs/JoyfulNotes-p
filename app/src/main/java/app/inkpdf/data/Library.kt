@@ -127,6 +127,9 @@ class Library @Inject constructor(
 
     private val unsaved = java.util.concurrent.ConcurrentHashMap<String, Table>()
 
+    /** Whether a book is a table of records rather than pages to read. */
+    fun isTable(id: String) = unsaved.containsKey(id) || tableFile(id).exists()
+
     /** The records of a structured note, null for any other book; throws if they are damaged. */
     suspend fun table(id: String): Table? = now {
         unsaved[id] ?: tableFile(id).takeIf { it.exists() }?.let { Table.decode(it.readBytes()) }

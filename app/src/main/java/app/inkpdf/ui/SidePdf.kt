@@ -1,5 +1,10 @@
 package app.inkpdf.ui
 
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.layout.heightIn
 import app.inkpdf.Floating
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.material3.ButtonDefaults
@@ -296,21 +301,34 @@ private fun Modifier.pill(view: SideView, x: Float, y: Float): Modifier {
 }
 
 @Composable
-private fun TitleBar(model: AppViewModel, book: OpenBook, at: WindowAt, across: Float, down: Float) {
+private fun TitleBar(model: AppViewModel, book: OpenBook, at: WindowAt, across: Float, down: Float, page: Int? = null) {
     val view = model.window
+    val colors = MaterialTheme.colorScheme
     val move = tr("Move second PDF", "تحريك الملف الثاني")
-    Row(
-        Modifier.fillMaxWidth().height(44.dp).background(MaterialTheme.colorScheme.surfaceVariant)
+    Box(
+        Modifier.fillMaxWidth().height(52.dp).background(colors.primary)
             .moves(view, at).semantics { contentDescription = move },
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(book.book.name, Modifier.weight(1f).padding(start = 12.dp), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        IconButton({
-            // Folded away, the tools go back to the page that is still in sight.
-            if (model.swapped) model.swapSide()
-            view.minimized = true
-        }) { Icon(InkIcons.Minimize, tr("Minimize second PDF", "طي الملف الثاني"), Modifier.size(18.dp)) }
-        IconButton({ model.closeSide() }) { Icon(InkIcons.Close, tr("Close second PDF", "إغلاق الملف الثاني"), Modifier.size(18.dp)) }
+        // A short handle, to say the bar can be dragged.
+        Box(Modifier.align(Alignment.TopCenter).padding(top = 5.dp).size(32.dp, 3.dp).clip(CircleShape).background(colors.onPrimary.copy(alpha = 0.45f)))
+        Row(Modifier.fillMaxSize().padding(start = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Cover(model, book.book, Modifier.size(28.dp, 36.dp).clip(RoundedCornerShape(5.dp)).background(Color.White))
+            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                Text(book.book.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.onPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (page != null) {
+                    Text(
+                        tr("Page ${page + 1} of ${book.doc.pageCount}", "صفحة ${page + 1} من ${book.doc.pageCount}"),
+                        fontSize = 11.sp, color = colors.onPrimary.copy(alpha = 0.8f), maxLines = 1,
+                    )
+                }
+            }
+            IconButton({
+                // Folded away, the tools go back to the page that is still in sight.
+                if (model.swapped) model.swapSide()
+                view.minimized = true
+            }) { Icon(InkIcons.Minimize, tr("Minimize second PDF", "طي الملف الثاني"), Modifier.size(18.dp), colors.onPrimary) }
+            IconButton({ model.closeSide() }) { Icon(InkIcons.Close, tr("Close second PDF", "إغلاق الملف الثاني"), Modifier.size(18.dp), colors.onPrimary) }
+        }
     }
 }
 
@@ -401,47 +419,58 @@ private fun Reading(model: AppViewModel, side: SideBook, across: Float, down: Fl
         return
     }
     val at = frame(view, across, down)
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(20.dp)
     // Only the bars and the corner take touches while touches pass through, so this Column takes none.
     Column(
         Modifier.absoluteOffset { IntOffset((at.x * density).roundToInt(), (at.y * density).roundToInt()) }
-            .size(at.wide.dp, at.tall.dp).clip(shape).border(1.dp, colors.outlineVariant, shape),
+            .size(at.wide.dp, at.tall.dp)
+            // No shadow under a window that is being looked through.
+            .shadow(if (view.through || view.opacity < 1f) 0.dp else 14.dp, shape)
+            .clip(shape).border(1.5.dp, colors.primary.copy(alpha = 0.55f), shape),
     ) {
-        TitleBar(model, side.open, at, across, down)
+        TitleBar(model, side.open, at, across, down, page)
         Row(
-            Modifier.fillMaxWidth().height(48.dp).background(colors.background),
-            Arrangement.SpaceEvenly, Alignment.CenterVertically,
+            Modifier.fillMaxWidth().height(52.dp).background(colors.surface).padding(horizontal = 6.dp),
+            Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
         ) {
             @Composable
-            fun tool(name: String, enabled: Boolean = true, click: () -> Unit, face: @Composable () -> Unit) {
+            fun tool(name: String, modifier: Modifier, enabled: Boolean = true, click: () -> Unit, face: @Composable () -> Unit) {
                 Box(
-                    Modifier.weight(1f).fillMaxHeight().clickable(enabled, onClick = click).alpha(if (enabled) 1f else 0.3f)
+                    modifier.clip(CircleShape).clickable(enabled, onClick = click).alpha(if (enabled) 1f else 0.3f)
                         .semantics { contentDescription = name },
                     contentAlignment = Alignment.Center,
                 ) { face() }
             }
-            tool(tr("Previous page of second PDF", "الصفحة السابقة من الملف الثاني"), page > 0, { view.page = page - 1 }) { Icon(InkIcons.Up, null, Modifier.size(20.dp)) }
-            Text("${page + 1} / $count", fontSize = 12.sp, maxLines = 1)
-            tool(tr("Next page of second PDF", "الصفحة التالية من الملف الثاني"), page < count - 1, { view.page = page + 1 }) { Icon(InkIcons.Down, null, Modifier.size(20.dp)) }
+            Row(Modifier.clip(CircleShape).background(colors.surfaceVariant), verticalAlignment = Alignment.CenterVertically) {
+                tool(tr("Previous page of second PDF", "الصفحة السابقة من الملف الثاني"), Modifier.size(32.dp, 40.dp), page > 0, { view.page = page - 1 }) { Icon(InkIcons.Up, null, Modifier.size(18.dp)) }
+                Text("${page + 1} / $count", fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                tool(tr("Next page of second PDF", "الصفحة التالية من الملف الثاني"), Modifier.size(32.dp, 40.dp), page < count - 1, { view.page = page + 1 }) { Icon(InkIcons.Down, null, Modifier.size(18.dp)) }
+            }
             Box(
-                Modifier.weight(3f).fillMaxHeight().padding(vertical = 6.dp).clip(CircleShape).background(colors.primary)
+                Modifier.weight(1f).height(40.dp).clip(CircleShape).background(colors.primaryContainer)
                     .clickable {
                         // The tools start on the page being looked at.
                         model.swapSide(page)
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(tr("Use tools here", "استخدم الأدوات هنا"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.onPrimary, maxLines = 1)
+                Text(tr("Use tools here", "استخدم الأدوات هنا"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.onPrimaryContainer, maxLines = 1)
             }
             // One button: each tap is fainter, and after the faintest it is solid again.
-            tool(tr("See-through", "الشفافية"), click = { view.opacity = if (view.opacity > 0.3f) view.opacity - 0.25f else 1f }) {
-                Text("${(view.opacity * 100).roundToInt()}%", fontSize = 13.sp, maxLines = 1)
-            }
-            tool(tr("Touch through", "اللمس للصفحة"), click = {
-                view.through = !view.through
-                // See-through to write under it, solid again to read it.
-                if (view.through && view.opacity > 0.7f) view.opacity = 0.5f else if (!view.through) view.opacity = 1f
-            }) { Icon(InkIcons.Eye, null, Modifier.size(18.dp), if (view.through) colors.primary else colors.onSurfaceVariant) }
+            tool(
+                tr("See-through", "الشفافية"),
+                Modifier.size(40.dp).background(if (view.opacity < 1f) colors.primaryContainer else colors.surfaceVariant, CircleShape),
+                click = { view.opacity = if (view.opacity > 0.3f) view.opacity - 0.25f else 1f },
+            ) { Text("${(view.opacity * 100).roundToInt()}%", fontSize = 11.sp, maxLines = 1) }
+            tool(
+                tr("Touch through", "اللمس للصفحة"),
+                Modifier.size(40.dp).background(if (view.through) colors.primary else colors.surfaceVariant, CircleShape),
+                click = {
+                    view.through = !view.through
+                    // See-through to write under it, solid again to read it.
+                    if (view.through && view.opacity > 0.7f) view.opacity = 0.5f else if (!view.through) view.opacity = 1f
+                },
+            ) { Icon(InkIcons.Eye, null, Modifier.size(18.dp), if (view.through) colors.onPrimary else colors.onSurfaceVariant) }
         }
         val scroll = rememberScrollState()
         val sideways = rememberScrollState()
@@ -449,7 +478,11 @@ private fun Reading(model: AppViewModel, side: SideBook, across: Float, down: Fl
         val scope = rememberCoroutineScope()
         val place = { Offset(sideways.value.toFloat(), scroll.value.toFloat()) }
         val drag = { by: Offset -> Offset(sideways.dispatchRawDelta(by.x), scroll.dispatchRawDelta(by.y)) }
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().alpha(view.opacity).clipToBounds()) {
+        BoxWithConstraints(
+            Modifier.weight(1f).fillMaxWidth().alpha(view.opacity)
+                .background(if (view.through) Color.Transparent else colors.surfaceVariant)
+                .padding(horizontal = 8.dp).clipToBounds(),
+        ) {
             val sheet = maxWidth * view.zoom
             if (view.through) {
                 Leaf(side, page, 1f, Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true))
@@ -457,7 +490,7 @@ private fun Reading(model: AppViewModel, side: SideBook, across: Float, down: Fl
                 // A page has no left or right of its own; kept left to right so fingers move it the same way in Arabic.
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Box(
-                        Modifier.fillMaxSize().background(colors.surfaceVariant)
+                        Modifier.fillMaxSize().padding(vertical = 8.dp)
                             .pointerInput(Unit) { detectTapGestures { } }
                             .twoFingers(view, place, drag).twoTaps(view, scope, place, drag)
                             .verticalScroll(scroll).horizontalScroll(sideways),
@@ -469,23 +502,58 @@ private fun Reading(model: AppViewModel, side: SideBook, across: Float, down: Fl
     Corner(view, at, across, down)
 }
 
-/** Choosing the second PDF. */
+/** Choosing the second PDF by its cover. Tables are left out: they are filled in, not read beside a page. */
 @Composable
 fun SideChooser(model: AppViewModel, close: () -> Unit) {
-    val books = model.recent.orEmpty().filter { it.id != model.open?.book?.id && it.id != model.side?.open?.book?.id }
+    val colors = MaterialTheme.colorScheme
+    val books = remember(model.recent) {
+        model.recent.orEmpty().filter { it.id != model.open?.book?.id && it.id != model.side?.open?.book?.id && !model.isTable(it) }
+    }
+    var query by remember { mutableStateOf("") }
+    val shown = books.filter { it.name.contains(query.trim(), ignoreCase = true) }
     AlertDialog(
         onDismissRequest = close,
-        title = { Text(tr("Open a second PDF", "فتح ملف ثانٍ")) },
+        title = {
+            Column {
+                Text(tr("Open a second PDF", "فتح ملف ثانٍ"))
+                if (books.isNotEmpty()) {
+                    Text(tr("It opens in a window over this page.", "يُفتح في نافذة فوق هذه الصفحة."), fontSize = 13.sp, color = colors.onSurfaceVariant)
+                }
+            }
+        },
         text = {
             if (books.isEmpty()) {
                 Text(tr("Add another PDF to your library first.", "أضف ملفًا آخر إلى مكتبتك أولًا."))
             } else {
-                LazyColumn {
-                    items(books.size) { i ->
-                        Text(
-                            books[i].name, Modifier.fillMaxWidth().clickable { close(); model.openFloating(Floating.SIDE) { model.openSide(books[i]) } }.padding(vertical = 12.dp),
-                            maxLines = 2, overflow = TextOverflow.Ellipsis,
+                Column {
+                    // Only worth the room once the shelf is long.
+                    if (books.size > 6) {
+                        OutlinedTextField(
+                            query, { query = it }, Modifier.fillMaxWidth().padding(bottom = 10.dp), singleLine = true,
+                            shape = CircleShape, placeholder = { Text(tr("Find by name", "ابحث بالاسم")) },
                         )
+                    }
+                    LazyVerticalGrid(
+                        GridCells.Adaptive(104.dp), Modifier.heightIn(max = 420.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(shown, key = { it.id }) { book ->
+                            Column(
+                                Modifier.clip(RoundedCornerShape(12.dp))
+                                    .clickable { close(); model.openFloating(Floating.SIDE) { model.openSide(book) } }.padding(4.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Cover(
+                                    model, book,
+                                    Modifier.fillMaxWidth().aspectRatio(0.72f).clip(RoundedCornerShape(10.dp))
+                                        .background(Color.White).border(1.dp, colors.outlineVariant, RoundedCornerShape(10.dp)),
+                                )
+                                Text(book.name, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                if (book.pages > 0) {
+                                    Text(tr("${book.pages} pages", "عدد الصفحات: ${book.pages}"), fontSize = 11.sp, color = colors.onSurfaceVariant, maxLines = 1)
+                                }
+                            }
+                        }
                     }
                 }
             }

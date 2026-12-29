@@ -631,7 +631,7 @@ private fun IconChip(icon: ImageVector, label: String, on: Boolean, click: () ->
 }
 
 @Composable
-private fun Cover(model: AppViewModel, book: Book, modifier: Modifier) {
+internal fun Cover(model: AppViewModel, book: Book, modifier: Modifier) {
     val image by produceState<ImageBitmap?>(null, book.id) { value = model.cover(book)?.asImageBitmap() }
     Box(modifier, contentAlignment = Alignment.Center) {
         image?.let { Image(it, null, Modifier.fillMaxSize()) }

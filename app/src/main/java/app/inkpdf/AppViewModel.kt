@@ -1250,6 +1250,7 @@ class AppViewModel @Inject constructor(
     fun update(book: Book) = library.describe(book)
 
     fun coverFile(book: Book) = library.cover(book.id)
+    fun isTable(book: Book) = library.isTable(book.id)
 
     /** A small picture of the first page for the library. */
     suspend fun cover(book: Book): Bitmap? = withContext(Dispatchers.IO) {

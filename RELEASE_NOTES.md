@@ -17,6 +17,7 @@
 - Two pages side by side now meet in the middle, like an open book.
 - The calculator has finer signs: open boxes instead of solid squares, a slim root and fraction bar, outlined delete key, thin arrows and softer keys.
 - Fixed (in test builds of 0.915): a table with reminders, a column left out of the total, or a colour would not open again.
+- The second PDF is chosen by its cover (tables are left out), and its window has a new header, page control and page area.
 - One floating window at a time: opening the calculator, second PDF or a pinned part asks first, then minimizes the other.
 - A small mark when today keeps your study streak, and a ticked task is crossed off with a pen stroke.
 
