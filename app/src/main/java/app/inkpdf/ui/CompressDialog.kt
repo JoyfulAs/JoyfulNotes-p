@@ -107,6 +107,8 @@ fun CompressPage(title: String, name: String, close: () -> Unit, content: @Compo
 /** A size in megabytes, with more figures for small files so that they do not all read 0.0. */
 fun megabytes(bytes: Long): String {
     val mb = bytes / 1_000_000.0
+    // A tiny file is still something: never "0.00".
+    if (bytes in 1 until 10_000) return "<0.01 MB"
     return String.format(Locale.US, if (mb < 1) "%.2f MB" else "%.1f MB", mb)
 }
 

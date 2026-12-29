@@ -253,7 +253,8 @@ private fun RowScope.Tabs(calc: CalcState) {
     tabs.forEach { (id, name) ->
         val on = id == shown
         Box(
-            Modifier.weight(1f).height(30.dp).padding(horizontal = 1.5.dp).clip(RoundedCornerShape(9.dp))
+            // Room by the length of the name, so the longest one is not cut off in a small window.
+            Modifier.weight(name.length + 3f).height(30.dp).padding(horizontal = 1.5.dp).clip(RoundedCornerShape(9.dp))
                 .background(if (on) MaterialTheme.colorScheme.primary else KEY.copy(alpha = 0.45f))
                 .clickable { calc.page = id }
                 .semantics {

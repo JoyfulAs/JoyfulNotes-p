@@ -20,7 +20,7 @@ Pen types, tape, custom colours, presets, straighten and shape snapping, palm gu
 hide ink. Search, select and copy, read aloud, text view, underline, reading line.
 Text and sticky notes, signature, voice notes, pinned pieces, copy as image, form filling.
 
-Notes and tables with totals and due-date reminders, document scanner, a second PDF beside the first, self-test with tape, automatic backup to a folder, and a choice of light and dark looks.
+Notes and tables with totals and due-date reminders, document scanner, a second PDF beside the first, self-test with tape, automatic backup to a folder, and light and dark.
 
 PDF tools: merge, compress (four levels, with size before and after), images to PDF (photo grid), PDF to images, extract images, protect, unlock, rotate, remove, extract and rearrange pages. Layouts adapt to phones and tablets.
 

@@ -1,10 +1,10 @@
 ## New in 0.915
+- Tidying up: the colour picker no longer hides under the page bar, the calculator tabs are not cut off, tiny files no longer read 0.00 MB, and the backup reminder is tighter.
 - Small calculator: powers, roots and fractions now show whole on its screen, which is also taller.
 - A softer delete key, the same on every number pad, with a bin to choose instead in Settings.
 - Small calculator: the arrows no longer share any space.
 - The power key on an empty line now gives a square for the number as well as the small one for the power.
 - Compressing: sizes are shown in MB, and "Compress PDF" in PDF tools has the same preview as "Compress file".
-- Darker looks redone: quieter backgrounds, clearer cards and one colour each. Chalkboard is now "Pine". Sage and Harbour are cleaner too.
 - Tables add up: number columns are totalled at the bottom and in each group, and on the printed page. A column can be left out of it.
 - Tables are easier: a walk-through the first time (and again from the three dots, "Show me how"), tick boxes instead of Yes/No, columns that fit a phone, and "Rename or change column" in plain words.
 - Due-date reminders for To-do and Study plan tables, around 9 in the morning.
@@ -12,7 +12,6 @@
 - With two files open, a copied piece can be put straight onto the other one.
 - The second PDF is back on phones.
 - Automatic backup to a folder you choose, when you leave the app. PDFs are still not inside it.
-- Colours: two more light looks and two more dark ones. The light/dark button goes to the one you chose for each.
 - The floating bottom bar is now the usual one.
 - The row form is quicker: Next on the keyboard goes down the boxes, arrows go between rows, "Add another" starts a new one, and dates have Today and Tomorrow.
 - Scanning: a magnifier while you drag a corner, "Find the page" again, and a blink and thumbnail when a picture is taken.

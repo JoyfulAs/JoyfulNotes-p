@@ -104,7 +104,6 @@ Check each on a phone (portrait) and a tablet (portrait and landscape):
 ## 0.915 (latest)
 - Calculator: on an empty line press the power key. Two places appear; type the number, press the right arrow, type the power.
 - Compress a file from the reader and from PDF tools. Check the sizes shown in MB and the preview.
-- Look through every theme in Settings, light and dark.
 
 ## 0.915
 - [ ] Change a pen colour and a highlighter colour (hold a dot), close the app, open another PDF: both are kept
@@ -117,7 +116,6 @@ Check each on a phone (portrait) and a tablet (portrait and landscape):
 - [ ] Cover two answers with tape, Self-test: green and red stay after reopening; review only the misses
 - [ ] Two PDFs open: copy a piece and put it on the other one; on a phone too
 - [ ] Choose a backup folder, leave the app, and find the backup file there
-- [ ] Each light and dark look: text is readable; the light/dark button goes to the chosen ones
 - [ ] With one floating window open, open another: it asks, then minimizes the first
 - [ ] Edit pages: arrows move the chosen page, in English and Arabic; added pages are marked
 - [ ] Scanner: drag a corner with the magnifier, then "Find the page"

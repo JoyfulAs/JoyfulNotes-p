@@ -75,8 +75,6 @@ class Settings @Inject constructor(private val store: DataStore<Preferences>) {
 
     var arabic by Saved("arabic", Locale.getDefault().language == "ar")
     var theme by Saved("theme", "system") // system, light, dark
-    var lightLook by Saved("lightLook", "CLASSIC") // which colours each of the two modes wears
-    var darkLook by Saved("darkLook", "BLACK")
     var swipe by Saved("swipe", false)
     var fitPage by Saved("fitPage", false)
 

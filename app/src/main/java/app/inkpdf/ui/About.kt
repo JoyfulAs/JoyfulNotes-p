@@ -109,15 +109,6 @@ fun About(model: AppViewModel, dark: Boolean, close: () -> Unit) {
                             FilterChip(settings.theme == value, { settings.theme = value }, { Text(label) })
                         }
                     }
-                    Shades(tr("Colours in light mode", "ألوان الوضع الفاتح"), LIGHT_SHADES, settings.lightLook) {
-                        settings.lightLook = it
-                        // Choosing a look for the other mode switches to it, so it can be seen.
-                        if (dark) settings.theme = "light"
-                    }
-                    Shades(tr("Colours in dark mode", "ألوان الوضع الداكن"), DARK_SHADES, settings.darkLook) {
-                        settings.darkLook = it
-                        if (!dark) settings.theme = "dark"
-                    }
                 }
                 item {
                     Heading(tr("Bottom bar order", "ترتيب الشريط السفلي"))
@@ -279,42 +270,6 @@ private fun RowScope.DeleteChoice(icon: ImageVector, name: String, on: Boolean, 
             Alignment.Center,
         ) { Icon(icon, null, Modifier.size(28.dp), Color.White) }
         Text(name, Modifier.padding(vertical = 4.dp), fontSize = 12.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
-    }
-}
-
-/** The looks of one mode, each shown as a slip of its own paper with its ink and pen. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun Shades(title: String, shades: List<Shade>, chosen: String, choose: (String) -> Unit) {
-    Text(title, Modifier.padding(top = 8.dp, bottom = 6.dp), fontWeight = FontWeight.Medium)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        shades.forEach { shade ->
-            val on = shade.id == chosen
-            val own = shade.colors
-            Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                    .selectable(on, role = Role.RadioButton) { choose(shade.id) },
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Column(
-                    Modifier.fillMaxWidth().height(68.dp).clip(RoundedCornerShape(12.dp)).background(own.background)
-                        .border(
-                            if (on) 3.dp else 1.dp,
-                            if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                            RoundedCornerShape(12.dp),
-                        ).padding(12.dp),
-                    Arrangement.spacedBy(7.dp),
-                ) {
-                    Box(Modifier.fillMaxWidth(0.8f).height(5.dp).clip(CircleShape).background(own.onBackground))
-                    Box(Modifier.fillMaxWidth(0.55f).height(5.dp).clip(CircleShape).background(own.onSurfaceVariant))
-                    Box(Modifier.width(32.dp).height(12.dp).clip(CircleShape).background(own.primary))
-                }
-                Text(
-                    tr(shade.english, shade.arabic), Modifier.padding(vertical = 4.dp), fontSize = 12.sp, maxLines = 1,
-                    fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
-                )
-            }
-        }
     }
 }
 

@@ -263,7 +263,8 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
                     model, open, state,
                     Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = if (compactLandscape) 4.dp else 12.dp),
                 )
-                else Column(
+                // The colour picker's card takes this place while a colour is being picked.
+                else if (!session.picking) Column(
                     Modifier.align(Alignment.BottomCenter).padding(bottom = room + if (compactLandscape) 4.dp else 8.dp).then(steppedBack),
                     Arrangement.spacedBy(if (compactLandscape) 4.dp else 8.dp), Alignment.CenterHorizontally,
                 ) {

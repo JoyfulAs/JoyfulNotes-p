@@ -794,8 +794,10 @@ private fun BackupReminder(model: AppViewModel, backUp: () -> Unit) {
     }
     if (today < settings.remindAfter || (settings.lastBackup != 0 && today - settings.lastBackup < 7)) return
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(16.dp),
-        Arrangement.spacedBy(8.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
+            // The last button brings its own room under it.
+            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+        Arrangement.spacedBy(6.dp),
     ) {
         Text(
             if (settings.lastBackup == 0) tr("Your drawings are not backed up yet.", "رسوماتك ليس لها نسخة احتياطية بعد.")

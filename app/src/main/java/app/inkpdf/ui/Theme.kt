@@ -49,69 +49,14 @@ val LightColors = lightColorScheme(
     outline = Color(0xFF8A8B93), outlineVariant = Color(0xFFE3E3E4),
 )
 
-/**
- * One way the app can be coloured. Light and dark each have their own list, and the person's choice
- * in each is what the light or dark switch goes to. Every pairing of words on its background here
- * keeps at least 4.5 to 1.
- */
-class Shade(val id: String, val english: String, val arabic: String, val colors: ColorScheme)
-
-/**
- * A scheme from the few colours that give a look its character: its paper, its ink and its pen. The
- * paper stays close to neutral and only leans towards the look's colour; the pen carries the colour.
- */
-private fun shade(
-    dark: Boolean, background: Long, surface: Long, variant: Long, high: Long, ink: Long, muted: Long,
-    pen: Long, onPen: Long, chosen: Long, outline: Long, hairline: Long,
-): ColorScheme {
-    val from = if (dark) DarkColors else LightColors
-    val paper = Color(background)
-    val raised = Color(surface)
-    val sunk = Color(variant)
-    val top = Color(high)
-    val words = Color(ink)
-    // In daylight a card is white on the tinted page; at night it is one step lighter than the page.
-    val card = if (dark) sunk else Color.White
-    return from.copy(
-        primary = Color(pen), onPrimary = Color(onPen), inversePrimary = if (dark) from.inversePrimary else AccentDark,
-        primaryContainer = Color(chosen), onPrimaryContainer = words,
-        background = paper, onBackground = words, surface = raised, onSurface = words,
-        surfaceVariant = sunk, onSurfaceVariant = Color(muted),
-        surfaceContainerLowest = paper, surfaceContainerLow = raised, surfaceContainer = card,
-        surfaceContainerHigh = card, surfaceContainerHighest = top,
-        surfaceBright = if (dark) top else paper, surfaceDim = if (dark) paper else sunk, surfaceTint = sunk,
-        secondary = Color(muted), onSecondary = paper, tertiary = Color(muted), onTertiary = paper,
-        secondaryContainer = top, onSecondaryContainer = words,
-        tertiaryContainer = top, onTertiaryContainer = words,
-        inverseSurface = words, inverseOnSurface = paper,
-        outline = Color(outline), outlineVariant = Color(hairline),
+/** The colours of the app. */
+fun colorsFor(dark: Boolean): ColorScheme {
+    val base = if (dark) DarkColors else LightColors
+    return base.copy(
+        // Behind the chosen tool: the red, washed into the background.
+        primaryContainer = lerp(base.background, base.primary, if (dark) 0.3f else 0.14f),
+        onPrimaryContainer = base.onBackground,
     )
-}
-
-/** Black and white have no chosen colour of their own: the red is washed into the background. */
-private fun washed(colors: ColorScheme, much: Float) =
-    colors.copy(primaryContainer = lerp(colors.background, colors.primary, much), onPrimaryContainer = colors.onBackground)
-
-val LIGHT_SHADES = listOf(
-    Shade("CLASSIC", "White", "أبيض", washed(LightColors, 0.14f)),
-    // A faint ledger green and a pine pen.
-    Shade("SAGE", "Sage", "المريمية", shade(false, 0xFFF6F8F5, 0xFFEFF3EE, 0xFFE9EEE8, 0xFFE1E8E0, 0xFF17201B, 0xFF525E56, 0xFF1F6B49, 0xFFFFFFFF, 0xFFD5E8DC, 0xFF747F77, 0xFFDBE2DA)),
-    // Cool daylight and a cobalt pen.
-    Shade("HARBOUR", "Harbour blue", "أزرق المرفأ", shade(false, 0xFFF6F8FB, 0xFFEEF1F7, 0xFFE8ECF4, 0xFFDFE5F0, 0xFF141B29, 0xFF505A6E, 0xFF2456BF, 0xFFFFFFFF, 0xFFD8E3F8, 0xFF737D91, 0xFFDAE0EB)),
-)
-
-val DARK_SHADES = listOf(
-    Shade("BLACK", "Black", "أسود", washed(DarkColors, 0.3f)),
-    // Slate at night, barely blue, with a clear blue pen.
-    Shade("MIDNIGHT", "Midnight", "منتصف الليل", shade(true, 0xFF0C0E13, 0xFF13161D, 0xFF1B1F28, 0xFF262B36, 0xFFECEEF3, 0xFFA1A7B5, 0xFF8AB0FF, 0xFF081634, 0xFF1F2C4A, 0xFF707888, 0xFF2A2F3B)),
-    // Charcoal that leans green, with a jade pen.
-    Shade("CHALKBOARD", "Pine", "الصنوبر", shade(true, 0xFF0C0F0D, 0xFF131815, 0xFF1B211E, 0xFF262E29, 0xFFECF0ED, 0xFFA0AAA4, 0xFF6FD3A2, 0xFF05190F, 0xFF1C3529, 0xFF6F7B74, 0xFF29322D)),
-)
-
-/** The colours of the app, in the chosen look of light or dark. */
-fun colorsFor(dark: Boolean, look: String = ""): ColorScheme {
-    val shades = if (dark) DARK_SHADES else LIGHT_SHADES
-    return (shades.firstOrNull { it.id == look } ?: shades.first()).colors
 }
 
 /** Corners: 8 for small marks, 12 for controls, 16 for cards, 28 for sheets and floating bars. */
