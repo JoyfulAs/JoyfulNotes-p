@@ -657,32 +657,7 @@ class AppViewModel @Inject constructor(
         }
     }
 
-    /** A guess of the size each level would give the file at [uri]; null when it cannot be told. */
-    suspend fun estimateCompress(uri: Uri): Map<CompressLevel, Long>? = withContext(Dispatchers.IO) {
-        val context = getApplication<Application>()
-        var copy: File? = null
-        try {
-            val file = uri.path?.takeIf { uri.scheme == "file" }?.let { File(it) } ?: File.createTempFile("guess", ".pdf", context.cacheDir).also { made ->
-                copy = made
-                context.contentResolver.openInputStream(uri)!!.use { input -> made.outputStream().use { input.copyTo(it, COPY_BUFFER) } }
-            }
-            PdfTools.estimate(file) { ensureActive() }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Throwable) { // a locked, damaged or huge file simply has no guess
-            null
-        } finally {
-            copy?.delete()
-        }
-    }
-
     fun openBookSize(): Long? = open?.book?.id?.let { library.file(it).length() }
-
-    /** The same guess for the open book. */
-    suspend fun estimateOpenBook(): Map<CompressLevel, Long>? {
-        val id = open?.book?.id ?: return null
-        return estimateCompress(Uri.fromFile(library.file(id)))
-    }
 
     var squeeze by mutableStateOf<Squeeze?>(null)
         private set

@@ -817,17 +817,6 @@ else:
 alive()
 
 
-def guessed():
-    """Waits for the sizes the four levels are expected to give."""
-    end = time.time() + 60
-    while time.time() < end:
-        texts = [n.get("text") or "" for n in nodes()]
-        if sum(t.startswith("about ") or t == "Hardly smaller" for t in texts) >= 3:
-            return
-        time.sleep(1)
-    fail("no size estimate appeared")
-
-
 def heavy(name):
     """A one-page PDF that is mostly one large picture, so compressing it has something to do."""
     Image.effect_noise((2400, 3200), 30).convert("RGB").save(f"{name}.pdf", quality=95, resolution=300)
@@ -839,7 +828,6 @@ def heavy(name):
     menu()
     tap("Compress file")
     find("Recommended")
-    guessed()
     layout(f"15-{name}-levels")
     tap("Compress")
     find("Keep compressed", wait=90)
@@ -873,14 +861,14 @@ layout("15-shelf")
 names = [n.get("text") or n.get("content-desc") or "" for n in nodes()]
 expect(any("(compressed)" in n for n in names), "the compressed copy is not on the shelf")
 alive()
-# PDF tools compress has the same pages: sizes in the list, a guess per level and the preview.
+# PDF tools compress has the same pages: sizes in the list and the preview.
 adb("shell", "appops", "set", APP, "MANAGE_EXTERNAL_STORAGE", "allow")
 tap("PDF tools")
 tap("Compress PDF")
 find("keepme.pdf")
 layout("15-tools-files")
 tap("keepme.pdf")
-guessed()
+find("Recommended")
 layout("15-tools-levels")
 tap("Compress")
 find("Save compressed PDF", wait=90)

@@ -419,7 +419,7 @@ internal fun KeyArt(kind: String, ink: Color, s: Float) {
                 Mark("dx", ink, 11 * s)
             }
             // The same key that takes back one thing everywhere in the app.
-            "delete" -> Icon(InkIcons.Backspace, null, Modifier.size((24 * s).dp), ink)
+            "delete" -> Icon(LocalDeleteIcon.current, null, Modifier.size((24 * s).dp), ink)
             // The cursor arrows and the tick, as strokes rather than filled shapes.
             "up", "down", "left", "right", "check" -> Canvas(Modifier.size((14 * s).dp, (14 * s).dp)) {
                 val unit = size.width / 14
@@ -442,7 +442,12 @@ internal fun KeyArt(kind: String, ink: Color, s: Float) {
 /** The round pad that moves the cursor, crossed into its four directions. */
 @Composable
 private fun Pad(state: CalcState, reach: Dp, modifier: Modifier) {
-    Box(modifier.padding(3.dp).clip(RoundedCornerShape(26.dp)).background(KEY)) {
+    BoxWithConstraints(modifier.padding(3.dp).clip(RoundedCornerShape(26.dp)).background(KEY)) {
+        // Up and down share the middle column and the sides take the rest, so no arrow covers another.
+        val middle = minOf(reach, maxWidth / 3)
+        val half = maxHeight / 2
+        val flank = (maxWidth - middle) / 2
+        val tall = maxHeight
         Canvas(Modifier.fillMaxSize()) {
             val x = size.width * 0.07f
             val y = size.height * 0.07f
@@ -450,17 +455,17 @@ private fun Pad(state: CalcState, reach: Dp, modifier: Modifier) {
             drawLine(BODY, Offset(size.width - x, y), Offset(x, size.height - y), 1.dp.toPx())
         }
         @Composable
-        fun BoxScope.side(at: Alignment, mark: String, name: String, click: () -> Unit) {
+        fun BoxScope.side(at: Alignment, wide: Dp, high: Dp, mark: String, name: String, click: () -> Unit) {
             Box(
-                Modifier.align(at).size(reach).clip(RoundedCornerShape(20.dp)).clickable(onClick = click)
+                Modifier.align(at).size(wide, high).clip(RoundedCornerShape(20.dp)).clickable(onClick = click)
                     .semantics { contentDescription = name },
                 contentAlignment = Alignment.Center,
             ) { KeyArt(mark, Color(0xFFD0D0D4), (reach.value / 36f).coerceIn(0.7f, 1.2f)) }
         }
-        side(Alignment.TopCenter, "up", tr("Up", "أعلى")) { state.vertical(true) }
-        side(Alignment.BottomCenter, "down", tr("Down", "أسفل")) { state.vertical(false) }
-        side(Alignment.CenterStart, "left", tr("Left", "يسار")) { state.move(false) }
-        side(Alignment.CenterEnd, "right", tr("Right", "يمين")) { state.move(true) }
+        side(Alignment.TopCenter, middle, half, "up", tr("Up", "أعلى")) { state.vertical(true) }
+        side(Alignment.BottomCenter, middle, half, "down", tr("Down", "أسفل")) { state.vertical(false) }
+        side(Alignment.CenterStart, flank, tall, "left", tr("Left", "يسار")) { state.move(false) }
+        side(Alignment.CenterEnd, flank, tall, "right", tr("Right", "يمين")) { state.move(true) }
         Box(Modifier.align(Alignment.Center).size(minOf(16.dp, reach / 2)).clip(RoundedCornerShape(8.dp)).background(BODY))
     }
 }

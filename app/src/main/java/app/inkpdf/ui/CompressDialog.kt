@@ -74,8 +74,7 @@ fun CompressDialog(model: AppViewModel, open: OpenBook) {
             is Squeeze.Choosing -> {
                 val file = open.book.id
                 val size = remember(file) { model.openBookSize() }
-                val guess by produceState<Guess>(Guess.Working, file) { value = Guess.of(model.estimateOpenBook()) }
-                Levels(size, guess, stage.error, model::runCompress)
+                Levels(size, stage.error, model::runCompress)
             }
             is Squeeze.Working -> Waiting(model.squeezed, model::dropCompress)
             is Squeeze.Ready -> Result(model, open, stage)
@@ -105,17 +104,6 @@ fun CompressPage(title: String, name: String, close: () -> Unit, content: @Compo
     }
 }
 
-/** The guess of the sizes, while it is worked out and after. */
-sealed class Guess {
-    object Working : Guess()
-    object Unknown : Guess()
-    class Sizes(val of: Map<CompressLevel, Long>) : Guess()
-
-    companion object {
-        fun of(sizes: Map<CompressLevel, Long>?) = if (sizes == null) Unknown else Sizes(sizes)
-    }
-}
-
 /** A size in megabytes, with more figures for small files so that they do not all read 0.0. */
 fun megabytes(bytes: Long): String {
     val mb = bytes / 1_000_000.0
@@ -142,7 +130,7 @@ private fun levelSays(level: CompressLevel) = when (level) {
 }
 
 @Composable
-fun Levels(size: Long?, guess: Guess, error: Pair<String, String>?, go: (CompressLevel) -> Unit) {
+fun Levels(size: Long?, error: Pair<String, String>?, go: (CompressLevel) -> Unit) {
     val colors = MaterialTheme.colorScheme
     var chosen by remember { mutableStateOf(CompressLevel.RECOMMENDED) }
     Column(
@@ -162,21 +150,7 @@ fun Levels(size: Long?, guess: Guess, error: Pair<String, String>?, go: (Compres
                     .clickable { chosen = level }.padding(16.dp),
             ) {
                 val ink = if (on) colors.onPrimaryContainer else colors.onSurfaceVariant
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(levelName(level), Modifier.weight(1f), color = ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                    Text(
-                        when (guess) {
-                            Guess.Working -> tr("Estimating…", "جارٍ التقدير…")
-                            Guess.Unknown -> ""
-                            is Guess.Sizes -> {
-                                val after = guess.of.getValue(level)
-                                if (size != null && after > size * 97 / 100) tr("Hardly smaller", "لن يصغر تقريباً")
-                                else tr("about ", "حوالي ") + megabytes(after)
-                            }
-                        },
-                        color = ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
-                    )
-                }
+                Text(levelName(level), color = ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                 Text(levelSays(level), color = ink, fontSize = 13.sp, lineHeight = 18.sp)
             }
         }
@@ -185,8 +159,8 @@ fun Levels(size: Long?, guess: Guess, error: Pair<String, String>?, go: (Compres
         }
         Text(
             tr(
-                "Sizes are a guess. Nothing changes until you have seen the result.",
-                "الأحجام تقديرية. لن يتغير شيء قبل أن ترى النتيجة.",
+                "Nothing changes until you have seen the result.",
+                "لن يتغير شيء قبل أن ترى النتيجة.",
             ),
             color = colors.onSurfaceVariant, fontSize = 13.sp, textAlign = TextAlign.Center,
         )

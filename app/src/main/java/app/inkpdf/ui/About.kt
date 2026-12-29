@@ -1,5 +1,7 @@
 package app.inkpdf.ui
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import app.inkpdf.data.FolderBackup
@@ -187,6 +189,17 @@ fun About(model: AppViewModel, dark: Boolean, close: () -> Unit) {
                     Amount(tr("Smoothing", "التنعيم"), settings.smoothing, 0f..100f) { settings.smoothing = it }
                 }
                 item {
+                    Heading(tr("Delete button", "زر المسح"))
+                    Text(
+                        tr("Used on the calculator and the number pads.", "يظهر في الآلة الحاسبة ولوحات الأرقام."),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
+                    )
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(8.dp)) {
+                        DeleteChoice(InkIcons.Backspace, tr("Key", "مفتاح"), !settings.deleteBin) { settings.deleteBin = false }
+                        DeleteChoice(InkIcons.Trash, tr("Bin", "سلة"), settings.deleteBin) { settings.deleteBin = true }
+                    }
+                }
+                item {
                     Heading(tr("Page background", "خلفية الصفحة"))
                     Text(tr("Choose a guide to help keep your writing aligned.", "اختر دليلاً لمساعدة كتابتك على الانتظام."), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -250,6 +263,22 @@ fun About(model: AppViewModel, dark: Boolean, close: () -> Unit) {
             }
         }
         }
+    }
+}
+
+/** One of the two delete buttons, drawn in the orange it has on the calculator. */
+@Composable
+private fun RowScope.DeleteChoice(icon: ImageVector, name: String, on: Boolean, choose: () -> Unit) {
+    Column(
+        Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).selectable(on, role = Role.RadioButton, onClick = choose),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(12.dp)).background(CLEAR)
+                .border(if (on) 3.dp else 0.dp, if (on) MaterialTheme.colorScheme.onBackground else Color.Transparent, RoundedCornerShape(12.dp)),
+            Alignment.Center,
+        ) { Icon(icon, null, Modifier.size(28.dp), Color.White) }
+        Text(name, Modifier.padding(vertical = 4.dp), fontSize = 12.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
     }
 }
 

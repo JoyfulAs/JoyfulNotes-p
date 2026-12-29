@@ -1,5 +1,6 @@
 package app.inkpdf.ui
 
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -31,6 +32,9 @@ private fun soft(outline: String, inside: String): ImageVector = ImageVector.Bui
     stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f,
     strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
 ).build()
+
+/** The picture on every key that takes one thing back: the pointed key, or the bin if that was chosen. */
+val LocalDeleteIcon = compositionLocalOf { InkIcons.Backspace }
 
 /** The line icons of the web version. */
 object InkIcons {

@@ -81,6 +81,7 @@ class Settings @Inject constructor(private val store: DataStore<Preferences>) {
     var fitPage by Saved("fitPage", false)
 
     var calcSimple by Saved("calcSimple", false) // the simple keypad of the calculator
+    var deleteBin by Saved("deleteBin", false) // a bin instead of the pointed key on delete buttons
     var penColor by Saved("penColor", PEN_COLORS[0])
     var penWidth by Saved("penWidth", 4f)
     var penOpacity by Saved("penOpacity", 100f)

@@ -59,6 +59,7 @@ fun InkApp(model: AppViewModel, onDarkChange: (Boolean) -> Unit, onFullScreen: (
     LaunchedEffect(dark, full) { onFullScreen(full) }
 
     CompositionLocalProvider(
+        LocalDeleteIcon provides if (settings.deleteBin) InkIcons.Trash else InkIcons.Backspace,
         LocalArabic provides settings.arabic,
         LocalNightPages provides (settings.pageTone == "NIGHT"),
         LocalLayoutDirection provides if (settings.arabic) LayoutDirection.Rtl else LayoutDirection.Ltr,

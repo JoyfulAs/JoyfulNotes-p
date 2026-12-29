@@ -101,7 +101,7 @@ fun PageKeypad(pages: Int, current: Int, dismiss: () -> Unit, go: (Int) -> Unit)
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             when (key) {
-                                                "back" -> Icon(InkIcons.Backspace, null)
+                                                "back" -> Icon(LocalDeleteIcon.current, null)
                                                 "go" -> Icon(InkIcons.Check, null, tint = Color.White)
                                                 else -> Text(key, fontSize = 22.sp, fontWeight = FontWeight.Medium)
                                             }

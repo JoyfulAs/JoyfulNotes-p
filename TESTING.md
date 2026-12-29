@@ -103,7 +103,7 @@ Check each on a phone (portrait) and a tablet (portrait and landscape):
 
 ## 0.915 (latest)
 - Calculator: on an empty line press the power key. Two places appear; type the number, press the right arrow, type the power.
-- Compress a file from the reader and from PDF tools. Compare the guess beside the level with the real size.
+- Compress a file from the reader and from PDF tools. Check the sizes shown in MB and the preview.
 - Look through every theme in Settings, light and dark.
 
 ## 0.915
