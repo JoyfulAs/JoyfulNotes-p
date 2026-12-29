@@ -548,7 +548,29 @@ private fun Pages(model: AppViewModel, open: OpenBook, current: Int, edit: () ->
                     fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
                 )
                 // Says which way the book reads; a tap changes it.
-                TextButton({ model.setDirection(!model.rtl) }) {
+                var turning by remember(open) { mutableStateOf(false) }
+                if (turning) AlertDialog(
+                    onDismissRequest = { turning = false },
+                    title = {
+                        Text(
+                            if (model.rtl) tr("Read from left to right?", "القراءة من اليسار إلى اليمين؟")
+                            else tr("Read from right to left?", "القراءة من اليمين إلى اليسار؟")
+                        )
+                    },
+                    text = {
+                        Text(
+                            tr(
+                                "The book's name may not match what is inside. Change this only if the pages read the other way.",
+                                "قد لا يطابق اسم الكتاب ما في داخله. غيّر هذا فقط إذا كانت الصفحات تُقرأ بالاتجاه الآخر.",
+                            )
+                        )
+                    },
+                    confirmButton = {
+                        TextButton({ turning = false; model.setDirection(!model.rtl) }) { Text(tr("Change", "غيّر")) }
+                    },
+                    dismissButton = { TextButton({ turning = false }) { Text(tr("Keep", "أبقِ")) } },
+                )
+                TextButton({ turning = true }) {
                     Text(if (model.rtl) tr("Right to left ⇄", "من اليمين ⇄") else tr("Left to right ⇄", "من اليسار ⇄"), maxLines = 1)
                 }
                 if (!open.locked) {

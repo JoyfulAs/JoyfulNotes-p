@@ -157,6 +157,9 @@ class Settings @Inject constructor(private val store: DataStore<Preferences>) {
     var remindAsked by Saved("remindAsked", false)
     var streakShown by Saved("streakShown", 0) // the day the kept streak was last marked
 
+    // Books whose reading direction was picked by hand, as ids between bars.
+    var directionPicked by Saved("directionPicked", "|")
+
     // The folder automatic backups go to, and whether the last one failed. They belong to this phone.
     var backupFolder by Saved("backupFolder", "")
     var backupFailed by Saved("backupFailed", false)

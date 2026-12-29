@@ -27,3 +27,18 @@ fun clock(seconds: Int): String {
     val left = seconds.coerceAtLeast(0)
     return "${left / 60}:${(left % 60).toString().padStart(2, '0')}"
 }
+
+/** What the streak has drawn so far: a dot for each early day, then pen strokes of the signature. */
+data class Doodle(val dots: Int, val strokes: Int)
+
+/** The days at which each further stroke is written. The last one, the y, waits for day 100. */
+private val STROKE_DAYS = listOf(14, 21, 30, 45, 60, 80, 100)
+
+fun doodle(days: Int): Doodle {
+    val strokes = STROKE_DAYS.count { days >= it }
+    return Doodle(if (strokes > 0) 0 else days.coerceIn(0, 7), strokes)
+}
+
+/** A book named in Arabic is read from right to left until its reader says otherwise. */
+fun namedInArabic(name: String): Boolean =
+    name.any { it.isLetter() && Character.UnicodeScript.of(it.code) == Character.UnicodeScript.ARABIC }

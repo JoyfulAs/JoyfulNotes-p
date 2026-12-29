@@ -1,4 +1,8 @@
 ## New in 0.915
+- Two pages now meet like a book: one edge rests a little over the other with a soft shadow. Nothing is covered.
+- Books named in Arabic read right to left, others left to right. Changing it asks you first and is remembered.
+- Your study streak slowly draws something beside the number. Keep going to see what.
+
 - Tidying up: the colour picker no longer hides under the page bar, the calculator tabs are not cut off, tiny files no longer read 0.00 MB, and the backup reminder is tighter.
 - Small calculator: powers, roots and fractions now show whole on its screen, which is also taller.
 - A softer delete key, the same on every number pad, with a bin to choose instead in Settings.

@@ -1,5 +1,6 @@
 package app.inkpdf
 
+import app.inkpdf.model.namedInArabic
 import app.inkpdf.model.Selection
 import app.inkpdf.model.UNTESTED
 import app.inkpdf.model.TapeQuiz
@@ -968,7 +969,7 @@ class AppViewModel @Inject constructor(
                 close()
                 marks.putAll(saved)
                 bookmarks = marked
-                rtl = book.rtl
+                rtl = direction(book)
                 page = book.page.coerceIn(0, (doc.pageCount - 1).coerceAtLeast(0))
                 val session = Session(TextLayer(doc))
                 session.fields = fields
@@ -1025,7 +1026,7 @@ class AppViewModel @Inject constructor(
                     session.fields = fields
                     SideBook(
                         OpenBook(book.copy(pages = doc.pageCount), doc, session), library.loadMarks(book.id), History(),
-                        library.bookmarks(book.id), book.page.coerceIn(0, (doc.pageCount - 1).coerceAtLeast(0)), book.rtl,
+                        library.bookmarks(book.id), book.page.coerceIn(0, (doc.pageCount - 1).coerceAtLeast(0)), direction(book),
                     )
                 }
                 // The first book may have been closed, or the tools handed over, while this one was opening.
@@ -1280,8 +1281,16 @@ class AppViewModel @Inject constructor(
         page = index
     }
 
+    /**
+     * Which way a book reads: what was picked by hand, or else right to left when it is named in Arabic.
+     * A saved "right to left" from before picks were remembered is kept.
+     */
+    private fun direction(book: Book): Boolean =
+        if ("|${book.id}|" in settings.directionPicked) book.rtl else book.rtl || namedInArabic(book.name)
+
     fun setDirection(value: Boolean) {
         rtl = value
+        open?.book?.id?.let { if ("|$it|" !in settings.directionPicked) settings.directionPicked += "$it|" }
         flush()
     }
 

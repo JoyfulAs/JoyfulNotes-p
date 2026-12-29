@@ -133,6 +133,9 @@ Check each on a phone (portrait) and a tablet (portrait and landscape):
 - [ ] Tabs: none by default; switch them on in Settings and open two books
 - [ ] Text view on a scanned page: read the words, Arabic and English, in flight mode
 - [ ] Pages pop-up on a tablet, portrait and landscape
+- [ ] Two pages: the shadow at the spine, in day and night paper, both directions
+- [ ] An Arabic-named PDF opens right to left; changing direction asks, and stays after reopening
+- [ ] Streak card: same height as before, with dots for the first week (100-day doodle: do not peek)
 
 ## 0.911
 - Calculator: open it from the wheel. Move, resize, make larger, minimize and close it; the page, zoom and ink must not change. Try sin(30), √(-4), an equation, a graph and a list of numbers, in English and Arabic, upright and sideways.

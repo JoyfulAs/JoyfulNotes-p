@@ -691,7 +691,8 @@ private fun StudyCard(model: AppViewModel) {
             .clickable(source, LocalIndication.current, onClickLabel = open) { log = true }.padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+        Column {
             val left = model.focusLeft
             Text(
                 if (left == null) tr("Study today", "المذاكرة اليوم") else tr("Focus ", "التركيز ") + clock(left),
@@ -701,6 +702,9 @@ private fun StudyCard(model: AppViewModel) {
                 tr("$minutes min  ·  $pages ${if (pages == 1) "page" else "pages"}", "$minutes دقيقة  ·  $pages صفحة"),
                 fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
             )
+        }
+        // Takes only the room the words leave, and is no taller than the streak number beside it.
+        StreakDoodle(days, Modifier.weight(1f).padding(horizontal = 8.dp).height(40.dp))
         }
         StreakCount(model, today, days)
     }
