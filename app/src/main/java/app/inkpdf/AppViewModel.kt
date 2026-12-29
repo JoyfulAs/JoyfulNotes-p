@@ -119,6 +119,8 @@ data class ImagePage(val uri: Uri, val edit: ImageEdit = ImageEdit())
 class ToolResult(
     val tool: PdfTool, val file: File, val name: String, val before: Long = 0L, val after: Long = 0L,
     val report: CompressReport? = null,
+    /** For Compress: the file as it was and the new one, both open for the preview. */
+    val compare: Pair<PdfDoc, PdfDoc>? = null,
 ) {
     var asked = false
 }
@@ -636,9 +638,11 @@ class AppViewModel @Inject constructor(
                         PdfTool.EXTRACT_PAGES -> PdfTools.extractPages(first, text, out)
                         else -> error("Not a file tool")
                     }
-                    files.forEach { it.delete() }
+                    // Compress keeps the file it started from until the result has been looked at.
+                    val compare = if (chosen == PdfTool.COMPRESS) PdfDoc.open(context, first) to PdfDoc.open(context, out) else null
+                    files.forEach { if (compare == null || it != first) it.delete() }
                     val base = nameOf(uris.first()).substringBeforeLast('.')
-                    ToolResult(chosen, out, "$base-${chosen.suffix}", sizeBefore, out.length(), report)
+                    ToolResult(chosen, out, "$base-${chosen.suffix}", sizeBefore, out.length(), report, compare)
                 }
                 toolInputs = emptyList()
                 toolResult = result
@@ -651,6 +655,33 @@ class AppViewModel @Inject constructor(
                 busy = false
             }
         }
+    }
+
+    /** A guess of the size each level would give the file at [uri]; null when it cannot be told. */
+    suspend fun estimateCompress(uri: Uri): Map<CompressLevel, Long>? = withContext(Dispatchers.IO) {
+        val context = getApplication<Application>()
+        var copy: File? = null
+        try {
+            val file = uri.path?.takeIf { uri.scheme == "file" }?.let { File(it) } ?: File.createTempFile("guess", ".pdf", context.cacheDir).also { made ->
+                copy = made
+                context.contentResolver.openInputStream(uri)!!.use { input -> made.outputStream().use { input.copyTo(it, COPY_BUFFER) } }
+            }
+            PdfTools.estimate(file) { ensureActive() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) { // a locked, damaged or huge file simply has no guess
+            null
+        } finally {
+            copy?.delete()
+        }
+    }
+
+    fun openBookSize(): Long? = open?.book?.id?.let { library.file(it).length() }
+
+    /** The same guess for the open book. */
+    suspend fun estimateOpenBook(): Map<CompressLevel, Long>? {
+        val id = open?.book?.id ?: return null
+        return estimateCompress(Uri.fromFile(library.file(id)))
     }
 
     var squeeze by mutableStateOf<Squeeze?>(null)
@@ -782,6 +813,12 @@ class AppViewModel @Inject constructor(
         val result = toolResult ?: return
         toolResult = null
         val context = getApplication<Application>()
+        result.compare?.let { (before, after) ->
+            viewModelScope.launch {
+                before.close()
+                after.close()
+            }
+        }
         if (target == null) {
             result.file.delete()
             return

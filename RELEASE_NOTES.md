@@ -1,4 +1,7 @@
 ## New in 0.915
+- The power key on an empty line now gives a square for the number as well as the small one for the power.
+- Compressing: each of the four levels shows about how big the file will be before you choose, sizes are shown in MB, and "Compress PDF" in PDF tools has the same preview as "Compress file".
+- Darker looks redone: quieter backgrounds, clearer cards and one colour each. Chalkboard is now "Pine". Sage and Harbour are cleaner too.
 - Tables add up: number columns are totalled at the bottom and in each group, and on the printed page. A column can be left out of it.
 - Tables are easier: a walk-through the first time (and again from the three dots, "Show me how"), tick boxes instead of Yes/No, columns that fit a phone, and "Rename or change column" in plain words.
 - Due-date reminders for To-do and Study plan tables, around 9 in the morning.

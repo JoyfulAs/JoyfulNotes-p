@@ -101,6 +101,11 @@ Check each on a phone (portrait) and a tablet (portrait and landscape):
 - The eraser button on the bar toggles between eraser and pen.
 - Turn on "Ruler" under "Customize the top bar": the bar shows a ruler icon that lights up when the ruler is on.
 
+## 0.915 (latest)
+- Calculator: on an empty line press the power key. Two places appear; type the number, press the right arrow, type the power.
+- Compress a file from the reader and from PDF tools. Compare the guess beside the level with the real size.
+- Look through every theme in Settings, light and dark.
+
 ## 0.915
 - [ ] Change a pen colour and a highlighter colour (hold a dot), close the app, open another PDF: both are kept
 - [ ] Hold a part of a table and choose a colour; turn on reminders; close and reopen the table

@@ -34,6 +34,7 @@ import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.UUID
 import java.util.concurrent.Callable
+import java.util.concurrent.CancellationException
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
@@ -267,6 +268,69 @@ object PdfTools {
         }
         return report
     }
+
+    /** How many pictures and pages [estimate] really squeezes to guess the rest. */
+    private const val SAMPLE_PICTURES = 6
+    private const val SAMPLE_PAGES = 3
+
+    /**
+     * A guess of the size [compress] would give at each level, without writing anything: a few of the
+     * biggest pictures (and for Maximum a few heavy pages) are squeezed for real, and the rest are taken
+     * to shrink by the same share.
+     */
+    fun estimate(
+        input: File,
+        /** Called between steps; throwing from it stops the work. */
+        check: () -> Unit = {},
+    ): Map<CompressLevel, Long> = load(input).use { doc ->
+        val size = input.length()
+        val all = findPictures(doc, 40_000).slots.sortedByDescending { it.image.cosObject.length }
+        CompressLevel.entries.associateWith { level ->
+            check()
+            val smallest = if (level.rasterizes) 40_000 else 200_000
+            val slots = all.filter { it.image.width.toLong() * it.image.height >= smallest }
+            var before = 0L
+            var after = 0L
+            // The biggest ones and a spread of the others, so that one odd picture does not decide.
+            val step = maxOf(1, slots.size / (SAMPLE_PICTURES / 2))
+            val sample = (slots.take(SAMPLE_PICTURES / 2) + slots.filterIndexed { i, _ -> i % step == step / 2 }).distinct()
+            sample.forEach { slot ->
+                check()
+                val original = slot.image.cosObject.length
+                val made = prepare(slot, level)?.let { runCatching { squeeze(it, level) }.getOrNull() }
+                before += original
+                after += made?.size?.toLong() ?: original
+            }
+            val share = if (before > 0L) after.toDouble() / before else 1.0
+            var saved = (slots.sumOf { it.image.cosObject.length } * (1 - share)).toLong()
+            if (level.rasterizes) saved += pagesSaving(input, doc, level, share, check)
+            (size - saved).coerceIn(size / 50, size)
+        }
+    }
+
+    /** What Maximum would save on top, by turning heavy pages into pictures. */
+    private fun pagesSaving(
+        input: File, doc: PDDocument, level: CompressLevel, share: Double, check: () -> Unit,
+    ): Long = runCatching {
+        val budgets = pageWeights(doc)
+        val heavy = budgets.indices.filter { budgets[it] >= LIGHT_PAGE && onlyLinks(doc.getPage(it)) }
+        if (heavy.isEmpty()) return 0L
+        val step = maxOf(1, heavy.size / SAMPLE_PAGES)
+        var before = 0.0
+        var after = 0.0
+        ParcelFileDescriptor.open(input, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+            PdfRenderer(fd).use { renderer ->
+                for (i in heavy.filterIndexed { n, _ -> n % step == 0 }.take(SAMPLE_PAGES)) {
+                    check()
+                    val squeezed = budgets[i] * share
+                    val pictured = encodePage(renderPage(renderer, i, BILEVEL_SIDE), level).bytes.size
+                    before += squeezed
+                    after += if (pictured < squeezed * 0.85) pictured.toDouble() else squeezed
+                }
+            }
+        }
+        if (before <= 0.0) 0L else (heavy.sumOf { budgets[it] } * share * (1 - after / before)).toLong()
+    }.getOrElse { if (it is CancellationException) throw it else 0L }
 
     private class Squeezed(val found: Int, val shrunk: Int, val skipped: Int)
 

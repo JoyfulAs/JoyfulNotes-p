@@ -1,6 +1,5 @@
 package app.inkpdf.ui
 
-import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,24 +28,24 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -57,9 +56,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.inkpdf.AppViewModel
-import app.inkpdf.ToolResult
-import app.inkpdf.pdf.CompressLevel
-import app.inkpdf.pdf.Savings
 
 enum class PdfTool(
     val english: String, val arabic: String, val icon: ImageVector,
@@ -137,6 +133,11 @@ fun ToolsScreen(model: AppViewModel) {
         ToolSaver(model)
         return
     }
+    // Compress has pages of its own, the same ones as "Compress file" in the reader.
+    if (chosen == PdfTool.COMPRESS && (model.toolInputs.isNotEmpty() || model.toolResult?.compare != null)) {
+        CompressTool(model)
+        return
+    }
     // Tiles are about 150 dp wide: two across on a phone, five or six on a tablet, never one thin row.
     Centered(BROWSE_WIDTH, Modifier.safeDrawingPadding()) {
         Column(Modifier.fillMaxSize()) {
@@ -190,10 +191,8 @@ private fun ToolTile(icon: ImageVector, label: String, enabled: Boolean, click: 
 private fun ToolOptions(model: AppViewModel) {
     val tool = model.tool ?: return
     val inputs = model.toolInputs
-    if (inputs.isEmpty() || model.busy) return
+    if (inputs.isEmpty() || model.busy || tool == PdfTool.COMPRESS) return
     var text by remember(tool, inputs) { mutableStateOf("") }
-    var level by remember(tool, inputs) { mutableStateOf(CompressLevel.RECOMMENDED) }
-    val context = LocalContext.current
     val pages = tool == PdfTool.REMOVE_PAGES || tool == PdfTool.EXTRACT_PAGES
     val password = tool == PdfTool.PROTECT || tool == PdfTool.UNLOCK
     AlertDialog(
@@ -243,41 +242,6 @@ private fun ToolOptions(model: AppViewModel) {
                     Text(tr("Choose at least two PDFs.", "اختر ملفين على الأقل."),
                         color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                 }
-                if (tool == PdfTool.COMPRESS) {
-                    val size = remember(inputs) { model.sizeOf(inputs.first()) }
-                    if (size != null) {
-                        Text(
-                            tr("Size now: ", "الحجم الحالي: ") + Formatter.formatFileSize(context, size),
-                            Modifier.padding(top = 12.dp), fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                    CompressLevel.entries.forEach { option ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable { level = option }.padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = level == option, onClick = { level = option })
-                            Column(Modifier.padding(start = 4.dp)) {
-                                Text(levelName(option))
-                                Text(levelHint(option), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-                    Text(
-                        if (level == CompressLevel.MAXIMUM) {
-                            tr(
-                                "Pages with little picture weight keep their real text. Bookmarks and links are lost.",
-                                "الصفحات قليلة الصور تحتفظ بنصها الحقيقي. تضيع الإشارات المرجعية والروابط.",
-                            )
-                        } else {
-                            tr(
-                                "Only the pictures get smaller. Text stays sharp and searchable.",
-                                "الصور فقط تصبح أصغر. النص يبقى واضحاً وقابلاً للبحث.",
-                            )
-                        },
-                        Modifier.padding(top = 8.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
                 if (pages) {
                     OutlinedTextField(
                         text, { text = it }, Modifier.fillMaxWidth().padding(top = 12.dp), singleLine = true,
@@ -296,7 +260,7 @@ private fun ToolOptions(model: AppViewModel) {
         },
         confirmButton = {
             TextButton(
-                onClick = { model.runTool(if (tool == PdfTool.COMPRESS) level.name else text) },
+                onClick = { model.runTool(text) },
                 enabled = when {
                     tool == PdfTool.MERGE -> inputs.size >= 2
                     pages -> text.isNotBlank()
@@ -309,102 +273,66 @@ private fun ToolOptions(model: AppViewModel) {
     )
 }
 
+/** Choosing how hard, waiting, and the preview of what came out. */
 @Composable
-private fun levelName(level: CompressLevel) = when (level) {
-    CompressLevel.LIGHT -> tr("Light", "خفيف")
-    CompressLevel.RECOMMENDED -> tr("Recommended", "موصى به")
-    CompressLevel.SMALLEST -> tr("Smaller", "أصغر")
-    CompressLevel.MAXIMUM -> tr("Maximum", "أقصى ضغط")
+private fun CompressTool(model: AppViewModel) {
+    val result = model.toolResult?.takeIf { it.compare != null }
+    val uri = model.toolInputs.firstOrNull()
+    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) {
+        // Backing out of "where to save" returns to the preview instead of throwing the file away.
+        if (it != null) model.saveToolResult(it)
+    }
+    val name = result?.name ?: uri?.let { remember(it) { model.nameOf(it) } }.orEmpty()
+    val close: () -> Unit = {
+        model.toolInputs = emptyList()
+        if (result != null) model.saveToolResult(null)
+    }
+    CompressPage(tr("Compress PDF", "ضغط PDF"), name, { if (!model.busy) close() }) {
+        val compare = result?.compare
+        when {
+            model.busy -> Waiting(model.progress ?: 0f, null)
+            result != null && compare != null -> {
+                Compared(result.before, result.after, compare.first, compare.second)
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                    Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
+                ) {
+                    val pictured = result.report?.pagesAsPictures ?: 0
+                    if (pictured > 0) {
+                        Explain(
+                            tr(
+                                "Some pages became pictures, so their text can no longer be selected.",
+                                "تحولت بعض الصفحات إلى صور، فلا يمكن تحديد نصها.",
+                            ),
+                        )
+                    }
+                    Button({ saver.launch(result.name) }, Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                        Text(tr("Save compressed PDF", "حفظ الملف المضغوط"), fontSize = 16.sp)
+                    }
+                    TextButton(close) { Text(tr("Discard", "تجاهل")) }
+                }
+            }
+            uri != null -> {
+                val size = remember(uri) { model.sizeOf(uri) }
+                val guess by produceState<Guess>(Guess.Working, uri) { value = Guess.of(model.estimateCompress(uri)) }
+                Levels(size, guess, null) { model.runTool(it.name) }
+            }
+        }
+    }
 }
 
-@Composable
-private fun levelHint(level: CompressLevel) = when (level) {
-    CompressLevel.LIGHT -> tr("Pictures stay very sharp", "تبقى الصور شديدة الوضوح")
-    CompressLevel.RECOMMENDED -> tr("Much smaller, still clear on screen", "أصغر بكثير وواضحة على الشاشة")
-    CompressLevel.SMALLEST -> tr("Pictures a little softer; text stays real", "الصور أقل حدة قليلاً والنص يبقى حقيقياً")
-    CompressLevel.MAXIMUM -> tr(
-        "Smallest file. Takes longer. Some pages become pictures, so their text cannot be selected",
-        "أصغر ملف ويستغرق وقتاً أطول. قد تصبح بعض الصفحات صوراً فلا يمكن تحديد نصها",
-    )
-}
-
-/** Once a result is ready, asks where to save it. Compress first shows how much smaller the file became. */
+/** Once a result is ready, asks where to save it. Compress has its own preview page instead. */
 @Composable
 private fun ToolSaver(model: AppViewModel) {
     val result = model.toolResult ?: return
+    if (result.compare != null) return
     val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(result.tool.output)) {
         model.saveToolResult(it)
     }
-    val summary = result.tool == PdfTool.COMPRESS && result.before > 0L
-    var ready by remember(result) { mutableStateOf(!summary) }
-    LaunchedEffect(result, ready) {
-        if (ready && !result.asked) {
+    LaunchedEffect(result) {
+        if (!result.asked) {
             result.asked = true
             saver.launch(result.name)
         }
     }
-    if (!ready) {
-        CompressSummary(result, save = { ready = true }, discard = { model.saveToolResult(null) })
-    }
-}
-
-@Composable
-private fun CompressSummary(result: ToolResult, save: () -> Unit, discard: () -> Unit) {
-    val context = LocalContext.current
-    val saving = Savings(result.before, result.after)
-    AlertDialog(
-        onDismissRequest = discard,
-        title = { Text(tr("Compressed", "تم الضغط")) },
-        text = {
-            Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-                Text(
-                    tr("Before: ", "قبل: ") + Formatter.formatFileSize(context, result.before),
-                    fontSize = 18.sp, textAlign = TextAlign.Center,
-                )
-                Text(
-                    tr("After: ", "بعد: ") + Formatter.formatFileSize(context, result.after),
-                    fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
-                )
-                Text(
-                    tr("Reduced by ", "تم تقليل ") + Formatter.formatFileSize(context, saving.saved) + " (${saving.percent}%)",
-                    color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
-                )
-                val report = result.report
-                if (report != null && report.pagesAsPictures > 0) {
-                    Text(
-                        tr(
-                            "${report.pagesAsPictures} of ${report.pages} pages became pictures. The other pages keep their real text.",
-                            "${report.pagesAsPictures} من ${report.pages} صفحة أصبحت صوراً. بقية الصفحات تحتفظ بنصها الحقيقي.",
-                        ),
-                        fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
-                    )
-                } else {
-                    Text(
-                        tr("Your text is untouched. Only pictures were made smaller.", "النص لم يتغير. الصور فقط أصبحت أصغر."),
-                        fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
-                    )
-                    if (report != null) {
-                        Text(
-                            tr(
-                                "Pictures made smaller: ${report.shrunk} of ${report.pictures}.",
-                                "الصور التي صغّرناها: ${report.shrunk} من ${report.pictures}.",
-                            ),
-                            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
-                        )
-                        if (report.skipped > 0) {
-                            Text(
-                                tr(
-                                    "${report.skipped} could not be made smaller (for example print-style CMYK pictures). Try Maximum for the smallest file.",
-                                    "تعذّر تصغير ${report.skipped} (مثل صور CMYK المخصصة للطباعة). جرّب أقصى ضغط للحصول على أصغر ملف.",
-                                ),
-                                fontSize = 13.sp, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center,
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = save) { Text(tr("Save", "حفظ")) } },
-        dismissButton = { TextButton(onClick = discard) { Text(tr("Discard", "تجاهل")) } },
-    )
 }

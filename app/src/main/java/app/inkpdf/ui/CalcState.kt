@@ -121,8 +121,9 @@ class CalcState {
 
     fun template(kind: Template, carries: Boolean = false, first: String? = null) {
         begin(carries)
-        input.template(kind)
-        if (first != null) {
+        // x² and x⁻¹ bring their power with them; a cube root brings its 3 and waits under the sign.
+        input.template(kind, first.takeIf { kind == Template.POWER })
+        if (first != null && kind != Template.POWER) {
             first.forEach { input.type(it.toString()) }
             input.right()
         }

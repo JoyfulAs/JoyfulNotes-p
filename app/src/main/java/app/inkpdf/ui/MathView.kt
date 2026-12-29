@@ -106,6 +106,7 @@ private fun Shape(box: Item.Box, cursor: MathRow?, index: Int, size: Float, ink:
 
     androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(1.dp)) {
         when (box.kind) {
+            Template.BASE -> place(0)
             Template.FRACTION -> Stacked(ink, { place(0, size * 0.85f) }, { place(1, size * 0.85f) })
             Template.MIXED -> {
                 place(0)
