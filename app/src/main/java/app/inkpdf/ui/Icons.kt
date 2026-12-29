@@ -18,6 +18,20 @@ private fun line(path: String): ImageVector = ImageVector.Builder(
     strokeLineJoin = StrokeJoin.Round,
 ).build()
 
+/** A round-cornered shape with a light wash inside, for the keys that take something away. */
+private fun soft(outline: String, inside: String): ImageVector = ImageVector.Builder(
+    defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f,
+).addPath(
+    pathData = addPathNodes(outline),
+    fill = SolidColor(Color.Black), fillAlpha = 0.16f,
+    stroke = SolidColor(Color.Black), strokeLineWidth = 1.7f,
+    strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
+).addPath(
+    pathData = addPathNodes(inside),
+    stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f,
+    strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
+).build()
+
 /** The line icons of the web version. */
 object InkIcons {
     val Read = line("M9 11V5.5a1.5 1.5 0 0 1 3 0V11m0-1.5a1.5 1.5 0 0 1 3 0V12m0-1.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.7L4 14.5a1.5 1.5 0 0 1 2.4-1.7L9 15")
@@ -89,7 +103,10 @@ object InkIcons {
     val AlignMiddle = line("M4 6h16M7 10h10M4 14h16M7 18h10")
     val AlignEnd = line("M4 6h16M10 10h10M4 14h16M10 18h10")
     val Mic = line("M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3M9 21h6")
-    val Trash = line("M4 7h16M10 7V4h4v3M6 7l1 13h10l1-13M10 11v5M14 11v5")
+    val Trash = soft(
+        "M6.2 7h11.6l-.8 10.8a2.6 2.6 0 0 1-2.6 2.4H9.6A2.6 2.6 0 0 1 7 17.8z",
+        "M4.5 7h15M9.3 6.6v-.4a2.2 2.2 0 0 1 2.2-2.2h1a2.2 2.2 0 0 1 2.2 2.2v.4M10.3 11v5M13.7 11v5",
+    )
     val Bookmark = line("M6 3h12v18l-6-4-6 4z")
     val Speaker = line("M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11")
     val Pin = line("M9 3h6l-1 7 4 3v2H6v-2l4-3zM12 15v6")
@@ -100,5 +117,9 @@ object InkIcons {
     val Compress = line("M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5")
     val Fonts = line("M2.5 19L8 5l5.5 14M4.7 14h6.6M21.5 12.5v6.5M21.5 14a3.3 3.3 0 1 0 0 3.5")
     val Autograph = line("M3 14c3-7 6-9 6.5-6S7 15 9 15s3-5 4.500-4s0 4 2 4s2.500-2 5.500-2M3 20h18")
-    val Backspace = line("M9 6h11v12H9l-6-6zM12.5 9.5l5 5m0-5-5 5")
+    /** Takes back one thing: a rounded key pointing back, with a cross in it. */
+    val Backspace = soft(
+        "M9.4 5.5H18a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H9.4a3 3 0 0 1-2.3-1.1l-3.4-4.1a2 2 0 0 1 0-2.6l3.4-4.1a3 3 0 0 1 2.3-1.1z",
+        "M11.6 9.6l4.8 4.8M16.4 9.6l-4.8 4.8",
+    )
 }

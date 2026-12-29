@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -203,7 +204,7 @@ internal fun Keys(model: AppViewModel, flat: Boolean, actions: @Composable () ->
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val tall = maxHeight
-            val screen = (tall * 0.22f).coerceIn(if (simple) 60.dp else 72.dp, if (simple) 100.dp else 120.dp)
+            val screen = (tall * if (simple) 0.3f else 0.22f).coerceIn(if (simple) 92.dp else 72.dp, 120.dp)
             val row = if (flat) (tall - 6.dp) / count else minOf((tall - screen - 4.dp) / count, if (simple) 40.dp else 56.dp)
 
             @Composable
@@ -417,25 +418,8 @@ internal fun KeyArt(kind: String, ink: Color, s: Float) {
                 Slot(ink, 8 * s, 9 * s)
                 Mark("dx", ink, 11 * s)
             }
-            // The key that takes back one thing: the outline of an arrow-shaped key with a fine cross in it.
-            "delete" -> Canvas(Modifier.size((26 * s).dp, (18 * s).dp)) {
-                val unit = size.width / 26
-                val line = Stroke(1.5f * unit, cap = StrokeCap.Round, join = StrokeJoin.Round)
-                val shape = Path().apply {
-                    moveTo(1.5f * unit, size.height / 2)
-                    lineTo(8.5f * unit, 1.5f * unit)
-                    lineTo(size.width - 1.5f * unit, 1.5f * unit)
-                    lineTo(size.width - 1.5f * unit, size.height - 1.5f * unit)
-                    lineTo(8.5f * unit, size.height - 1.5f * unit)
-                    close()
-                }
-                drawPath(shape, ink, style = line)
-                val x = 16f * unit
-                val y = size.height / 2
-                val arm = 3.2f * unit
-                drawLine(ink, Offset(x - arm, y - arm), Offset(x + arm, y + arm), 1.5f * unit, StrokeCap.Round)
-                drawLine(ink, Offset(x + arm, y - arm), Offset(x - arm, y + arm), 1.5f * unit, StrokeCap.Round)
-            }
+            // The same key that takes back one thing everywhere in the app.
+            "delete" -> Icon(InkIcons.Backspace, null, Modifier.size((24 * s).dp), ink)
             // The cursor arrows and the tick, as strokes rather than filled shapes.
             "up", "down", "left", "right", "check" -> Canvas(Modifier.size((14 * s).dp, (14 * s).dp)) {
                 val unit = size.width / 14

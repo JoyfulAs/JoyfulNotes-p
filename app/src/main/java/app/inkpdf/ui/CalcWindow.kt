@@ -84,7 +84,7 @@ fun BoxScope.CalculatorWindow(model: AppViewModel, open: OpenBook, state: Viewer
         val simple = model.settings.calcSimple
         // The smallest the window can be made; every key is still in sight at this size.
         val least = if (simple) 220f else 260f
-        val low = if (simple) 320f else 400f
+        val low = if (simple) 340f else 400f
         val margin = 6f
         fun fit(v: Float, least: Float, most: Float) = v.coerceIn(minOf(least, most), most)
         val wide = if (docked) 360f else fit(
@@ -92,7 +92,7 @@ fun BoxScope.CalculatorWindow(model: AppViewModel, open: OpenBook, state: Viewer
             least, across - 2 * margin,
         )
         val tall = if (docked) down else fit(
-            calc.tall ?: if (flat) down - 2 * margin else if (calc.expanded) 720f else if (simple) 350f else 540f,
+            calc.tall ?: if (flat) down - 2 * margin else if (calc.expanded) 720f else if (simple) 400f else 540f,
             low, down - 2 * margin,
         )
         // It opens low on a phone, so the top of the page stays readable, and at the side of a tablet.

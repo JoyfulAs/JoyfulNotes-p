@@ -510,6 +510,17 @@ for key in ("AC", "7", "÷", "2", "Equals"):
     tap(key)
 find("Answer 3.5")
 layout("8f-simple")
+# A power and a fraction must be whole on the small screen.
+for key in ("AC", "5", "Power", "3"):
+    tap(key)
+layout("8f-simple-power")
+tap("Equals")
+find("Answer 125")
+layout("8f-simple-answer")
+for key in ("AC", "Fraction", "3", "Down", "4", "Equals"):
+    tap(key)
+find("Answer 0.75")
+layout("8f-simple-fraction")
 # Every key but the five left out, and no phone keyboard anywhere in the calculator.
 for key in ("Fraction", "SHIFT", "CALC", "MODE", "Power"):
     find(key)

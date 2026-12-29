@@ -1,4 +1,6 @@
 ## New in 0.915
+- Small calculator: powers, roots and fractions now show whole on its screen, which is also taller.
+- A softer delete key and bin, the same everywhere in the app.
 - The power key on an empty line now gives a square for the number as well as the small one for the power.
 - Compressing: each of the four levels shows about how big the file will be before you choose, sizes are shown in MB, and "Compress PDF" in PDF tools has the same preview as "Compress file".
 - Darker looks redone: quieter backgrounds, clearer cards and one colour each. Chalkboard is now "Pine". Sage and Harbour are cleaner too.
