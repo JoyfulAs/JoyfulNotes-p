@@ -4,7 +4,10 @@
 never reached `main`. **Not merged, not released.** The user is trying the APK and will decide about merging.
 Do not merge or publish until the user asks. After a merge, publishing is a separate step.
 
-Not covered by the device test: tape self-test, sending a piece to the other PDF, the scanner magnifier,
+Open question (2026-12-29): the user says changed bar colours are lost after closing the app. The code saves
+them and it has not been reproduced; an emulator check stopped the emulator at the long press, so it was removed.
+
+Not covered by the device test: bar colour persistence, tape self-test, sending a piece to the other PDF, the scanner magnifier,
 reminders, automatic backup, the new looks. TESTING.md lists the checks by hand.
 Known: if the app is killed during a self-test, the tool stays on Read. Older versions cannot read tested
 tape, sent pieces or the new table settings.

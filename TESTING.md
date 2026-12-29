@@ -102,6 +102,11 @@ Check each on a phone (portrait) and a tablet (portrait and landscape):
 - Turn on "Ruler" under "Customize the top bar": the bar shows a ruler icon that lights up when the ruler is on.
 
 ## 0.915
+- [ ] Change a pen colour and a highlighter colour (hold a dot), close the app, open another PDF: both are kept
+- [ ] Hold a part of a table and choose a colour; turn on reminders; close and reopen the table
+- [ ] Table Preview tab shows the printed pages
+- [ ] Two pages side by side meet with no gap; writing works on both
+- [ ] Second PDF picker lists covers and no tables
 - [ ] Table: the walk-through appears once; totals match by hand, on screen and on the printed page
 - [ ] To-do table with a date for tomorrow: a reminder arrives around 9; ticking the row stops it
 - [ ] Cover two answers with tape, Self-test: green and red stay after reopening; review only the misses
