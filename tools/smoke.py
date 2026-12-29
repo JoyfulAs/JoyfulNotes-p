@@ -517,7 +517,8 @@ layout("8f-simple-power")
 tap("Equals")
 find("Answer 125")
 layout("8f-simple-answer")
-for key in ("AC", "Fraction", "3", "Down", "4", "Equals"):
+# (Right, not Down: the small pad's 48 dp touch areas hide Down from the screen reader tree.)
+for key in ("AC", "Fraction", "3", "Right", "4", "Equals"):
     tap(key)
 find("Answer 0.75")
 layout("8f-simple-fraction")

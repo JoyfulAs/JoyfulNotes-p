@@ -1,7 +1,7 @@
 ## New in 0.915
 - Small calculator: powers, roots and fractions now show whole on its screen, which is also taller.
 - A softer delete key, the same on every number pad, with a bin to choose instead in Settings.
-- Small calculator: the down arrow can be pressed again.
+- Small calculator: the arrows no longer share any space.
 - The power key on an empty line now gives a square for the number as well as the small one for the power.
 - Compressing: sizes are shown in MB, and "Compress PDF" in PDF tools has the same preview as "Compress file".
 - Darker looks redone: quieter backgrounds, clearer cards and one colour each. Chalkboard is now "Pine". Sage and Harbour are cleaner too.
