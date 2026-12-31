@@ -116,6 +116,9 @@ class SideBook(
 /** One picture on its way to becoming a page, with how it is to be cut and turned. */
 data class ImagePage(val uri: Uri, val edit: ImageEdit = ImageEdit())
 
+/** A title in English and Arabic, and the name or place it went to. */
+class Done(val title: Pair<String, String>, val detail: String)
+
 /** A finished PDF tool result waiting to be saved. */
 class ToolResult(
     val tool: PdfTool, val file: File, val name: String, val before: Long = 0L, val after: Long = 0L,
@@ -182,6 +185,12 @@ class AppViewModel @Inject constructor(
         }
     }
     var message by mutableStateOf<Pair<String, String>?>(null) // English, Arabic
+    /** Something was just written to the phone: said large, so it is not missed. */
+    var done by mutableStateOf<Done?>(null)
+
+    private fun saved(english: String, arabic: String, detail: String = "") {
+        done = Done(english to arabic, detail)
+    }
     var hint by mutableStateOf<Hint?>(null)
         private set
     var rtl by mutableStateOf(false)
@@ -426,12 +435,12 @@ class AppViewModel @Inject constructor(
         flush()
         busy = true
         viewModelScope.launch {
-            message = try {
+            try {
                 withContext(Dispatchers.IO) { library.backUp(target, settings.snapshot()) }
                 settings.lastBackup = today().toInt()
-                "Backup saved." to "تم حفظ النسخة الاحتياطية."
+                saved("Backup saved", "تم حفظ النسخة الاحتياطية")
             } catch (e: Throwable) {
-                "The backup could not be saved." to "تعذر حفظ النسخة الاحتياطية."
+                message = "The backup could not be saved." to "تعذر حفظ النسخة الاحتياطية."
             }
             busy = false
         }
@@ -757,7 +766,7 @@ class AppViewModel @Inject constructor(
                 busy = false
             }
             if (done) {
-                message = "Compressed." to "تم الضغط."
+                saved("Compressed and saved", "تم الضغط والحفظ")
                 load { checkNotNull(library.book(id)) }
             }
         }
@@ -775,7 +784,7 @@ class AppViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val copy = withContext(Dispatchers.IO) { library.addCompressedCopy(current.book.id, ready.file, suffix) }
-                message = "Saved as “${copy.name}” in your library." to "حُفظ باسم «${copy.name}» في مكتبتك."
+                saved("Saved in your library", "حُفظ في مكتبتك", copy.name)
             } catch (e: Throwable) {
                 message = "Could not save the copy." to "تعذر حفظ النسخة."
             } finally {
@@ -810,7 +819,7 @@ class AppViewModel @Inject constructor(
                     .isSuccess.also { result.file.delete() }
             }
             if (ok && result.tool == PdfTool.IMAGES_TO_PDF) imagePages = emptyList()
-            message = if (ok) "Saved." to "تم الحفظ." else "The file could not be saved." to "تعذر حفظ الملف."
+            if (ok) saved("File saved", "تم حفظ الملف") else message = "The file could not be saved." to "تعذر حفظ الملف."
             busy = false
         }
     }
@@ -955,13 +964,7 @@ class AppViewModel @Inject constructor(
                 val doc: PdfDoc
                 val saved: Map<Int, PageMarks>
                 val marked: List<BookmarkEntity>
-                val fields: List<FormField>
                 withContext(Dispatchers.IO) {
-                    // Locked files are read as they are: no form filling or export.
-                    fields = if (password == null) fieldsOf(book.id, book.plan) else emptyList()
-                    if (fields.isNotEmpty() && !library.filled(book.id).exists()) {
-                        runCatching { writeFilled(book.id, book.plan, library.formValues(book.id)) }
-                    }
                     doc = PdfDoc.open(getApplication<Application>(), library.current(book.id, book.plan), password)
                     saved = library.loadMarks(book.id)
                     marked = library.bookmarks(book.id)
@@ -972,7 +975,6 @@ class AppViewModel @Inject constructor(
                 rtl = direction(book)
                 page = book.page.coerceIn(0, (doc.pageCount - 1).coerceAtLeast(0))
                 val session = Session(TextLayer(doc))
-                session.fields = fields
                 val counted = book.copy(pages = doc.pageCount)
                 library.opened(book.id, doc.pageCount)
                 // Each book comes back the way it was being viewed.
@@ -981,6 +983,8 @@ class AppViewModel @Inject constructor(
                 open = OpenBook(counted, doc, session, locked = password != null)
                 keepTab(book.id)
                 editingPages = editPagesAfter && password == null
+                // Locked files are read as they are: no form filling or export.
+                if (password == null) findFields(book, session)
             } catch (e: PasswordRequired) {
                 passwordRequest = found?.let { PasswordRequest(it, e.wrong) }
             } catch (e: Exception) {
@@ -988,6 +992,39 @@ class AppViewModel @Inject constructor(
             } finally {
                 busy = false
             }
+        }
+    }
+
+    /**
+     * Looking for form fields means reading the whole file, so it waits until the book is on screen.
+     * A file once found to have none is not read again.
+     */
+    private fun findFields(book: Book, session: Session) = viewModelScope.launch {
+        val found = withContext(Dispatchers.IO) {
+            runCatching {
+                if (library.hasNoForm(book.id, book.plan)) return@runCatching null
+                val fields = fieldsOf(book.id, book.plan)
+                if (fields.isEmpty()) {
+                    library.noteNoForm(book.id, book.plan)
+                    return@runCatching null
+                }
+                // The first time, the file is shown again with its fields drawn in.
+                val redrawn = !library.filled(book.id).exists() &&
+                    runCatching { writeFilled(book.id, book.plan, library.formValues(book.id)) }.isSuccess
+                fields to if (redrawn) PdfDoc.open(getApplication<Application>(), library.filled(book.id)) else null
+            }.getOrNull()
+        } ?: return@launch
+        val (fields, doc) = found
+        val current = open
+        if (current == null || current.session !== session) {
+            doc?.close()
+            return@launch
+        }
+        session.fields = fields
+        if (doc != null) {
+            session.text.doc = doc
+            open = OpenBook(current.book, doc, session, locked = current.locked)
+            current.doc.close()
         }
     }
 
@@ -1017,7 +1054,8 @@ class AppViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val found = withContext(Dispatchers.IO) {
-                    val fields = fieldsOf(book.id, book.plan)
+                    val fields = if (library.hasNoForm(book.id, book.plan)) emptyList() else fieldsOf(book.id, book.plan)
+                    if (fields.isEmpty()) library.noteNoForm(book.id, book.plan)
                     if (fields.isNotEmpty() && !library.filled(book.id).exists()) {
                         runCatching { writeFilled(book.id, book.plan, library.formValues(book.id)) }
                     }
@@ -1227,7 +1265,7 @@ class AppViewModel @Inject constructor(
                 file.inputStream().use { it.copyTo(out) }
             }
         }
-        message = "Exported." to "تم التصدير."
+        saved("PDF saved", "تم حفظ الملف")
     }
 
     fun shareTablePdf(look: Look, use: (Uri, String) -> Unit) = tablePdf(look) { file, name ->
@@ -1411,18 +1449,25 @@ class AppViewModel @Inject constructor(
         canRedo = history.canRedo
     }
 
-    /** Writes the phone copy now rather than in a moment, as the tools are leaving this book. */
+    /** Ink is saved into PDFs that came from somewhere; a book of your own has no other file. */
+    private fun savesInk(current: OpenBook): Boolean {
+        val source = current.book.source
+        if (current.book.isNote || current.locked) return false
+        if (!source.startsWith("content:") && !source.startsWith("file:")) return false
+        return settings.inkIntoFile || !isOnPhone(source)
+    }
+
+    /** Saves now rather than in a moment, as the tools are leaving this book. */
     private fun copyOnLeaving(current: OpenBook) {
         keepJob?.cancel()
         val generation = ++keepGeneration
-        val shouldCopy = keepDirty && !current.book.isNote && !current.locked &&
-            !isOnPhone(current.book.source)
-        if (shouldCopy) {
+        if (keepDirty && savesInk(current)) {
             val copy = marks.toMap()
             viewModelScope.launch { copyToPhone(current, copy, generation) }
         }
         // Dirty state belongs to this book only; never carry it into the next one.
         keepDirty = false
+        toldAboutCopy.remove(current.book.id)
     }
 
     private var keepJob: Job? = null
@@ -1432,12 +1477,13 @@ class AppViewModel @Inject constructor(
     private val toldAboutCopy = mutableSetOf<String>()
 
     /**
-     * A PDF that was not on the phone when it was opened (cloud storage, mail, chat) gets a copy with its
-     * ink in Documents/JoyfulNotes a few seconds after you stop writing, and again when you close it.
+     * A few seconds after you stop writing, and again when you close the book, the ink is saved into
+     * the PDF itself under its own name. Where that file cannot be written, the same name goes to
+     * Documents/JoyfulNotes instead.
      */
     private fun keepOnPhone() {
         val current = open ?: return
-        if (current.book.isNote || current.locked || isOnPhone(current.book.source)) return
+        if (!savesInk(current)) return
         keepDirty = true
         val generation = ++keepGeneration
         keepJob?.cancel()
@@ -1459,30 +1505,38 @@ class AppViewModel @Inject constructor(
     ) = keepCopyMutex.withLock {
         if (generation != keepGeneration) return@withLock
         val app = getApplication<Application>()
-        val saved = withContext(Dispatchers.IO) {
+        val id = current.book.id
+        // True: into the file itself. False: beside it, in Documents. Null: not saved.
+        val inPlace = withContext(NonCancellable + Dispatchers.IO) {
             runCatching {
                 val temp = File.createTempFile("keep", ".pdf", app.cacheDir)
                 try {
                     if (!makeExport(current, copy, false, temp)) return@runCatching null
                     if (generation != keepGeneration) return@runCatching null
+                    // Filled forms and moved pages would change the original for good, so they go beside it.
+                    val onlyInk = current.book.plan.isEmpty() && !library.filled(id).exists()
+                    if (settings.inkIntoFile && onlyInk && library.writeIntoOriginal(id, current.book.source, temp)) {
+                        return@runCatching true
+                    }
                     val base = current.book.name.replace(Regex("(?i)\\.pdf$"), "").replace('/', '-').replace('\\', '-')
                         .take(100).ifBlank { "document" }
-                    PhoneCopy.write(app, current.book.id, "$base-ink.pdf", temp)
+                    PhoneCopy.write(app, id, "$base.pdf", temp) ?: return@runCatching null
+                    library.noteSavedAs(id, temp)
+                    false
                 } finally {
                     temp.delete()
                 }
             }.getOrNull()
         }
-        if (saved != null && generation == keepGeneration) {
+        if (inPlace != null && generation == keepGeneration) {
             keepDirty = false
-            if (toldAboutCopy.add(current.book.id)) {
-                message = "Saved a copy on your phone in ${PhoneCopy.location(app)}." to
-                    "تم حفظ نسخة على هاتفك في ${PhoneCopy.location(app)}."
+            if (toldAboutCopy.add(id)) {
+                if (inPlace) saved("Saved into your file", "حُفظ داخل ملفك", current.book.name)
+                else saved("Saved on your phone", "حُفظ على هاتفك", PhoneCopy.location(app) + " · " + current.book.name)
             }
         }
     }
 
-    /** Each finished change is written straight away, one page at a time. */
     private fun save(pageIndex: Int, value: PageMarks) {
         val id = open?.book?.id ?: return
         library.savePage(id, pageIndex, value)
@@ -1550,7 +1604,7 @@ class AppViewModel @Inject constructor(
         val copy = marks.toMap()
         busy = true
         viewModelScope.launch {
-            message = try {
+            try {
                 val ok = withContext(Dispatchers.IO) {
                     val app = getApplication<Application>()
                     val temp = File.createTempFile("export", ".pdf", app.cacheDir)
@@ -1560,16 +1614,17 @@ class AppViewModel @Inject constructor(
                             app.contentResolver.openOutputStream(target, "wt")!!.use { out ->
                                 temp.inputStream().use { copy(it, out, temp.length()) }
                             }
+                            if (!onlyMarked) library.noteSavedAs(current.book.id, temp)
                         }
                         any
                     } finally {
                         temp.delete()
                     }
                 }
-                if (ok) "Exported." to "تم التصدير."
-                else "No page has ink or notes yet." to "لا توجد صفحة عليها رسم أو ملاحظات بعد."
+                if (ok) saved("PDF saved", "تم حفظ الملف", current.book.name)
+                else message = "No page has ink or notes yet." to "لا توجد صفحة عليها رسم أو ملاحظات بعد."
             } catch (e: Throwable) { // includes running out of memory on very large files
-                "Export failed. Encrypted or damaged PDFs cannot be exported." to
+                message = "Export failed. Encrypted or damaged PDFs cannot be exported." to
                     "فشل التصدير. لا يمكن تصدير ملفات PDF المشفرة أو التالفة."
             }
             busy = false
@@ -1592,7 +1647,7 @@ class AppViewModel @Inject constructor(
                 val made = withContext(Dispatchers.IO) {
                     val folder = File(context.cacheDir, "shared").apply { mkdirs() }
                     folder.listFiles()?.forEach { it.delete() }
-                    val name = current.book.name.removeSuffix(".pdf").replace(Regex("[^\\p{L}\\p{N} ._-]"), "") + "-ink.pdf"
+                    val name = current.book.name.removeSuffix(".pdf").replace(Regex("[^\\p{L}\\p{N} ._-]"), "").ifBlank { "document" } + ".pdf"
                     val file = File(folder, name)
                     if (makeExport(current, copy, onlyMarked, file)) {
                         FileProvider.getUriForFile(context, context.packageName + ".shared", file) to name
@@ -1770,7 +1825,7 @@ class AppViewModel @Inject constructor(
                     }
                 }.isSuccess
             }
-            message = if (ok) "Image saved" to "تم حفظ الصورة" else "Could not make the image" to "تعذر إنشاء الصورة"
+            if (ok) saved("Picture saved", "تم حفظ الصورة") else message = "Could not make the image" to "تعذر إنشاء الصورة"
         }
     }
 

@@ -18,7 +18,7 @@ object PhoneCopy {
     const val FOLDER = "Documents/JoyfulNotes"
 
     private fun note(context: Context, id: String) =
-        File(File(context.filesDir, "phone-copies").apply { mkdirs() }, id)
+        File(File(context.filesDir, "phone-copies-named").apply { mkdirs() }, id)
 
     /** The location shown to the person using the app. */
     fun location(context: Context): String =

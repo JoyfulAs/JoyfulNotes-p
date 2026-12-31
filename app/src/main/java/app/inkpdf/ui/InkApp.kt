@@ -1,5 +1,6 @@
 package app.inkpdf.ui
 
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.height
@@ -106,6 +107,7 @@ fun InkApp(model: AppViewModel, onDarkChange: (Boolean) -> Unit, onFullScreen: (
                     }
 
                     SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 84.dp))
+                    SavedPop(model.done, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 56.dp)) { model.done = null }
 
                     model.passwordRequest?.let { PasswordDialog(model, it) }
 

@@ -350,7 +350,7 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
             save = { only ->
                 onlyMarked = only
                 model.exportAsking = false
-                exporter.launch(open.book.name.removeSuffix(".pdf") + "-ink.pdf")
+                exporter.launch(open.book.name.removeSuffix(".pdf") + ".pdf")
             },
         )
     }
@@ -768,7 +768,7 @@ private fun ExportDialog(model: AppViewModel, open: OpenBook, dismiss: () -> Uni
         text = {
             Column {
                 Text(
-                    tr("Your ink is drawn into the copy. The file you added is not changed.", "رسوماتك تُدمج في النسخة. الملف الذي أضفته لا يتغير."),
+                    tr("Your ink goes with the PDF, and can still be erased where it is opened.", "تنتقل كتابتك مع الملف، ويمكن مسحها حيث يُفتح."),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 12.dp)) {

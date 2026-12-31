@@ -150,6 +150,9 @@ class PdfDoc private constructor(
             }
             val count = document.getPageCount()
             require(count > 0) { "No pages" }
+            // Asking pdfium for a page's size reads the whole page, so it is done once per file.
+            val kept = PageSizes(File(context.cacheDir, "page-sizes"), file)
+            kept.read(count)?.let { (widths, heights) -> return PdfDoc(document, widths, heights) }
             val widths = ArrayList<Int>(count)
             val heights = ArrayList<Int>(count)
             for (i in 0 until count) {
@@ -158,6 +161,7 @@ class PdfDoc private constructor(
                 heights += (page?.getPageHeightPoint() ?: 0).coerceAtLeast(1)
                 page?.close()
             }
+            kept.write(widths, heights)
             return PdfDoc(document, widths, heights)
         }
     }

@@ -169,6 +169,7 @@ fun About(model: AppViewModel, dark: Boolean, close: () -> Unit) {
                     Option(tr("Full screen", "ملء الشاشة"), settings.fullScreen) { settings.fullScreen = it }
                     Option(tr("Palm guard", "حماية راحة اليد"), settings.palmGuard) { settings.palmGuard = it }
                     Option(tr("Finger tap undo and redo", "التراجع بنقر الأصابع"), settings.fingerUndo) { settings.fingerUndo = it }
+                    Option(tr("Save ink into the PDF file itself", "حفظ الكتابة داخل ملف PDF نفسه"), settings.inkIntoFile) { settings.inkIntoFile = it }
                     Option(tr("Zoom out in full screen", "تصغير الصفحة في ملء الشاشة"), settings.zoomOut) { settings.zoomOut = it }
                     Option(tr("Lock zoom when zoomed", "قفل التكبير"), settings.zoomLock) { settings.zoomLock = it }
                 }

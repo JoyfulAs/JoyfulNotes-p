@@ -1,5 +1,9 @@
 package app.inkpdf.data
 
+import java.io.InputStream
+import app.inkpdf.pdf.takeInk
+import app.inkpdf.pdf.mayHoldInk
+import android.content.Intent
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -199,8 +203,32 @@ class Library @Inject constructor(
                     }
                 }
             }
-            val id = digest.digest().take(16).joinToString("") { "%02x".format(it) }
-            if (!file(id).exists() && !temp.renameTo(file(id))) temp.copyTo(file(id), overwrite = true)
+            val seen = digest.digest().take(16).joinToString("") { "%02x".format(it) }
+            var id = seen
+            var ink: Map<Int, PageMarks>? = null
+            // A file this app saved ink into is still the same book.
+            val own = runCatching { aliasFile(seen).readText().trim() }.getOrNull()
+            if (own != null && file(own).exists() && now { dao.book(own) } != null) {
+                id = own
+            } else if (!file(id).exists()) {
+                if (mayHoldInk(temp)) {
+                    // Saved on another phone: the ink comes off the pages and can be erased again.
+                    val clean = File.createTempFile("clean", ".pdf", context.cacheDir)
+                    ink = runCatching { takeInk(temp, clean) }.getOrNull()
+                    if (ink != null) clean.copyTo(file(id), overwrite = true)
+                    clean.delete()
+                }
+                if (ink == null && !temp.renameTo(file(id))) temp.copyTo(file(id), overwrite = true)
+            }
+            writtenFile(id).writeText(seen)
+            // The right to write is what lets ink go back into this same file later.
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+            }.onFailure {
+                runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            }
             val time = System.currentTimeMillis()
             val name = displayName(uri)
             return now {
@@ -208,12 +236,49 @@ class Library @Inject constructor(
                 val book = dao.book(id)?.copy(opened = time, hidden = false, uri = uri.toString(), size = file(id).length())
                     ?: BookEntity(id, name, uri.toString(), file(id).length(), time, time, 0, 0, false, false, "", false, null, null)
                 dao.save(book)
+                ink?.takeIf { dao.pages(id).isEmpty() }?.forEach { (page, marks) -> store(id, page, marks) }
                 book.toBook()
             }
         } finally {
             temp.delete()
         }
     }
+
+    // Which book a saved file belongs to, and what each book's own file held when last seen.
+    private fun aliasFile(hash: String) = File(extras, "$hash.alias")
+    private fun writtenFile(id: String) = File(extras, "$id.written")
+
+    private fun hashOf(input: InputStream): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val n = input.read(buffer)
+            if (n < 0) break
+            digest.update(buffer, 0, n)
+        }
+        return digest.digest().take(16).joinToString("") { "%02x".format(it) }
+    }
+
+    /** [saved] went out with this book's ink: opening it again opens this book. */
+    fun noteSavedAs(id: String, saved: File) {
+        runCatching { aliasFile(saved.inputStream().use(::hashOf)).writeText(id) }
+    }
+
+    /**
+     * Writes [ready] into the file the book was opened from. Only when that file is still as this app
+     * last saw it, so a change made elsewhere is never written over. False if it was not written.
+     */
+    fun writeIntoOriginal(id: String, source: String, ready: File): Boolean = runCatching {
+        val uri = Uri.parse(source)
+        val expected = runCatching { writtenFile(id).readText().trim() }.getOrDefault(id)
+        val there = context.contentResolver.openInputStream(uri)!!.use(::hashOf)
+        if (there != expected) return false
+        context.contentResolver.openOutputStream(uri, "wt")!!.use { out -> ready.inputStream().use { it.copyTo(out) } }
+        val now = ready.inputStream().use(::hashOf)
+        writtenFile(id).writeText(now)
+        aliasFile(now).writeText(id)
+        true
+    }.getOrDefault(false)
 
     /** Puts a scanned PDF on the shelf. It exists only here, so it counts as a note of your own. */
     suspend fun addScan(pdf: File, title: String): Book {
@@ -571,6 +636,13 @@ class Library @Inject constructor(
     }
 
     fun cover(id: String) = File(books, "$id.png")
+
+    // An empty file says this book, with these pages, has nothing to fill in.
+    private fun noForm(id: String, plan: String) = File(extras, "$id.noform-${plan.hashCode()}")
+    fun hasNoForm(id: String, plan: String) = noForm(id, plan).exists()
+    fun noteNoForm(id: String, plan: String) {
+        runCatching { noForm(id, plan).createNewFile() }
+    }
 
     /** The file to show: the filled-in copy once a form has been filled. */
     fun current(id: String, plan: String) = filled(id).takeIf { it.exists() } ?: base(id, plan)

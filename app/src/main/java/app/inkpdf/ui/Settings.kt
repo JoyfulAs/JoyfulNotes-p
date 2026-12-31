@@ -127,6 +127,7 @@ class Settings @Inject constructor(private val store: DataStore<Preferences>) {
     var pageTone by Saved("pageTone", "WHITE") // WHITE, SEPIA, GREY
     var grid by Saved("grid", "OFF") // OFF, LINES, GRID, DOTS
     var fingerUndo by Saved("fingerUndo", true)
+    var inkIntoFile by Saved("inkIntoFile", true) // ink is saved into the PDF it was opened from
     var zoomLock by Saved("zoomLock", false)
 
     // The floating pen bar.
