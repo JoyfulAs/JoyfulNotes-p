@@ -77,6 +77,7 @@ object InkIcons {
     val RotateRight = line("M20 4v6h-6M19.5 10a8 8 0 1 0-1.5 7")
     val Quiz = line("M4 5h16v14H4zM8 12l3 3 5-6")
     val Check = line("M5 13l4 4L19 7")
+    val Picture = line("M4 5h16v14H4z M4 17l5-5 4 4 3-3 4 4 M15.5 9a1 1 0 1 0 0.01 0")
     val Lock = line("M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3")
     val Unlock = line("M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 6.8-1")
     val Back = line("m11 5-7 7 7 7M4 12h16")

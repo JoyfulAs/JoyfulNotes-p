@@ -71,7 +71,7 @@ enum class PdfTool(
     ROTATE("Rotate PDF pages", "تدوير صفحات PDF", InkIcons.Rotate, suffix = "rotated.pdf"),
     REMOVE_PAGES("Remove PDF pages", "حذف صفحات PDF", InkIcons.Close, suffix = "pages-removed.pdf"),
     EXTRACT_PAGES("Extract PDF pages", "استخراج صفحات PDF", InkIcons.Upload, suffix = "extracted.pdf"),
-    ADD_IMAGE("Add image to PDF", "إضافة صورة إلى PDF", InkIcons.Crop, suffix = "with-image.pdf"),
+    ADD_IMAGE("Add image to PDF", "إضافة صورة إلى PDF", InkIcons.Picture, suffix = "with-image.pdf"),
     REARRANGE("Rearrange PDF pages", "ترتيب صفحات PDF", InkIcons.Pages);
 
     /** These open the file in the reader, where the feature already lives. */

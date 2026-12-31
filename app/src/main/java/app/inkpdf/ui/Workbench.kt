@@ -39,6 +39,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -185,7 +186,7 @@ fun Workbench(model: AppViewModel) {
                             if (pages == null) size else tr("$pages ${if (pages == 1) "page" else "pages"} · $size", "$pages صفحة · $size"),
                             fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
                         )
-                        FilledTonalButton({ looking = true }, enabled = doc != null) { Text(tr("Preview", "معاينة")) }
+                        OutlinedButton({ looking = true }, enabled = doc != null) { Text(tr("Preview", "معاينة")) }
                     }
                 }
                 if (bench.steps.isNotEmpty()) {
@@ -210,7 +211,7 @@ fun Workbench(model: AppViewModel) {
                     verticalArrangement = Arrangement.spacedBy(10.dp), maxItemsInEachRow = 3,
                 ) {
                     listOf(
-                        Change(PdfTool.ADD_IMAGE, InkIcons.Crop, tr("Add image", "إضافة صورة")),
+                        Change(PdfTool.ADD_IMAGE, InkIcons.Picture, tr("Add image", "إضافة صورة")),
                         Change(PdfTool.COMPRESS, InkIcons.Compress, tr("Compress", "ضغط")),
                         Change(PdfTool.ROTATE, InkIcons.Rotate, tr("Rotate", "تدوير")),
                         Change(PdfTool.MERGE, InkIcons.Add, tr("Add PDF", "إضافة PDF")),
