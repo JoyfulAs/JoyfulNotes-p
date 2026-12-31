@@ -1,4 +1,9 @@
 ## New in 0.915
+- On a phone the tools stand at the left side of the page (or the right, in Settings), and the pen bar is smaller. Tablets can choose a side too.
+- Ink is saved into your PDF under its own name, as marks other apps can erase one by one. Where the file cannot be written, a copy with the same name goes to Documents/JoyfulNotes. A switch in Settings turns this off.
+- A large green card says when something has been saved.
+- Books open sooner.
+- PDF tools: several changes on one file, a preview, then save as a new file or over the old one. New: add an image to a PDF.
 - Two pages now meet like a book: one edge rests a little over the other with a soft shadow. Nothing is covered.
 - Books named in Arabic read right to left, others left to right. Changing it asks you first and is remembered.
 - Your study streak slowly draws something beside the number. Keep going to see what.

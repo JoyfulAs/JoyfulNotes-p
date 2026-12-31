@@ -119,12 +119,28 @@ data class ImagePage(val uri: Uri, val edit: ImageEdit = ImageEdit())
 /** A title in English and Arabic, and the name or place it went to. */
 class Done(val title: Pair<String, String>, val detail: String)
 
+/** One change made in the PDF tools: what it was, and the file as it is after it. */
+class BenchStep(val label: Pair<String, String>, val file: File, val password: String?)
+
+/**
+ * A PDF being worked on in the tools. [source] is where it came from and [original] a copy of it as
+ * it was; each change makes a new file, and nothing is written back until it is saved.
+ */
+class Bench(
+    val source: Uri, val name: String, val original: File, val locked: Boolean,
+    val steps: List<BenchStep> = emptyList(),
+) {
+    val current get() = steps.lastOrNull()?.file ?: original
+    /** The password of a change that locked the file, so it can still be shown. */
+    val password get() = steps.lastOrNull()?.password
+    /** A file that arrived locked, or was locked here, takes no other change until unlocked. */
+    val shut get() = if (steps.isEmpty()) locked else password != null
+    fun with(steps: List<BenchStep>) = Bench(source, name, original, locked, steps)
+}
+
 /** A finished PDF tool result waiting to be saved. */
 class ToolResult(
     val tool: PdfTool, val file: File, val name: String, val before: Long = 0L, val after: Long = 0L,
-    val report: CompressReport? = null,
-    /** For Compress: the file as it was and the new one, both open for the preview. */
-    val compare: Pair<PdfDoc, PdfDoc>? = null,
 ) {
     var asked = false
 }
@@ -545,6 +561,7 @@ class AppViewModel @Inject constructor(
 
     fun closeTools() {
         showTools = false
+        if (bench != null) benchClose()
         tool = null
         toolInputs = emptyList()
         imagePages = emptyList()
@@ -575,6 +592,10 @@ class AppViewModel @Inject constructor(
             addImages(uris)
             return
         }
+        if (chosen.inBench) {
+            openBench(uris, chosen)
+            return
+        }
         if (!chosen.inReader) {
             toolInputs = uris
             return
@@ -584,6 +605,135 @@ class AppViewModel @Inject constructor(
         when (chosen) {
             PdfTool.ROTATE, PdfTool.REARRANGE -> load(editPagesAfter = true) { library.import(uris.first()) }
             else -> import(uris.first())
+        }
+    }
+
+    var bench by mutableStateOf<Bench?>(null)
+    /** The change the tool that was tapped asks about first; the screen clears it once shown. */
+    var benchAsk by mutableStateOf<PdfTool?>(null)
+    var benchMerge by mutableStateOf(emptyList<Uri>())
+
+    private fun benchFolder() = File(getApplication<Application>().cacheDir, "bench")
+
+    /** Copies [uri] into the workspace. Called off the main thread. */
+    fun fetch(uri: Uri): File {
+        val file = File(benchFolder(), "in-${System.nanoTime()}")
+        getApplication<Application>().contentResolver.openInputStream(uri)!!.use { input ->
+            file.outputStream().use { input.copyTo(it, COPY_BUFFER) }
+        }
+        return file
+    }
+
+    private fun openBench(uris: List<Uri>, chosen: PdfTool) {
+        if (busy || uris.isEmpty()) return
+        busy = true
+        viewModelScope.launch {
+            try {
+                val made = withContext(Dispatchers.IO) {
+                    benchFolder().deleteRecursively()
+                    check(benchFolder().mkdirs())
+                    val file = fetch(uris.first())
+                    val locked = try {
+                        PdfDoc.open(getApplication<Application>(), file).close()
+                        false
+                    } catch (e: PasswordRequired) {
+                        true
+                    }
+                    Bench(uris.first(), nameOf(uris.first()), file, locked)
+                }
+                bench = made
+                benchMerge = if (chosen == PdfTool.MERGE) uris else emptyList()
+                benchAsk = chosen
+            } catch (e: Throwable) {
+                message = "Could not open that file. Is it a valid PDF?" to "تعذّرت قراءة هذا الملف."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    /** Makes one change. [work] reads the file as it is now and writes the changed one. */
+    fun benchApply(label: Pair<String, String>, password: String? = null, work: (File, File, (Float) -> Unit) -> Unit) {
+        val now = bench ?: return
+        if (busy) return
+        busy = true
+        viewModelScope.launch {
+            val out = File(benchFolder(), "step-${System.nanoTime()}.pdf")
+            try {
+                withContext(Dispatchers.IO) { work(now.current, out, ::report) }
+                if (bench === now) bench = now.with(now.steps + BenchStep(label, out, password))
+            } catch (e: ToolError) {
+                out.delete()
+                message = e.english to e.arabic
+            } catch (e: Throwable) { // includes running out of memory on very large files
+                out.delete()
+                message = "That did not work. The file may be damaged or too large." to
+                    "لم ينجح ذلك. قد يكون الملف تالفاً أو كبيراً جداً."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun benchUndo() {
+        val now = bench ?: return
+        val last = now.steps.lastOrNull() ?: return
+        last.file.delete()
+        bench = now.with(now.steps.dropLast(1))
+    }
+
+    fun benchClose() {
+        bench = null
+        benchAsk = null
+        benchMerge = emptyList()
+        viewModelScope.launch(Dispatchers.IO) { benchFolder().deleteRecursively() }
+    }
+
+    fun closeDoc(doc: PdfDoc) {
+        viewModelScope.launch { doc.close() }
+    }
+
+    /** Saves the changed file somewhere new, leaving the old one as it is. */
+    fun benchSave(target: Uri) = benchWrite(
+        onDone = { saved("Saved as a new file", "حُفظ كملف جديد", nameOf(target)) },
+    ) { now, resolver ->
+        resolver.openOutputStream(target, "wt")!!.use { out -> now.current.inputStream().use { it.copyTo(out, COPY_BUFFER) } }
+    }
+
+    /** Puts the changed file where the old one was, under the same name. */
+    fun benchReplace() = benchWrite(
+        onDone = { saved("Saved over the old file", "حُفظ مكان الملف القديم", bench?.name.orEmpty()) },
+        failed = "Could not replace that file. Save it as a new file instead." to
+            "تعذر استبدال الملف. احفظه كملف جديد.",
+    ) { now, resolver ->
+        try {
+            resolver.openOutputStream(now.source, "wt")!!.use { out -> now.current.inputStream().use { it.copyTo(out, COPY_BUFFER) } }
+        } catch (e: Throwable) {
+            // Half a file is worse than none of the change: put the old one back.
+            runCatching {
+                resolver.openOutputStream(now.source, "wt")!!.use { out -> now.original.inputStream().use { it.copyTo(out) } }
+            }
+            throw e
+        }
+    }
+
+    private fun benchWrite(
+        onDone: () -> Unit,
+        failed: Pair<String, String> = "The file could not be saved." to "تعذر حفظ الملف.",
+        write: (Bench, android.content.ContentResolver) -> Unit,
+    ) {
+        val now = bench ?: return
+        if (busy) return
+        busy = true
+        viewModelScope.launch {
+            val ok = withContext(NonCancellable + Dispatchers.IO) {
+                runCatching { write(now, getApplication<Application>().contentResolver) }.isSuccess
+            }
+            busy = false
+            if (ok) {
+                onDone()
+                benchClose()
+            } else message = failed
         }
     }
 
@@ -633,26 +783,15 @@ class AppViewModel @Inject constructor(
                     val out = File(folder, "out")
                     val first = files.first()
                     val sizeBefore = first.length()
-                    var report: CompressReport? = null
                     when (chosen) {
-                        PdfTool.MERGE -> PdfTools.merge(files, out)
-                        PdfTool.COMPRESS -> report = PdfTools.compress(
-                            first, out, CompressLevel.entries.firstOrNull { it.name == text } ?: CompressLevel.RECOMMENDED, work,
-                        )
                         PdfTool.IMAGES_TO_PDF -> PdfTools.imagesToPdf(files, out, pictures.map { it.edit }, work)
                         PdfTool.PDF_TO_IMAGES -> PdfTools.pdfToImages(first, out, work)
                         PdfTool.EXTRACT_IMAGES -> PdfTools.extractImages(first, out, work)
-                        PdfTool.PROTECT -> PdfTools.protect(first, text, out)
-                        PdfTool.UNLOCK -> PdfTools.unlock(first, text, out)
-                        PdfTool.REMOVE_PAGES -> PdfTools.removePages(first, text, out)
-                        PdfTool.EXTRACT_PAGES -> PdfTools.extractPages(first, text, out)
                         else -> error("Not a file tool")
                     }
-                    // Compress keeps the file it started from until the result has been looked at.
-                    val compare = if (chosen == PdfTool.COMPRESS) PdfDoc.open(context, first) to PdfDoc.open(context, out) else null
-                    files.forEach { if (compare == null || it != first) it.delete() }
+                    files.forEach { it.delete() }
                     val base = nameOf(uris.first()).substringBeforeLast('.')
-                    ToolResult(chosen, out, "$base-${chosen.suffix}", sizeBefore, out.length(), report, compare)
+                    ToolResult(chosen, out, "$base-${chosen.suffix}", sizeBefore, out.length())
                 }
                 toolInputs = emptyList()
                 toolResult = result
@@ -798,12 +937,6 @@ class AppViewModel @Inject constructor(
         val result = toolResult ?: return
         toolResult = null
         val context = getApplication<Application>()
-        result.compare?.let { (before, after) ->
-            viewModelScope.launch {
-                before.close()
-                after.close()
-            }
-        }
         if (target == null) {
             result.file.delete()
             return

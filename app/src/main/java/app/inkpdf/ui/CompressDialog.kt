@@ -247,7 +247,7 @@ private fun ColumnScope.Result(model: AppViewModel, open: OpenBook, ready: Squee
 
 /** The pages one under another; a tap switches between the whole width and a closer look. */
 @Composable
-private fun Preview(doc: PdfDoc, zoomed: Boolean, modifier: Modifier, zoom: () -> Unit) {
+internal fun Preview(doc: PdfDoc, zoomed: Boolean, modifier: Modifier, zoom: () -> Unit) {
     BoxWithConstraints(modifier.background(MaterialTheme.colorScheme.surfaceVariant)) {
         val wide = maxWidth * if (zoomed) 2.5f else 1f
         val pixels = with(LocalDensity.current) { wide.roundToPx() }.coerceAtMost(2600)

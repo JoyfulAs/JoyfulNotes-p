@@ -1,0 +1,503 @@
+package app.inkpdf.ui
+
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.inkpdf.AppViewModel
+import app.inkpdf.Bench
+import app.inkpdf.pdf.PdfDoc
+import app.inkpdf.pdf.PdfTools
+import app.inkpdf.pdf.Priority
+import app.inkpdf.pdf.decodeUpright
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/** The open file, or null while it opens or when it is locked and the password is not known. */
+@Composable
+private fun openPdf(model: AppViewModel, file: File, password: String?): PdfDoc? {
+    val context = LocalContext.current
+    val doc by produceState<PdfDoc?>(null, file, password) {
+        val opened = withContext(Dispatchers.IO) { runCatching { PdfDoc.open(context, file, password) }.getOrNull() }
+        value = opened
+        awaitDispose {
+            value = null
+            opened?.let(model::closeDoc)
+        }
+    }
+    return doc
+}
+
+/**
+ * A PDF being changed: what it is, what has been done to it, what else can be done, and saving.
+ * Any number of changes, looked at first, saved once.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun Workbench(model: AppViewModel) {
+    val bench = model.bench ?: return
+    val colors = MaterialTheme.colorScheme
+    val doc = openPdf(model, bench.current, bench.password)
+    var asking by remember { mutableStateOf<PdfTool?>(null) }
+    var looking by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var leaving by remember { mutableStateOf(false) }
+    var picture by remember { mutableStateOf<File?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+
+    val pictures = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            picture = withContext(Dispatchers.IO) { runCatching { model.fetch(uri) }.getOrNull() }
+        }
+    }
+    val others = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) {
+        if (it.isNotEmpty()) model.benchMerge = listOf(bench.source) + it
+    }
+    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) {
+        if (it != null) model.benchSave(it)
+    }
+
+    fun start(tool: PdfTool) {
+        when (tool) {
+            PdfTool.ADD_IMAGE -> pictures.launch(arrayOf("image/*"))
+            PdfTool.MERGE -> others.launch(arrayOf("application/pdf"))
+            else -> asking = tool
+        }
+    }
+    // The tool tapped on the way in asks its question straight away.
+    LaunchedEffect(model.benchAsk) {
+        val tool = model.benchAsk ?: return@LaunchedEffect
+        model.benchAsk = null
+        when {
+            tool == PdfTool.MERGE && model.benchMerge.size > 1 -> Unit // its files are listed already
+            bench.shut && tool != PdfTool.UNLOCK -> asking = PdfTool.UNLOCK
+            else -> start(tool)
+        }
+    }
+    val leave = { if (bench.steps.isEmpty()) model.benchClose() else leaving = true }
+    BackHandler(enabled = !model.busy, onBack = leave)
+
+    // A page over this one takes its place, so nothing underneath can be reached through it.
+    val covered = asking == PdfTool.COMPRESS || (doc != null && (looking || picture != null))
+    if (!covered) Surface(Modifier.fillMaxSize(), color = colors.background) {
+        Column(Modifier.fillMaxSize().safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = leave) { Icon(InkIcons.Back, tr("Back", "رجوع")) }
+                Column(Modifier.weight(1f)) {
+                    Text(tr("PDF tools", "أدوات PDF"), fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                    Text(bench.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp, color = colors.onSurfaceVariant)
+                }
+            }
+            Column(
+                Modifier.weight(1f).widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+                Arrangement.spacedBy(14.dp),
+            ) {
+                // The file as it is now.
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(colors.surfaceVariant).padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val cover by produceState<ImageBitmap?>(null, doc) { value = doc?.render(0, 240, Priority.VISIBLE)?.asImageBitmap() }
+                    Box(
+                        Modifier.width(76.dp).height(100.dp).clip(RoundedCornerShape(8.dp)).background(Color.White),
+                        Alignment.Center,
+                    ) {
+                        val image = cover
+                        if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                        else if (bench.shut) Icon(InkIcons.Lock, null, tint = Color.Gray)
+                    }
+                    Column(Modifier.weight(1f).padding(start = 14.dp), Arrangement.spacedBy(6.dp)) {
+                        val size = remember(bench.current) { megabytes(bench.current.length()) }
+                        val pages = doc?.pageCount
+                        Text(
+                            if (pages == null) size else tr("$pages ${if (pages == 1) "page" else "pages"} · $size", "$pages صفحة · $size"),
+                            fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                        )
+                        FilledTonalButton({ looking = true }, enabled = doc != null) { Text(tr("Preview", "معاينة")) }
+                    }
+                }
+                if (bench.steps.isNotEmpty()) {
+                    Text(tr("Changes", "التغييرات"), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    bench.steps.forEachIndexed { i, step ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(24.dp).clip(RoundedCornerShape(12.dp)).background(colors.primary), Alignment.Center) {
+                                Text("${i + 1}", color = colors.onPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Text(tr(step.label.first, step.label.second), Modifier.weight(1f).padding(horizontal = 10.dp), fontSize = 14.sp)
+                            if (i == bench.steps.lastIndex) TextButton({ model.benchUndo() }) { Text(tr("Undo", "تراجع")) }
+                        }
+                    }
+                }
+                Text(
+                    if (bench.shut) tr("This file is locked. Unlock it to change it.", "الملف مقفل. افتح القفل لتغييره.")
+                    else tr("Add a change", "أضف تغييراً"),
+                    fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
+                )
+                FlowRow(
+                    Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp), maxItemsInEachRow = 3,
+                ) {
+                    listOf(
+                        Change(PdfTool.ADD_IMAGE, InkIcons.Crop, tr("Add image", "إضافة صورة")),
+                        Change(PdfTool.COMPRESS, InkIcons.Compress, tr("Compress", "ضغط")),
+                        Change(PdfTool.ROTATE, InkIcons.Rotate, tr("Rotate", "تدوير")),
+                        Change(PdfTool.MERGE, InkIcons.Add, tr("Add PDF", "إضافة PDF")),
+                        Change(PdfTool.REMOVE_PAGES, InkIcons.Trash, tr("Remove pages", "حذف صفحات")),
+                        Change(PdfTool.EXTRACT_PAGES, InkIcons.Upload, tr("Keep pages", "إبقاء صفحات")),
+                        Change(PdfTool.PROTECT, InkIcons.Lock, tr("Lock", "قفل")),
+                        Change(PdfTool.UNLOCK, InkIcons.Unlock, tr("Unlock", "فتح القفل")),
+                    ).forEach { change ->
+                        val on = !model.busy && if (change.tool == PdfTool.UNLOCK) bench.shut else !bench.shut
+                        val ink = colors.onSurface.copy(alpha = if (on) 1f else 0.35f)
+                        Column(
+                            Modifier.weight(1f).heightIn(min = 84.dp).clip(RoundedCornerShape(16.dp))
+                                .background(colors.surfaceVariant.copy(alpha = if (on) 1f else 0.5f))
+                                .clickable(enabled = on) { start(change.tool) }.padding(8.dp),
+                            Arrangement.Center, Alignment.CenterHorizontally,
+                        ) {
+                            Icon(change.icon, null, Modifier.size(26.dp), if (on) colors.primary else ink)
+                            Text(change.name, Modifier.padding(top = 6.dp), color = ink, fontSize = 13.sp, textAlign = TextAlign.Center)
+                        }
+                    }
+                    // Keeps the last row's tiles the same width as the rest.
+                    Box(Modifier.weight(1f))
+                }
+            }
+            Button(
+                { saving = true },
+                Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(16.dp).heightIn(min = 54.dp),
+                enabled = bench.steps.isNotEmpty() && !model.busy,
+            ) { Text(tr("Save", "حفظ"), fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
+        }
+    }
+
+    if (saving) SaveChoice(bench, { saving = false }, {
+        saving = false
+        saver.launch(bench.name.replace(Regex("(?i)\\.pdf$"), "") + " (edited).pdf")
+    }) {
+        saving = false
+        model.benchReplace()
+    }
+    if (leaving) AlertDialog(
+        onDismissRequest = { leaving = false },
+        title = { Text(tr("Leave without saving?", "الخروج دون حفظ؟")) },
+        text = { Text(tr("The changes will be lost. The file stays as it was.", "ستضيع التغييرات. يبقى الملف كما كان.")) },
+        confirmButton = { TextButton({ leaving = false; model.benchClose() }) { Text(tr("Leave", "خروج")) } },
+        dismissButton = { TextButton({ leaving = false }) { Text(tr("Stay", "البقاء")) } },
+    )
+    asking?.let { Question(model, bench, it) { asking = null } }
+    if (model.benchMerge.size > 1) MergeOrder(model, bench)
+    if (looking && doc != null) {
+        var zoomed by remember { mutableStateOf(false) }
+        CompressPage(tr("Preview", "معاينة"), bench.name, { looking = false }) {
+            Preview(doc, zoomed, Modifier.weight(1f).fillMaxWidth()) { zoomed = !zoomed }
+            Button({ looking = false }, Modifier.fillMaxWidth().padding(16.dp).heightIn(min = 52.dp)) {
+                Text(tr("Back to the changes", "العودة إلى التغييرات"))
+            }
+        }
+    }
+    val chosen = picture
+    if (chosen != null && doc != null) PlaceImage(model, doc, chosen) { picture = null }
+}
+
+private class Change(val tool: PdfTool, val icon: ImageVector, val name: String)
+
+/** A new file beside the old one, or the old one's place, asked about once more as it cannot be undone. */
+@Composable
+private fun SaveChoice(bench: Bench, dismiss: () -> Unit, asNew: () -> Unit, replace: () -> Unit) {
+    var sure by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text(if (sure) tr("Replace the old file?", "استبدال الملف القديم؟") else tr("Save", "حفظ")) },
+        text = {
+            if (sure) Text(
+                tr(
+                    "“${bench.name}” will be replaced by the changed one, under the same name. The old one is deleted and cannot be brought back.",
+                    "سيحل الملف المعدل محل «${bench.name}» بالاسم نفسه. يُحذف القديم ولا يمكن استرجاعه.",
+                )
+            ) else Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                Button(asNew, Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(tr("Save as a new file", "حفظ كملف جديد")) }
+                FilledTonalButton({ sure = true }, Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                    Text(tr("Same name, delete the old one", "بالاسم نفسه وحذف القديم"), textAlign = TextAlign.Center)
+                }
+            }
+        },
+        confirmButton = { if (sure) TextButton(replace) { Text(tr("Replace", "استبدال")) } },
+        dismissButton = { TextButton(dismiss) { Text(tr("Cancel", "إلغاء")) } },
+    )
+}
+
+/** What a change needs to know before it is made. */
+@Composable
+private fun Question(model: AppViewModel, bench: Bench, tool: PdfTool, dismiss: () -> Unit) {
+    if (tool == PdfTool.COMPRESS) {
+        CompressPage(tr("Compress PDF", "ضغط PDF"), bench.name, dismiss) {
+            Levels(bench.current.length(), null) { level ->
+                dismiss()
+                model.benchApply("Compressed" to "مضغوط") { input, out, progress -> PdfTools.compress(input, out, level, progress) }
+            }
+        }
+        return
+    }
+    var text by remember(tool) { mutableStateOf("") }
+    var turn by remember(tool) { mutableStateOf(90) }
+    val password = tool == PdfTool.PROTECT || tool == PdfTool.UNLOCK
+    val pages = tool == PdfTool.REMOVE_PAGES || tool == PdfTool.EXTRACT_PAGES || tool == PdfTool.ROTATE
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text(tr(tool.english, tool.arabic)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
+                if (tool == PdfTool.ROTATE) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(270 to tr("Left", "يسار"), 90 to tr("Right", "يمين"), 180 to tr("Upside", "مقلوب")).forEach { (by, name) ->
+                        FilterChip(turn == by, { turn = by }, { Text(name) })
+                    }
+                }
+                if (pages || password) OutlinedTextField(
+                    text, { text = it }, Modifier.fillMaxWidth(), singleLine = true,
+                    label = {
+                        Text(
+                            when {
+                                password -> tr("Password", "كلمة المرور")
+                                tool == PdfTool.ROTATE -> tr("Pages, or empty for all", "الصفحات، أو اتركها للكل")
+                                else -> tr("Pages, for example 1-3, 5", "الصفحات، مثلاً 1-3, 5")
+                            }
+                        )
+                    },
+                    visualTransformation = if (password) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+                    keyboardOptions = if (password) KeyboardOptions(keyboardType = KeyboardType.Password) else KeyboardOptions.Default,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = tool == PdfTool.ROTATE || text.isNotBlank() || tool == PdfTool.UNLOCK,
+                onClick = {
+                    dismiss()
+                    val typed = text
+                    val by = turn
+                    when (tool) {
+                        PdfTool.ROTATE -> model.benchApply(
+                            (if (typed.isBlank()) "Turned every page" else "Turned pages $typed") to
+                                (if (typed.isBlank()) "تدوير كل الصفحات" else "تدوير الصفحات $typed"),
+                        ) { input, out, _ -> PdfTools.rotate(input, typed, by, out) }
+                        PdfTool.REMOVE_PAGES -> model.benchApply("Removed pages $typed" to "حذف الصفحات $typed") { input, out, _ ->
+                            PdfTools.removePages(input, typed, out)
+                        }
+                        PdfTool.EXTRACT_PAGES -> model.benchApply("Kept only pages $typed" to "إبقاء الصفحات $typed فقط") { input, out, _ ->
+                            PdfTools.extractPages(input, typed, out)
+                        }
+                        PdfTool.PROTECT -> model.benchApply("Locked with a password" to "مقفل بكلمة مرور", password = typed) { input, out, _ ->
+                            PdfTools.protect(input, typed, out)
+                        }
+                        PdfTool.UNLOCK -> model.benchApply("Unlocked" to "فُتح القفل") { input, out, _ -> PdfTools.unlock(input, typed, out) }
+                        else -> Unit
+                    }
+                },
+            ) { Text(tr("Apply", "تطبيق")) }
+        },
+        dismissButton = { TextButton(dismiss) { Text(tr("Cancel", "إلغاء")) } },
+    )
+}
+
+/** The files about to be joined, in order; the one being worked on is among them. */
+@Composable
+private fun MergeOrder(model: AppViewModel, bench: Bench) {
+    val files = model.benchMerge
+    fun move(at: Int, by: Int) {
+        val list = files.toMutableList()
+        list.add(at + by, list.removeAt(at))
+        model.benchMerge = list
+    }
+    AlertDialog(
+        onDismissRequest = { model.benchMerge = emptyList() },
+        title = { Text(tr("Join in this order", "الدمج بهذا الترتيب")) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                files.forEachIndexed { i, uri: Uri ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            if (uri == bench.source) bench.name else remember(uri) { model.nameOf(uri) },
+                            Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        )
+                        IconButton({ move(i, -1) }, enabled = i > 0) { Icon(InkIcons.Up, tr("Move up", "تحريك لأعلى")) }
+                        IconButton({ move(i, 1) }, enabled = i < files.lastIndex) { Icon(InkIcons.Down, tr("Move down", "تحريك لأسفل")) }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton({
+                model.benchMerge = emptyList()
+                val added = files.size - 1
+                model.benchApply("Joined $added more" to "دمج $added ملفات أخرى") { current, out, _ ->
+                    val inputs = files.map { if (it == bench.source) current else model.fetch(it) }
+                    PdfTools.merge(inputs, out)
+                    inputs.filter { it != current }.forEach { it.delete() }
+                }
+            }) { Text(tr("Join", "دمج")) }
+        },
+        dismissButton = { TextButton({ model.benchMerge = emptyList() }) { Text(tr("Cancel", "إلغاء")) } },
+    )
+}
+
+/** Drag the picture to where it goes on a page, and size it; or give it a page of its own. */
+@Composable
+private fun PlaceImage(model: AppViewModel, doc: PdfDoc, picture: File, done: () -> Unit) {
+    val image by produceState<ImageBitmap?>(null, picture) {
+        value = withContext(Dispatchers.IO) { runCatching { decodeUpright({ picture.inputStream() }, 1000)?.asImageBitmap() }.getOrNull() }
+    }
+    var page by remember { mutableStateOf(0) }
+    var width by remember { mutableStateOf(0.4f) }
+    var x by remember { mutableStateOf(0.3f) }
+    var y by remember { mutableStateOf(0.3f) }
+    var own by remember { mutableStateOf(false) }
+    val shape = image?.let { it.height.toFloat() / it.width } ?: 1f
+    // In page widths: how tall the page is, and how large the picture can be and still fit.
+    val tall = doc.aspects[page]
+    val largest = minOf(1f, tall / shape)
+    val wide = width.coerceAtMost(largest)
+    val left = x.coerceIn(0f, 1f - wide)
+    val top = y.coerceIn(0f, (tall - wide * shape).coerceAtLeast(0f))
+    val colors = MaterialTheme.colorScheme
+
+    CompressPage(tr("Add image", "إضافة صورة"), tr("Drag it where you want it", "اسحبها إلى حيث تريد"), done) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().background(colors.surfaceVariant).padding(12.dp), Alignment.Center) {
+            val room = minOf(maxWidth, maxHeight / tall)
+            val px = with(LocalDensity.current) { room.toPx() }
+            val sheet by produceState<ImageBitmap?>(null, doc, page, px) {
+                value = doc.render(page, px.toInt().coerceIn(1, 1600), Priority.VISIBLE)?.asImageBitmap()
+            }
+            // Places on a page are counted from its left in either language.
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Box(Modifier.width(room).aspectRatio(1f / tall).background(Color.White)) {
+                    sheet?.let { Image(it, null, Modifier.fillMaxSize()) }
+                    val shown = image
+                    if (shown != null && !own) {
+                        val label = tr("Image on the page", "الصورة على الصفحة")
+                        Image(
+                            shown, null,
+                            Modifier.offset(room * left, room * top).width(room * wide).aspectRatio(1f / shape)
+                                .border(2.dp, colors.primary)
+                                .semantics { contentDescription = label }
+                                .pointerInput(px, page, wide) {
+                                    detectDragGestures(
+                                        // Start from where it is shown, not from a value left off the page.
+                                        onDragStart = {
+                                            x = x.coerceIn(0f, 1f - wide)
+                                            y = y.coerceIn(0f, (doc.aspects[page] - wide * shape).coerceAtLeast(0f))
+                                        },
+                                    ) { change, by ->
+                                        change.consume()
+                                        x = (x + by.x / px).coerceIn(0f, 1f - wide)
+                                        y = (y + by.y / px).coerceIn(0f, (doc.aspects[page] - wide * shape).coerceAtLeast(0f))
+                                    }
+                                },
+                            contentScale = ContentScale.FillBounds,
+                        )
+                    }
+                }
+            }
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton({ page-- }, enabled = page > 0) { Icon(InkIcons.Left, tr("Previous page", "الصفحة السابقة")) }
+                Text(tr("Page ${page + 1} of ${doc.pageCount}", "صفحة ${page + 1} من ${doc.pageCount}"))
+                IconButton({ page++ }, enabled = page < doc.pageCount - 1) { Icon(InkIcons.Right, tr("Next page", "الصفحة التالية")) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(!own, { own = false }, { Text(tr("On this page", "على هذه الصفحة")) })
+                FilterChip(own, { own = true }, { Text(tr("New page after it", "صفحة جديدة بعدها")) })
+            }
+            if (!own) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("Size", "الحجم"), Modifier.padding(end = 10.dp))
+                Slider(wide, { width = it }, Modifier.weight(1f), valueRange = minOf(0.08f, largest)..largest)
+            }
+            Button(
+                {
+                    val at = page
+                    val (px0, py0, w0) = Triple(left, top, wide)
+                    val alone = own
+                    done()
+                    model.benchApply("Added an image on page ${at + 1}" to "إضافة صورة في صفحة ${at + 1}") { input, out, _ ->
+                        PdfTools.addImage(input, picture, at, px0, py0, w0, alone, out)
+                    }
+                },
+                Modifier.widthIn(max = 520.dp).fillMaxWidth().heightIn(min = 52.dp),
+                enabled = image != null,
+            ) { Text(tr("Add it", "أضفها"), fontSize = 16.sp) }
+        }
+    }
+}

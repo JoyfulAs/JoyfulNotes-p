@@ -165,6 +165,14 @@ fun takeInk(source: File, target: File): Map<Int, PageMarks>? {
     }
 }
 
+/** Leaves the page's ink on show but no longer to be taken back, as when the page is turned. */
+internal fun forgetInk(page: PDPage) {
+    page.annotations.forEach {
+        it.cosObject.removeItem(STROKE)
+        it.cosObject.removeItem(NOTE)
+    }
+}
+
 /** A quick look for this app's ink, without reading the file as a PDF. */
 fun mayHoldInk(file: File): Boolean {
     val wanted = "/JNData".toByteArray()
