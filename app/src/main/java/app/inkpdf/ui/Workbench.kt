@@ -11,6 +11,11 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.PaddingValues
 import android.net.Uri
+import kotlinx.coroutines.NonCancellable
+import app.inkpdf.pdf.PasswordRequired
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -163,7 +168,8 @@ fun Workbench(model: AppViewModel) {
     BackHandler(enabled = !model.busy, onBack = leave)
 
     // A page over this one takes its place, so nothing underneath can be reached through it.
-    val covered = asking == PdfTool.COMPRESS || (doc != null && (looking || picture != null || picking != null))
+    val merging = model.benchMerge.size > 1 && !bench.shut
+    val covered = asking == PdfTool.COMPRESS || merging || (doc != null && (looking || picture != null || picking != null))
     if (!covered) Surface(Modifier.fillMaxSize(), color = colors.background) {
         Column(Modifier.fillMaxSize().safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -271,7 +277,7 @@ fun Workbench(model: AppViewModel) {
         dismissButton = { TextButton({ leaving = false }) { Text(tr("Stay", "البقاء")) } },
     )
     asking?.let { Question(model, bench, it) { asking = null } }
-    if (model.benchMerge.size > 1) MergeOrder(model, bench)
+    if (merging) MergePreview(model, bench, doc)
     if (looking && doc != null) {
         var zoomed by remember { mutableStateOf(false) }
         CompressPage(tr("Preview", "معاينة"), bench.name, { looking = false }) {
@@ -473,45 +479,160 @@ private fun PageThumb(doc: PdfDoc, page: Int, modifier: Modifier = Modifier) {
     ) { image?.let { Image(it, null, Modifier.fillMaxSize()) } }
 }
 
-/** The files about to be joined, in order; the one being worked on is among them. */
+/** A file waiting to be joined: a copy of it and, unless it is locked or unreadable, the open pages. */
+private class Joining(val file: File?, val doc: PdfDoc?, val locked: Boolean = false)
+
+/**
+ * The joined file before it is made: every page in the order it will have, under the file it comes from.
+ * Files are moved or left out here, and nothing is joined until the button.
+ */
 @Composable
-private fun MergeOrder(model: AppViewModel, bench: Bench) {
+private fun MergePreview(model: AppViewModel, bench: Bench, open: PdfDoc?) {
+    val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
     val files = model.benchMerge
+    val loaded = remember { mutableStateMapOf<Uri, Joining>() }
+    var joining by remember { mutableStateOf(false) }
+    var closer by remember { mutableStateOf<Pair<PdfDoc, Int>?>(null) }
+
+    // The file being worked on is already open; the others are copied in and opened one by one.
+    LaunchedEffect(Unit) {
+        model.benchMerge.filter { it != bench.source }.distinct().forEach { uri ->
+            loaded[uri] = withContext(NonCancellable + Dispatchers.IO) {
+                val file = runCatching { model.fetch(uri) }.getOrNull()
+                if (file == null) Joining(null, null)
+                else try {
+                    Joining(file, PdfDoc.open(context, file))
+                } catch (e: PasswordRequired) {
+                    Joining(file, null, locked = true)
+                } catch (e: Throwable) {
+                    Joining(file, null)
+                }
+            }
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            loaded.values.forEach {
+                it.doc?.let(model::closeDoc)
+                if (!joining) it.file?.delete()
+            }
+        }
+    }
+
+    val docs = files.map { if (it == bench.source) open else loaded[it]?.doc }
+    val total = docs.sumOf { it?.pageCount ?: 0 }
+    val ready = files.size > 1 && docs.all { it != null }
     fun move(at: Int, by: Int) {
         val list = files.toMutableList()
         list.add(at + by, list.removeAt(at))
         model.benchMerge = list
     }
-    AlertDialog(
-        onDismissRequest = { model.benchMerge = emptyList() },
-        title = { Text(tr("Join in this order", "الدمج بهذا الترتيب")) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                files.forEachIndexed { i, uri: Uri ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            if (uri == bench.source) bench.name else remember(uri) { model.nameOf(uri) },
-                            Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        )
-                        IconButton({ move(i, -1) }, enabled = i > 0) { Icon(InkIcons.Up, tr("Move up", "تحريك لأعلى")) }
-                        IconButton({ move(i, 1) }, enabled = i < files.lastIndex) { Icon(InkIcons.Down, tr("Move down", "تحريك لأسفل")) }
+    fun join() {
+        val chosen = files
+        val copies = loaded.mapValues { it.value.file }
+        joining = true
+        model.benchMerge = emptyList()
+        val added = chosen.size - 1
+        model.benchApply("Joined $added more" to "دمج $added ملفات أخرى") { current, out, _ ->
+            val inputs = chosen.map { if (it == bench.source) current else copies[it] ?: model.fetch(it) }
+            PdfTools.merge(inputs, out)
+            inputs.filter { it != current }.forEach { it.delete() }
+        }
+    }
+
+    CompressPage(tr("Merge preview", "معاينة الدمج"), bench.name, { model.benchMerge = emptyList() }) {
+        val big = closer
+        if (big != null) {
+            BackHandler { closer = null }
+            Box(
+                Modifier.weight(1f).fillMaxWidth().background(colors.surfaceVariant).clickable { closer = null }.padding(12.dp),
+                Alignment.Center,
+            ) {
+                val image by produceState<ImageBitmap?>(null, big) {
+                    value = big.first.render(big.second, 1400, Priority.VISIBLE)?.asImageBitmap()
+                }
+                image?.let { Image(it, tr("Close the page", "إغلاق الصفحة"), Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+            }
+        } else {
+            Text(
+                tr("This is how the joined file will look.", "هكذا سيبدو الملف بعد الدمج."),
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                color = colors.onSurfaceVariant, textAlign = TextAlign.Center,
+            )
+            LazyVerticalGrid(
+                GridCells.Adaptive(96.dp), Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                var before = 0
+                files.forEachIndexed { i, uri ->
+                    val doc = docs[i]
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        val name = if (uri == bench.source) bench.name else remember(uri) { model.nameOf(uri) }
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.primaryContainer)
+                                .padding(start = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                                Text(
+                                    name, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    color = colors.onPrimaryContainer, fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    when {
+                                        doc != null -> tr(
+                                            if (doc.pageCount == 1) "1 page" else "${doc.pageCount} pages",
+                                            "${doc.pageCount} صفحة",
+                                        )
+                                        loaded[uri]?.locked == true -> tr("Locked: unlock it first, or leave it out", "مقفل: افتح قفله أولاً أو استبعده")
+                                        loaded[uri] != null -> tr("Cannot be read: leave it out", "تعذرت قراءته: استبعده")
+                                        else -> tr("Opening…", "جارٍ الفتح…")
+                                    },
+                                    color = colors.onPrimaryContainer, fontSize = 13.sp,
+                                )
+                            }
+                            IconButton({ move(i, -1) }, enabled = i > 0) { Icon(InkIcons.Up, tr("Move up", "تحريك لأعلى")) }
+                            IconButton({ move(i, 1) }, enabled = i < files.lastIndex) { Icon(InkIcons.Down, tr("Move down", "تحريك لأسفل")) }
+                            // The file being worked on stays, and there is nothing to join with fewer than two.
+                            if (uri != bench.source && files.size > 2) IconButton({
+                                model.benchMerge = files.toMutableList().apply { removeAt(i) }
+                            }) { Icon(InkIcons.Close, tr("Leave this file out", "استبعاد هذا الملف")) }
+                        }
+                    }
+                    if (doc != null) {
+                        val first = before
+                        items(doc.pageCount) { page ->
+                            val label = tr("Joined page ${first + page + 1}", "الصفحة ${first + page + 1} بعد الدمج")
+                            Column(
+                                Modifier.clip(RoundedCornerShape(12.dp)).background(colors.surfaceVariant)
+                                    .clickable { closer = doc to page }
+                                    .semantics(mergeDescendants = true) { contentDescription = label }
+                                    .padding(8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Box(Modifier.fillMaxWidth().aspectRatio(1f), Alignment.Center) { PageThumb(doc, page) }
+                                Text("${first + page + 1}", Modifier.padding(top = 4.dp), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                        before += doc.pageCount
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton({
-                model.benchMerge = emptyList()
-                val added = files.size - 1
-                model.benchApply("Joined $added more" to "دمج $added ملفات أخرى") { current, out, _ ->
-                    val inputs = files.map { if (it == bench.source) current else model.fetch(it) }
-                    PdfTools.merge(inputs, out)
-                    inputs.filter { it != current }.forEach { it.delete() }
-                }
-            }) { Text(tr("Join", "دمج")) }
-        },
-        dismissButton = { TextButton({ model.benchMerge = emptyList() }) { Text(tr("Cancel", "إلغاء")) } },
-    )
+        }
+        Button(
+            ::join,
+            Modifier.align(Alignment.CenterHorizontally).widthIn(max = 520.dp).fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp).heightIn(min = 54.dp),
+            enabled = ready && !model.busy,
+        ) {
+            Text(
+                if (ready) tr("Join ($total pages)", "دمج ($total صفحة)") else tr("Join", "دمج"),
+                fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
 }
 
 /** Drag the picture to where it goes on a page, and size it; or make it a page and say where it goes. */

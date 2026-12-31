@@ -1,7 +1,8 @@
 ## New in 0.915
 - Turn a phone sideways and the tools move to the left of the page (or the right, in Settings), with a smaller pen bar. Upright stays as before. Tablets can choose a side too.
 - Ink is saved into your PDF under its own name, as marks other apps can erase one by one. Where the file cannot be written, a copy with the same name goes to Documents/JoyfulNotes. A switch in Settings turns this off.
-- A large green card says when something has been saved.
+- A large bright card drops in when you save a file. Ink saving on its own as you write stays quiet.
+- Merge PDF shows every page of the joined file first: move or leave out files, then Join.
 - Books open sooner.
 - PDF tools: several changes on one file, a preview, then save as a new file or over the old one. New: add an image to a PDF, on a page or as a full page anywhere in it. Deleting, keeping and turning pages show the pages to tap.
 - Two pages now meet like a book: one edge rests a little over the other with a soft shadow. Nothing is covered.

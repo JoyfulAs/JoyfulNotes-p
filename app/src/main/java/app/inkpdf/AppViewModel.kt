@@ -440,6 +440,7 @@ class AppViewModel @Inject constructor(
                 dropScan()
                 closeTools()
                 load { book }
+                saved("Scan saved", "تم حفظ المسح", book.name)
             } catch (e: Throwable) {
                 busy = false
                 message = "Could not save the scan." to "تعذر حفظ المسح."
@@ -1600,14 +1601,12 @@ class AppViewModel @Inject constructor(
         }
         // Dirty state belongs to this book only; never carry it into the next one.
         keepDirty = false
-        toldAboutCopy.remove(current.book.id)
     }
 
     private var keepJob: Job? = null
     private var keepDirty = false
     private var keepGeneration = 0L
     private val keepCopyMutex = Mutex()
-    private val toldAboutCopy = mutableSetOf<String>()
 
     /**
      * A few seconds after you stop writing, and again when you close the book, the ink is saved into
@@ -1663,10 +1662,6 @@ class AppViewModel @Inject constructor(
         }
         if (inPlace != null && generation == keepGeneration) {
             keepDirty = false
-            if (toldAboutCopy.add(id)) {
-                if (inPlace) saved("Saved into your file", "حُفظ داخل ملفك", current.book.name)
-                else saved("Saved on your phone", "حُفظ على هاتفك", PhoneCopy.location(app) + " · " + current.book.name)
-            }
         }
     }
 

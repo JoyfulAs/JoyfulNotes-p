@@ -151,3 +151,5 @@ Check each on a phone (portrait) and a tablet (portrait and landscape):
 - Compress a large PDF: the bar should move from 0 to 100%.
 
 - Tables: on a tablet, New note, Table. Type across cells with the keyboard's Next, drag a column edge, add a choice column and a date column, print a table wider than the sheet and longer than one page, in English and Arabic.
+- [ ] Saving a scan, export, picture, backup or changed PDF drops in a bright card; writing and leaving the book shows none
+- [ ] Merge PDF: every page is shown in order, files can be moved or left out, a locked file holds Join back, nothing is joined before Join
