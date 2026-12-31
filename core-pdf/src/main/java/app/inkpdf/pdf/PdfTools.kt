@@ -202,13 +202,12 @@ object PdfTools {
         }
     }
 
-    /** Turns the pages named (all of them when [pages] is blank) by [degrees] clockwise. */
-    fun rotate(input: File, pages: String, degrees: Int, target: File) {
+    /** Turns each page in [turns] (counted from 0) by its own number of degrees clockwise. */
+    fun rotate(input: File, turns: Map<Int, Int>, target: File) {
         load(input).use { doc ->
-            val count = doc.numberOfPages
-            val chosen = if (pages.isBlank()) (0 until count).toList() else parsePages(pages, count) ?: throw badPages(count)
-            chosen.forEach {
-                val page = doc.getPage(it)
+            turns.forEach { (index, degrees) ->
+                if (degrees % 360 == 0 || index !in 0 until doc.numberOfPages) return@forEach
+                val page = doc.getPage(index)
                 // Saved ink is placed by how the page stood, so on a turned page it stays as drawn.
                 forgetInk(page)
                 page.rotation = ((page.rotation + degrees) % 360 + 360) % 360
@@ -219,7 +218,8 @@ object PdfTools {
 
     /**
      * Puts a picture on page [page] with its top left at ([x], [y]), [width] wide, all as fractions of
-     * the page's width as shown. With [ownPage] it goes, centred, on a new page after that one instead.
+     * the page's width as shown. With [ownPage] it becomes a page of its own, filling it edge to edge,
+     * and [page] is where that new page goes: 0 makes it the first.
      */
     fun addImage(input: File, picture: File, page: Int, x: Float, y: Float, width: Float, ownPage: Boolean, target: File) {
         load(input).use { doc ->
@@ -233,13 +233,10 @@ object PdfTools {
             val near = doc.getPage(page.coerceIn(0, doc.numberOfPages - 1))
             val frame = Frame(near)
             if (ownPage) {
-                val added = PDPage(PDRectangle(frame.width, frame.height))
-                doc.pages.insertAfter(added, near)
-                val margin = frame.width * 0.05f
-                val w = minOf(frame.width - 2 * margin, (frame.height - 2 * margin) / ratio)
-                PDPageContentStream(doc, added).use {
-                    it.drawImage(image, (frame.width - w) / 2, (frame.height - w * ratio) / 2, w, w * ratio)
-                }
+                // As wide as its neighbour, and exactly the picture's shape: no paper around it.
+                val added = PDPage(PDRectangle(frame.width, frame.width * ratio))
+                if (page >= doc.numberOfPages) doc.addPage(added) else doc.pages.insertBefore(added, doc.getPage(page.coerceAtLeast(0)))
+                PDPageContentStream(doc, added).use { it.drawImage(image, 0f, 0f, frame.width, frame.width * ratio) }
             } else {
                 val bottom = y + width * ratio
                 val origin = frame.map(x, bottom)

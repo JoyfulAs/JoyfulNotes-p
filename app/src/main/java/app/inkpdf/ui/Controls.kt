@@ -190,8 +190,9 @@ fun PenBar(
     val drawing = settings.tool == Tool.PEN || settings.tool == Tool.HIGHLIGHT || settings.tool == Tool.ERASE
     if (drawing) last = settings.tool
     val tool = if (drawing) settings.tool else last
-    // A phone, and a tablet on its side or without its top bar: smaller buttons, less of the page covered.
-    val phone = onPhone()
+    // A phone held sideways, and a tablet on its side or without its top bar: smaller buttons, less of
+    // the page covered.
+    val phone = phoneSideways()
     val small = phone || compact
     val cell = if (phone) 34.dp else if (compact || tight) 40.dp else 44.dp
     val colors = MaterialTheme.colorScheme

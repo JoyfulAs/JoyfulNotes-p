@@ -469,15 +469,23 @@ private val BAR_PICKED = Color(0xFF8E2238)
 /** The width of the tool bar when it stands at a side. */
 private val SIDE_BAR = 54.dp
 
+/** A phone held sideways: there is width to spare and little height. */
+@Composable
+internal fun phoneSideways(): Boolean =
+    onPhone() && LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+
 /**
- * Where the tool bar goes: "LEFT", "RIGHT" or "BOTTOM". A phone has no height to give it, so there it
- * always stands at a side, the left one unless the right was picked. A tablet keeps it at the foot
- * unless a side was asked for. Left and right are the screen's own, in either language.
+ * Where the tool bar goes: "LEFT", "RIGHT" or "BOTTOM". A phone keeps it at the foot while upright and
+ * stands it at a side, the left one unless the right was picked, when turned sideways. A tablet keeps
+ * it at the foot unless a side was asked for. Left and right are the screen's own, in either language.
  */
 @Composable
-internal fun barPlace(settings: Settings): String = when (val picked = settings.barSide) {
-    "LEFT", "RIGHT" -> picked
-    else -> if (onPhone()) "LEFT" else "BOTTOM"
+internal fun barPlace(settings: Settings): String {
+    val side = settings.barSide.takeIf { it == "LEFT" || it == "RIGHT" }
+    return when {
+        onPhone() -> if (phoneSideways()) side ?: "LEFT" else "BOTTOM"
+        else -> side ?: "BOTTOM"
+    }
 }
 
 /** The height the floating bottom bar takes from the foot of the page. */

@@ -138,7 +138,8 @@ Check each on a phone (portrait) and a tablet (portrait and landscape):
 - [ ] Streak card: same height as before, with dots for the first week (100-day doodle: do not peek)
 - [ ] Write on a PDF, close it, open the file in another app: the ink is there and can be erased; the name is unchanged
 - [ ] Open that file again in JoyfulNotes: same book, ink still editable
-- [ ] Phone: tools at the left, then the right; English and Arabic; upright and sideways
+- [ ] Phone: tools at the foot upright; sideways at the left, then the right; English and Arabic
+- [ ] PDF tools: add a picture as page 1 (full page, no white border); delete and turn pages by tapping them
 - [ ] PDF tools: compress, rotate and add an image on one file, preview, save new, then save over the old one
 
 ## 0.911

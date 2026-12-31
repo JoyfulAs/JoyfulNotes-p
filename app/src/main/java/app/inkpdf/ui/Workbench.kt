@@ -1,5 +1,15 @@
 package app.inkpdf.ui
 
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.PaddingValues
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -116,6 +126,7 @@ fun Workbench(model: AppViewModel) {
     var saving by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
     var picture by remember { mutableStateOf<File?>(null) }
+    var picking by remember { mutableStateOf<PdfTool?>(null) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     val pictures = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -134,6 +145,7 @@ fun Workbench(model: AppViewModel) {
         when (tool) {
             PdfTool.ADD_IMAGE -> pictures.launch(arrayOf("image/*"))
             PdfTool.MERGE -> others.launch(arrayOf("application/pdf"))
+            PdfTool.REMOVE_PAGES, PdfTool.EXTRACT_PAGES, PdfTool.ROTATE -> picking = tool
             else -> asking = tool
         }
     }
@@ -151,7 +163,7 @@ fun Workbench(model: AppViewModel) {
     BackHandler(enabled = !model.busy, onBack = leave)
 
     // A page over this one takes its place, so nothing underneath can be reached through it.
-    val covered = asking == PdfTool.COMPRESS || (doc != null && (looking || picture != null))
+    val covered = asking == PdfTool.COMPRESS || (doc != null && (looking || picture != null || picking != null))
     if (!covered) Surface(Modifier.fillMaxSize(), color = colors.background) {
         Column(Modifier.fillMaxSize().safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -269,6 +281,8 @@ fun Workbench(model: AppViewModel) {
             }
         }
     }
+    val pages = picking
+    if (pages != null && doc != null) PickPages(model, bench, doc, pages) { picking = null }
     val chosen = picture
     if (chosen != null && doc != null) PlaceImage(model, doc, chosen) { picture = null }
 }
@@ -313,53 +327,24 @@ private fun Question(model: AppViewModel, bench: Bench, tool: PdfTool, dismiss: 
         return
     }
     var text by remember(tool) { mutableStateOf("") }
-    var turn by remember(tool) { mutableStateOf(90) }
-    val password = tool == PdfTool.PROTECT || tool == PdfTool.UNLOCK
-    val pages = tool == PdfTool.REMOVE_PAGES || tool == PdfTool.EXTRACT_PAGES || tool == PdfTool.ROTATE
     AlertDialog(
         onDismissRequest = dismiss,
         title = { Text(tr(tool.english, tool.arabic)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
-                if (tool == PdfTool.ROTATE) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(270 to tr("Left", "يسار"), 90 to tr("Right", "يمين"), 180 to tr("Upside", "مقلوب")).forEach { (by, name) ->
-                        FilterChip(turn == by, { turn = by }, { Text(name) })
-                    }
-                }
-                if (pages || password) OutlinedTextField(
-                    text, { text = it }, Modifier.fillMaxWidth(), singleLine = true,
-                    label = {
-                        Text(
-                            when {
-                                password -> tr("Password", "كلمة المرور")
-                                tool == PdfTool.ROTATE -> tr("Pages, or empty for all", "الصفحات، أو اتركها للكل")
-                                else -> tr("Pages, for example 1-3, 5", "الصفحات، مثلاً 1-3, 5")
-                            }
-                        )
-                    },
-                    visualTransformation = if (password) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
-                    keyboardOptions = if (password) KeyboardOptions(keyboardType = KeyboardType.Password) else KeyboardOptions.Default,
-                )
-            }
+            OutlinedTextField(
+                text, { text = it }, Modifier.fillMaxWidth(), singleLine = true,
+                label = { Text(tr("Password", "كلمة المرور")) },
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            )
         },
         confirmButton = {
             TextButton(
-                enabled = tool == PdfTool.ROTATE || text.isNotBlank() || tool == PdfTool.UNLOCK,
+                enabled = tool == PdfTool.UNLOCK || text.isNotBlank(),
                 onClick = {
                     dismiss()
                     val typed = text
-                    val by = turn
                     when (tool) {
-                        PdfTool.ROTATE -> model.benchApply(
-                            (if (typed.isBlank()) "Turned every page" else "Turned pages $typed") to
-                                (if (typed.isBlank()) "تدوير كل الصفحات" else "تدوير الصفحات $typed"),
-                        ) { input, out, _ -> PdfTools.rotate(input, typed, by, out) }
-                        PdfTool.REMOVE_PAGES -> model.benchApply("Removed pages $typed" to "حذف الصفحات $typed") { input, out, _ ->
-                            PdfTools.removePages(input, typed, out)
-                        }
-                        PdfTool.EXTRACT_PAGES -> model.benchApply("Kept only pages $typed" to "إبقاء الصفحات $typed فقط") { input, out, _ ->
-                            PdfTools.extractPages(input, typed, out)
-                        }
                         PdfTool.PROTECT -> model.benchApply("Locked with a password" to "مقفل بكلمة مرور", password = typed) { input, out, _ ->
                             PdfTools.protect(input, typed, out)
                         }
@@ -371,6 +356,121 @@ private fun Question(model: AppViewModel, bench: Bench, tool: PdfTool, dismiss: 
         },
         dismissButton = { TextButton(dismiss) { Text(tr("Cancel", "إلغاء")) } },
     )
+}
+
+/**
+ * Every page as a picture, to choose which to delete or keep, or to turn each the way it should be,
+ * with the button that does it underneath. Nothing happens until that button.
+ */
+@Composable
+private fun PickPages(model: AppViewModel, bench: Bench, doc: PdfDoc, tool: PdfTool, done: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val rotating = tool == PdfTool.ROTATE
+    val deleting = tool == PdfTool.REMOVE_PAGES
+    var picked by remember(doc) { mutableStateOf(emptySet<Int>()) }
+    var turns by remember(doc) { mutableStateOf(emptyMap<Int, Int>()) }
+    fun turn(page: Int) {
+        val to = ((turns[page] ?: 0) + 90) % 360
+        turns = if (to == 0) turns - page else turns + (page to to)
+    }
+    val red = Color(0xFFD32F2F)
+
+    CompressPage(tr(tool.english, tool.arabic), bench.name, done) {
+        Text(
+            when {
+                rotating -> tr("Tap a page to turn it.", "اضغط على صفحة لتدويرها.")
+                deleting -> tr("Tap the pages to delete.", "اضغط على الصفحات التي تريد حذفها.")
+                else -> tr("Tap the pages to keep.", "اضغط على الصفحات التي تريد إبقاءها.")
+            },
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+            color = colors.onSurfaceVariant, textAlign = TextAlign.Center,
+        )
+        LazyVerticalGrid(
+            GridCells.Adaptive(104.dp), Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            items(doc.pageCount) { i ->
+                val on = if (rotating) i in turns else i in picked
+                val mark = if (deleting) red else colors.primary
+                val label = tr("Page ${i + 1}", "صفحة ${i + 1}")
+                Column(
+                    Modifier.clip(RoundedCornerShape(12.dp))
+                        .background(if (on) mark.copy(alpha = 0.14f) else colors.surfaceVariant)
+                        .border(2.dp, if (on) mark else Color.Transparent, RoundedCornerShape(12.dp))
+                        .clickable {
+                            if (rotating) turn(i) else picked = if (i in picked) picked - i else picked + i
+                        }
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = label
+                            selected = on
+                        }
+                        .padding(8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(1f), Alignment.Center) {
+                        PageThumb(doc, i, Modifier.graphicsLayer { rotationZ = (turns[i] ?: 0).toFloat() })
+                        if (on && !rotating) Box(
+                            Modifier.align(Alignment.TopEnd).size(26.dp).clip(RoundedCornerShape(13.dp)).background(mark),
+                            Alignment.Center,
+                        ) { Icon(if (deleting) InkIcons.Trash else InkIcons.Check, null, Modifier.size(16.dp), tint = Color.White) }
+                    }
+                    Text("${i + 1}", Modifier.padding(top = 4.dp), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+        if (rotating) TextButton(
+            { repeat(doc.pageCount) { turn(it) } }, Modifier.align(Alignment.CenterHorizontally),
+        ) { Text(tr("Turn all", "تدوير الكل")) }
+        val count = if (rotating) turns.size else picked.size
+        Button(
+            {
+                done()
+                if (rotating) {
+                    val chosen = turns
+                    model.benchApply(
+                        (if (count == 1) "Turned 1 page" else "Turned $count pages") to "تدوير الصفحات: $count",
+                    ) { input, out, _ -> PdfTools.rotate(input, chosen, out) }
+                } else {
+                    val list = picked.sorted().joinToString(",") { "${it + 1}" }
+                    val words = if (count == 1) "1 page" else "$count pages"
+                    if (deleting) model.benchApply("Deleted $words" to "حذف الصفحات: $count") { input, out, _ ->
+                        PdfTools.removePages(input, list, out)
+                    } else model.benchApply("Kept only $words" to "إبقاء الصفحات: $count") { input, out, _ ->
+                        PdfTools.extractPages(input, list, out)
+                    }
+                }
+            },
+            Modifier.align(Alignment.CenterHorizontally).widthIn(max = 520.dp).fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp).heightIn(min = 54.dp),
+            // At least one page has to be left.
+            enabled = count > 0 && !(deleting && count == doc.pageCount),
+            colors = if (deleting) ButtonDefaults.buttonColors(containerColor = red, contentColor = Color.White)
+            else ButtonDefaults.buttonColors(),
+        ) {
+            Text(
+                when {
+                    rotating -> tr("Save the turns ($count)", "تطبيق التدوير ($count)")
+                    deleting -> tr("Delete pages ($count)", "حذف الصفحات ($count)")
+                    else -> tr("Keep pages ($count)", "إبقاء الصفحات ($count)")
+                },
+                fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
+/** One page, small, keeping its shape inside whatever square it is given. */
+@Composable
+private fun PageThumb(doc: PdfDoc, page: Int, modifier: Modifier = Modifier) {
+    val image by produceState<ImageBitmap?>(null, doc, page) {
+        value = doc.render(page, 240, Priority.VISIBLE)?.asImageBitmap()
+    }
+    val tall = doc.aspects[page]
+    Box(
+        modifier.then(if (tall >= 1f) Modifier.fillMaxHeight() else Modifier.fillMaxWidth())
+            .aspectRatio(1f / tall, matchHeightConstraintsFirst = tall >= 1f).background(Color.White),
+    ) { image?.let { Image(it, null, Modifier.fillMaxSize()) } }
 }
 
 /** The files about to be joined, in order; the one being worked on is among them. */
@@ -414,7 +514,7 @@ private fun MergeOrder(model: AppViewModel, bench: Bench) {
     )
 }
 
-/** Drag the picture to where it goes on a page, and size it; or give it a page of its own. */
+/** Drag the picture to where it goes on a page, and size it; or make it a page and say where it goes. */
 @Composable
 private fun PlaceImage(model: AppViewModel, doc: PdfDoc, picture: File, done: () -> Unit) {
     val image by produceState<ImageBitmap?>(null, picture) {
@@ -425,6 +525,8 @@ private fun PlaceImage(model: AppViewModel, doc: PdfDoc, picture: File, done: ()
     var x by remember { mutableStateOf(0.3f) }
     var y by remember { mutableStateOf(0.3f) }
     var own by remember { mutableStateOf(false) }
+    // Where a page of its own goes: before the page now at this place; 0 makes it the first.
+    var slot by remember { mutableStateOf(0) }
     val shape = image?.let { it.height.toFloat() / it.width } ?: 1f
     // In page widths: how tall the page is, and how large the picture can be and still fit.
     val tall = doc.aspects[page]
@@ -435,7 +537,8 @@ private fun PlaceImage(model: AppViewModel, doc: PdfDoc, picture: File, done: ()
     val colors = MaterialTheme.colorScheme
 
     CompressPage(tr("Add image", "إضافة صورة"), tr("Drag it where you want it", "اسحبها إلى حيث تريد"), done) {
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().background(colors.surfaceVariant).padding(12.dp), Alignment.Center) {
+        if (own) Arrange(doc, image, slot, Modifier.weight(1f).fillMaxWidth()) { slot = it }
+        else BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().background(colors.surfaceVariant).padding(12.dp), Alignment.Center) {
             val room = minOf(maxWidth, maxHeight / tall)
             val px = with(LocalDensity.current) { room.toPx() }
             val sheet by produceState<ImageBitmap?>(null, doc, page, px) {
@@ -446,7 +549,7 @@ private fun PlaceImage(model: AppViewModel, doc: PdfDoc, picture: File, done: ()
                 Box(Modifier.width(room).aspectRatio(1f / tall).background(Color.White)) {
                     sheet?.let { Image(it, null, Modifier.fillMaxSize()) }
                     val shown = image
-                    if (shown != null && !own) {
+                    if (shown != null) {
                         val label = tr("Image on the page", "الصورة على الصفحة")
                         Image(
                             shown, null,
@@ -473,14 +576,15 @@ private fun PlaceImage(model: AppViewModel, doc: PdfDoc, picture: File, done: ()
             }
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            if (!own) Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton({ page-- }, enabled = page > 0) { Icon(InkIcons.Left, tr("Previous page", "الصفحة السابقة")) }
                 Text(tr("Page ${page + 1} of ${doc.pageCount}", "صفحة ${page + 1} من ${doc.pageCount}"))
                 IconButton({ page++ }, enabled = page < doc.pageCount - 1) { Icon(InkIcons.Right, tr("Next page", "الصفحة التالية")) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(!own, { own = false }, { Text(tr("On this page", "على هذه الصفحة")) })
-                FilterChip(own, { own = true }, { Text(tr("New page after it", "صفحة جديدة بعدها")) })
+                // It starts where you are standing, and can be moved from there.
+                FilterChip(own, { if (!own) slot = page; own = true }, { Text(tr("As its own page", "كصفحة مستقلة")) })
             }
             if (!own) Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(tr("Size", "الحجم"), Modifier.padding(end = 10.dp))
@@ -488,17 +592,62 @@ private fun PlaceImage(model: AppViewModel, doc: PdfDoc, picture: File, done: ()
             }
             Button(
                 {
-                    val at = page
+                    val at = if (own) slot else page
                     val (px0, py0, w0) = Triple(left, top, wide)
                     val alone = own
                     done()
-                    model.benchApply("Added an image on page ${at + 1}" to "إضافة صورة في صفحة ${at + 1}") { input, out, _ ->
+                    model.benchApply(
+                        if (alone) "Added a picture as page ${at + 1}" to "إضافة صورة كصفحة ${at + 1}"
+                        else "Added an image on page ${at + 1}" to "إضافة صورة في صفحة ${at + 1}",
+                    ) { input, out, _ ->
                         PdfTools.addImage(input, picture, at, px0, py0, w0, alone, out)
                     }
                 },
                 Modifier.widthIn(max = 520.dp).fillMaxWidth().heightIn(min = 52.dp),
                 enabled = image != null,
-            ) { Text(tr("Add it", "أضفها"), fontSize = 16.sp) }
+            ) { Text(if (own) tr("Put it here as page ${slot + 1}", "ضعها هنا كصفحة ${slot + 1}") else tr("Add it", "أضفها"), fontSize = 16.sp) }
+        }
+    }
+}
+
+/** The pages in a row with the new picture among them: tap a page to take its place, or step along. */
+@Composable
+private fun Arrange(doc: PdfDoc, picture: ImageBitmap?, slot: Int, modifier: Modifier, move: (Int) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val row = rememberLazyListState()
+    LaunchedEffect(slot) { row.animateScrollToItem((slot - 1).coerceAtLeast(0)) }
+    Column(
+        modifier.background(colors.surfaceVariant),
+        Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
+    ) {
+        Text(tr("It will be page ${slot + 1} of ${doc.pageCount + 1}", "ستكون الصفحة ${slot + 1} من ${doc.pageCount + 1}"), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        LazyRow(
+            Modifier.fillMaxWidth(), row, contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            items(doc.pageCount + 1) { i ->
+                val new = i == slot
+                val label = if (new) tr("The new page", "الصفحة الجديدة") else tr("Put it at ${i + 1}", "ضعها في ${i + 1}")
+                Column(
+                    Modifier.width(112.dp).clip(RoundedCornerShape(12.dp))
+                        .border(3.dp, if (new) colors.primary else Color.Transparent, RoundedCornerShape(12.dp))
+                        .clickable(enabled = !new) { move(i) }
+                        .semantics(mergeDescendants = true) { contentDescription = label }
+                        .padding(6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(0.75f), Alignment.Center) {
+                        // Pages after the new one have moved along by one.
+                        if (!new) PageThumb(doc, if (i < slot) i else i - 1)
+                        else if (picture != null) Image(picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                    }
+                    Text("${i + 1}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedButton({ move(slot - 1) }, enabled = slot > 0) { Text(tr("Move earlier", "قدّمها")) }
+            OutlinedButton({ move(slot + 1) }, enabled = slot < doc.pageCount) { Text(tr("Move later", "أخّرها")) }
         }
     }
 }

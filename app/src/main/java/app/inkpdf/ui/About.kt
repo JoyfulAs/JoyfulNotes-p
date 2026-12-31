@@ -145,8 +145,14 @@ fun About(model: AppViewModel, dark: Boolean, close: () -> Unit) {
                     Heading(tr("Room for the page", "مساحة الصفحة"))
                     Option(tr("Hide the top bar (Back and Menu float in the corners)", "إخفاء الشريط العلوي (يظهر زرا الرجوع والقائمة في الزاويتين)"), settings.hideTopBar) { settings.hideTopBar = it }
                     val phone = onPhone()
-                    val place = barPlace(settings)
-                    Text(tr("Tool bar", "شريط الأدوات"), Modifier.padding(top = 8.dp))
+                    val side = settings.barSide.takeIf { it == "LEFT" || it == "RIGHT" }
+                    // A phone only stands the bar at a side when held sideways.
+                    val place = side ?: if (phone) "LEFT" else "BOTTOM"
+                    Text(
+                        if (phone) tr("Tool bar when the phone is sideways", "شريط الأدوات عند تدوير الهاتف")
+                        else tr("Tool bar", "شريط الأدوات"),
+                        Modifier.padding(top = 8.dp),
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOfNotNull(
                             "LEFT" to tr("Left side", "الجانب الأيسر"),
@@ -154,7 +160,7 @@ fun About(model: AppViewModel, dark: Boolean, close: () -> Unit) {
                             if (phone) null else "BOTTOM" to tr("Bottom", "في الأسفل"),
                         ).forEach { (id, name) -> FilterChip(place == id, { settings.barSide = id }, { Text(name) }) }
                     }
-                    if (place == "BOTTOM") Option(tr("Floating bottom bar", "شريط سفلي عائم"), settings.floatingBar) { settings.floatingBar = it }
+                    if (phone || place == "BOTTOM") Option(tr("Floating bottom bar", "شريط سفلي عائم"), settings.floatingBar) { settings.floatingBar = it }
                     Option(tr("Short pen bar", "شريط أقلام قصير"), settings.shortPenBar) { settings.shortPenBar = it }
                     Option(tr("Short page bar (swipe and fit move to Menu)", "شريط صفحات قصير (السحب والملاءمة في القائمة)"), settings.shortPageBar) { settings.shortPageBar = it }
                     Option(tr("Tabs: keep several books open along the top", "التبويبات: إبقاء عدة كتب مفتوحة في الأعلى"), settings.multiTabs) { settings.multiTabs = it }
