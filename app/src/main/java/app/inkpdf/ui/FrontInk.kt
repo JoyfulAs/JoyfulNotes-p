@@ -37,7 +37,7 @@ class FrontInk(private val view: SurfaceView) {
             override fun onDrawFrontBufferedLayer(canvas: Canvas, bufferWidth: Int, bufferHeight: Int, param: Segment) {
                 if (!said) {
                     said = true
-                    Log.i("InkPDF", "front buffer drew")
+                    Log.i("JoyfulNotes", "front buffer drew")
                 }
                 canvas.save()
                 canvas.clipRect(param.left, param.top, param.left + param.pageWidth, param.top + param.pageHeight)

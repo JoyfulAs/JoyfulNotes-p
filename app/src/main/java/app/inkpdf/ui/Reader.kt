@@ -1,5 +1,7 @@
 package app.inkpdf.ui
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Brush
@@ -178,7 +180,10 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
     val steppedBack = Modifier.graphicsLayer { alpha = if (settings.fadeBars && session.live != null) 0.15f else 1f }
 
     val composing = session.composing
-    val floatingBar = settings.floatingBar && !focused && composing == null && !quizzing
+    val direction = LocalLayoutDirection.current
+    val place = barPlace(settings)
+    val atSide = place != "BOTTOM"
+    val floatingBar = !atSide && settings.floatingBar && !focused && composing == null && !quizzing
     val room = if (floatingBar) FLOATING_ROOM else 0.dp
     // In the floating window the bars are not over the page.
     state.under = if (model.swapped) 0f else with(LocalDensity.current) { room.toPx() }
@@ -204,7 +209,22 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
                 Eyedropper(model, open)
             }
         }
-        WithSide(model, Modifier.weight(1f).fillMaxWidth(), sheetOfPaper) {
+        // The tool bar at a side keeps its room while you type or take a test, so the page does not move.
+        val rail: @Composable () -> Unit = {
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                if (composing != null || quizzing) Spacer(Modifier.width(SIDE_BAR))
+                else Toolbar(
+                    model, openSheet = { sheet = it }, showPage = { if (it != state.current) state.goTo(it) },
+                    vertical = true, floating = true, modifier = steppedBack,
+                )
+            }
+        }
+        // Under the top bar, except on a phone held sideways, where the bar stands the whole height.
+        val railHere = atSide && !focused && !compactLandscape
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { Row(Modifier.weight(1f).fillMaxWidth()) {
+        if (railHere && place == "LEFT") rail()
+        CompositionLocalProvider(LocalLayoutDirection provides direction) {
+        WithSide(model, Modifier.weight(1f).fillMaxHeight(), sheetOfPaper) {
             if (composing != null) {
                 TypingBar(model, composing, Modifier.align(Alignment.BottomCenter))
             } else if (focused) {
@@ -294,15 +314,30 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
             if (!focused && composing == null && !session.finding && !quizzing) WheelMenu(model, open, state) { model.exportAsking = true }
             if (model.calculator) CalculatorWindow(model, open, state)
         }
+        }
+        if (railHere && place == "RIGHT") rail()
+        } }
 
-        if (!focused && !compactLandscape && composing == null && !floatingBar && !quizzing) {
+        if (!atSide && !focused && !compactLandscape && composing == null && !floatingBar && !quizzing) {
             Toolbar(model, openSheet = { sheet = it }, showPage = { if (it != state.current) state.goTo(it) })
         }
     } }
-    if (compactLandscape && !focused && composing == null && !floatingBar && !quizzing) {
-        Row(Modifier.safeDrawingPadding()) {
-            page(Modifier.weight(1f))
-            Toolbar(model, openSheet = { sheet = it }, showPage = { if (it != state.current) state.goTo(it) }, compact = true, vertical = true)
+    if (compactLandscape && !focused && (atSide || (composing == null && !floatingBar && !quizzing))) {
+        // With the bar at the foot, a phone held sideways has it at the right instead.
+        val side = if (atSide) place else "RIGHT"
+        val tools: @Composable () -> Unit = {
+            if (composing != null || quizzing) Spacer(Modifier.width(SIDE_BAR))
+            else Toolbar(
+                model, openSheet = { sheet = it }, showPage = { if (it != state.current) state.goTo(it) },
+                compact = true, vertical = true, floating = true, modifier = steppedBack,
+            )
+        }
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row(Modifier.safeDrawingPadding()) {
+                if (side == "LEFT") CompositionLocalProvider(LocalLayoutDirection provides direction) { tools() }
+                CompositionLocalProvider(LocalLayoutDirection provides direction) { page(Modifier.weight(1f)) }
+                if (side == "RIGHT") CompositionLocalProvider(LocalLayoutDirection provides direction) { tools() }
+            }
         }
     } else page(Modifier.safeDrawingPadding())
 
@@ -431,6 +466,20 @@ private fun Pill(model: AppViewModel, open: OpenBook, state: ViewerState, modifi
 private val BAR_NIGHT = Color(0xF2171B26)
 private val BAR_PICKED = Color(0xFF8E2238)
 
+/** The width of the tool bar when it stands at a side. */
+private val SIDE_BAR = 54.dp
+
+/**
+ * Where the tool bar goes: "LEFT", "RIGHT" or "BOTTOM". A phone has no height to give it, so there it
+ * always stands at a side, the left one unless the right was picked. A tablet keeps it at the foot
+ * unless a side was asked for. Left and right are the screen's own, in either language.
+ */
+@Composable
+internal fun barPlace(settings: Settings): String = when (val picked = settings.barSide) {
+    "LEFT", "RIGHT" -> picked
+    else -> if (onPhone()) "LEFT" else "BOTTOM"
+}
+
 /** The height the floating bottom bar takes from the foot of the page. */
 val FLOATING_ROOM = 58.dp
 
@@ -449,6 +498,8 @@ private fun Toolbar(
     }
 
     val cells = mutableMapOf<String, @Composable (Modifier) -> Unit>()
+    // Cleared when the bar at a side is too short for a name under each tool.
+    var named = true
     fun item(icon: ImageVector, label: String, selected: Boolean, enabled: Boolean = true, dot: Int? = null, width: Float = 0f, click: () -> Unit) {
         val cell: @Composable (Modifier) -> Unit = { modifier ->
             val colors = MaterialTheme.colorScheme
@@ -468,7 +519,10 @@ private fun Toolbar(
                 modifier.clip(RoundedCornerShape(if (floating) 18.dp else 12.dp))
                     .background(if (selected) fill else Color.Transparent)
                     .clickable(enabled, onClick = click)
-                    .semantics { this.selected = selected },
+                    .semantics {
+                        this.selected = selected
+                        if (!named) contentDescription = label
+                    },
                 Arrangement.Center, Alignment.CenterHorizontally,
             ) {
                 Box {
@@ -481,7 +535,7 @@ private fun Toolbar(
                         )
                     }
                 }
-                Text(
+                if (named) Text(
                     label, fontSize = if (compact || floating) 8.5.sp else 9.sp, maxLines = 1, softWrap = false,
                     color = words.copy(alpha = alpha),
                 )
@@ -507,23 +561,32 @@ private fun Toolbar(
 
     // Made in the usual order above, shown in the chosen one.
     val shown = BarOrder.read(settings.toolOrder).mapNotNull { cells[it] }
-    if (floating) {
+    val rim = Brush.verticalGradient(listOf(Color(0xFFD5D9E4), Color(0xFF5A6173)))
+    if (vertical) {
+        BoxWithConstraints(modifier.fillMaxHeight().width(SIDE_BAR).padding(horizontal = 3.dp, vertical = 4.dp), Alignment.Center) {
+            val cell = ((maxHeight - 8.dp) / shown.size).coerceIn(32.dp, 52.dp)
+            named = cell >= 38.dp
+            val pill = RoundedCornerShape(22.dp)
+            Column(
+                Modifier.fillMaxWidth().clip(pill).background(BAR_NIGHT).border(1.5.dp, rim, pill)
+                    // Very short screens scroll the last tools into reach.
+                    .verticalScroll(rememberScrollState()).padding(vertical = 4.dp, horizontal = 2.dp),
+            ) {
+                shown.forEach { it(Modifier.fillMaxWidth().height(cell)) }
+            }
+        }
+    } else if (floating) {
         val pill = RoundedCornerShape(26.dp)
         Row(
             // No wider than a hand reaches across a tablet.
             modifier.padding(horizontal = 8.dp).widthIn(max = 540.dp).fillMaxWidth()
                 .shadow(10.dp, pill).clip(pill).background(BAR_NIGHT)
-                .border(1.5.dp, Brush.verticalGradient(listOf(Color(0xFFD5D9E4), Color(0xFF5A6173))), pill)
+                .border(1.5.dp, rim, pill)
                 // A touch between two buttons must not mark the page underneath.
                 .pointerInput(Unit) { detectTapGestures { } }
                 .padding(4.dp),
         ) {
             shown.forEach { it(Modifier.weight(1f).height(if (compact) 40.dp else 44.dp)) }
-        }
-    } else if (vertical) {
-        // On a phone held sideways the page needs the height, so the tools stand in a column at its side.
-        Column(Modifier.fillMaxHeight().width(56.dp).padding(2.dp), Arrangement.spacedBy(1.dp)) {
-            shown.forEach { it(Modifier.weight(1f).fillMaxWidth()) }
         }
     } else {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp)) {

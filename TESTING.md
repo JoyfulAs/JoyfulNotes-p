@@ -1,4 +1,4 @@
-# Ink PDF manual tests
+# JoyfulNotes manual tests
 
 Items marked (later) are not built yet.
 

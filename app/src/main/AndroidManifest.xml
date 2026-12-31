@@ -24,7 +24,7 @@
     </queries>
 
     <application
-        android:name=".InkPdfApp"
+        android:name=".JoyfulNotesApp"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:label="JoyfulNotes"
@@ -33,7 +33,7 @@
         android:requestLegacyExternalStorage="true"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/backup_rules"
-        android:theme="@style/Theme.InkPDF">
+        android:theme="@style/Theme.JoyfulNotes">
         <activity
             android:name=".MainActivity"
             android:exported="true"

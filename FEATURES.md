@@ -1,4 +1,4 @@
-# Ink PDF features
+# JoyfulNotes features
 
 Version 0.915. Each update adds 0.001. (The list below was written at v0.873.)
 

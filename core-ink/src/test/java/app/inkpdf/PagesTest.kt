@@ -24,7 +24,7 @@ class PagesTest {
     private val marks = mapOf(0 to mark(0.1f), 2 to mark(0.3f), 4 to mark(0.5f))
 
     @Test
-    fun onlyInkPdfAddedPagesCanBeDeleted() {
+    fun onlyJoyfulNotesAddedPagesCanBeDeleted() {
         val plan = Pages.original(3) + listOf(PageRef(PageRef.BLANK), PageRef("add-123"))
         assertEquals(false, Pages.canDelete(plan, 0))
         assertEquals(false, Pages.canDelete(plan, 2))

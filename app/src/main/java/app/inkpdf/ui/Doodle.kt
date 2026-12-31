@@ -7,6 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -38,10 +39,23 @@ private const val TALL = 394f
 /** What the days in a row have written so far. It sits against the number it belongs to. */
 @Composable
 fun StreakDoodle(days: Int, modifier: Modifier = Modifier) {
-    val drawn = doodle(days)
     val ink = MaterialTheme.colorScheme.primary
     val mirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
     val strokes = remember { SIGNATURE.map { PathParser().parsePathString(it).toPath() } }
+    val written = remember(days) {
+        val measure = PathMeasure()
+        val lengths = strokes.map { measure.setPath(it, false); measure.length }
+        var left = lengths.sum() * doodle(days)
+        // Whole strokes in writing order, then as much of the next as the days allow.
+        strokes.indices.mapNotNull { i ->
+            if (left <= 0f) return@mapNotNull null
+            val part = Path()
+            measure.setPath(strokes[i], false)
+            measure.getSegment(0f, minOf(left, lengths[i]), part, true)
+            left -= lengths[i]
+            part
+        }
+    }
     Canvas(modifier) {
         val fit = min(size.width / WIDE, size.height / TALL)
         if (fit <= 0f) return@Canvas
@@ -52,17 +66,7 @@ fun StreakDoodle(days: Int, modifier: Modifier = Modifier) {
             scale(fit, fit, Offset.Zero)
         }) {
             val pen = Stroke(1.8.dp.toPx() / fit, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            strokes.take(drawn.strokes).forEach { drawPath(it, ink, style = pen) }
-            // The first week's dots lie where the first stroke will go: along the J's bar.
-            val dot = 1.6.dp.toPx() / fit
-            for (i in 0 until drawn.dots) drawCircle(ink, dot, alongBar(i / 6f))
+            written.forEach { drawPath(it, ink, style = pen) }
         }
     }
-}
-
-/** A point on the first stroke of [SIGNATURE], from 0 at its start to 1 at its end. */
-private fun alongBar(t: Float): Offset {
-    val u = 1 - t
-    fun at(a: Float, b: Float, c: Float, d: Float) = u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d
-    return Offset(at(80f, 150f, 245f, 336f), at(345f, 315f, 275f, 247f))
 }

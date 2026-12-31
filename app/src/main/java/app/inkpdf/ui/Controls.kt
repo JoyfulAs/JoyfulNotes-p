@@ -190,18 +190,20 @@ fun PenBar(
     val drawing = settings.tool == Tool.PEN || settings.tool == Tool.HIGHLIGHT || settings.tool == Tool.ERASE
     if (drawing) last = settings.tool
     val tool = if (drawing) settings.tool else last
-    // A phone on its side: smaller buttons, so the bar covers less of the page.
-    val cell = if (compact || tight) 40.dp else 44.dp
+    // A phone, and a tablet on its side or without its top bar: smaller buttons, less of the page covered.
+    val phone = onPhone()
+    val small = phone || compact
+    val cell = if (phone) 34.dp else if (compact || tight) 40.dp else 44.dp
     val colors = MaterialTheme.colorScheme
     val bar = barFor(settings, tool)
     var changing by remember { mutableStateOf<Int?>(null) }
     changing?.let { old -> AddColor(old, { changing = null }) { new -> bar.swap(old, new); changing = null } }
 
     Surface(
-        modifier.padding(horizontal = 8.dp), RoundedCornerShape(28.dp), colors.background, shadowElevation = 8.dp,
+        modifier.padding(horizontal = 8.dp), RoundedCornerShape(28.dp), colors.background, shadowElevation = if (phone) 3.dp else 8.dp,
     ) {
         Row(
-            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 2.dp),
+            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = if (phone) 4.dp else 8.dp, vertical = if (phone) 0.dp else 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             @Composable
@@ -222,13 +224,13 @@ fun PenBar(
             fun icon(image: androidx.compose.ui.graphics.vector.ImageVector, label: String, selected: Boolean = false, enabled: Boolean = true, click: () -> Unit) =
                 button(label, selected, enabled, click = click) {
                     Icon(
-                        image, null, Modifier.size(if (compact) 19.dp else 22.dp),
+                        image, null, Modifier.size(if (small) 18.dp else 22.dp),
                         (if (selected) colors.primary else colors.onSurfaceVariant).copy(alpha = if (enabled) 1f else 0.3f),
                     )
                 }
 
             @Composable
-            fun divider() = Box(Modifier.padding(horizontal = 6.dp).width(1.dp).height(24.dp).background(colors.outlineVariant))
+            fun divider() = Box(Modifier.padding(horizontal = if (phone) 3.dp else 6.dp).width(1.dp).height(if (phone) 18.dp else 24.dp).background(colors.outlineVariant))
 
             if (settings.barUndo) {
                 icon(InkIcons.Undo, tr("Undo stroke", "تراجع عن الخط"), enabled = preview || model.canUndo) { if (!preview) model.undo()?.let(showPage) }
@@ -237,7 +239,7 @@ fun PenBar(
             }
             // The bar shows the styles of the tool in hand, drawn as the line they make. Switching between
             // pen, highlighter and eraser is done on the toolbar, so the bar does not repeat those buttons.
-            val sampleSize = Modifier.size(width = 30.dp, height = if (compact) 18.dp else 22.dp)
+            val sampleSize = Modifier.size(width = if (phone) 24.dp else 30.dp, height = if (small) 16.dp else 22.dp)
             val styles = barStyles(tool)
             val chosen = (if (tool == Tool.PEN) settings.barPenStyles else settings.barHighlightStyles)
                 .split(",").filter { id -> styles.any { it.first == id } }
@@ -256,7 +258,7 @@ fun PenBar(
             /** A line as thick, relative to the others, as the size it stands for. */
             @Composable
             fun widthLine(size: Float, on: Boolean) = Box(
-                Modifier.width(24.dp).height((2 + 9 * size / bar.sizes.last()).dp).clip(CircleShape)
+                Modifier.width(if (phone) 18.dp else 24.dp).height((2 + (if (phone) 7 else 9) * size / bar.sizes.last()).dp).clip(CircleShape)
                     .background(if (on) colors.primary else colors.onSurface)
             )
 
@@ -366,8 +368,8 @@ fun PenBar(
                     val label = tr("Bar color ", "لون الشريط ") + Integer.toHexString(choice)
                     button(label, hold = { changing = choice }, click = { bar.pickColor(choice); if (!preview) model.offerHint(Hint.COLOUR) }) {
                         Box(
-                            Modifier.size(if (compact) 29.dp else 34.dp).border(2.dp, if (on) colors.primary else Color.Transparent, CircleShape)
-                                .padding(4.dp).background(rgb(choice), CircleShape).border(1.dp, colors.outlineVariant, CircleShape)
+                            Modifier.size(if (phone) 26.dp else if (compact) 29.dp else 34.dp).border(2.dp, if (on) colors.primary else Color.Transparent, CircleShape)
+                                .padding(if (phone) 3.dp else 4.dp).background(rgb(choice), CircleShape).border(1.dp, colors.outlineVariant, CircleShape)
                         )
                     }
                 }

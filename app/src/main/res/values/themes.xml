@@ -1,5 +1,5 @@
 <resources>
-    <style name="Theme.InkPDF" parent="android:Theme.Material.Light.NoActionBar">
+    <style name="Theme.JoyfulNotes" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@android:color/white</item>
     </style>
 </resources>

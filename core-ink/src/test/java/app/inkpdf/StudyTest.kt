@@ -1,6 +1,5 @@
 package app.inkpdf
 
-import app.inkpdf.model.Doodle
 import app.inkpdf.model.clock
 import app.inkpdf.model.doodle
 import app.inkpdf.model.namedInArabic
@@ -10,14 +9,12 @@ import org.junit.Test
 
 class StudyTest {
     @Test
-    fun doodleGrowsWithTheStreakAndFinishesAtAHundred() {
-        assertEquals(Doodle(0, 0), doodle(0))
-        assertEquals(Doodle(1, 0), doodle(1))
-        assertEquals(Doodle(7, 0), doodle(13))
-        assertEquals(Doodle(0, 1), doodle(14))
-        assertEquals(Doodle(0, 6), doodle(99))
-        assertEquals(Doodle(0, 7), doodle(100))
-        assertEquals(Doodle(0, 7), doodle(400))
+    fun doodleGrowsEveryDayAndFinishesAtAHundred() {
+        assertEquals(0f, doodle(0), 0f)
+        assertEquals(0.01f, doodle(1), 1e-6f)
+        for (day in 1..100) assertEquals(true, doodle(day) > doodle(day - 1))
+        assertEquals(1f, doodle(100), 0f)
+        assertEquals(1f, doodle(400), 0f)
     }
 
     @Test

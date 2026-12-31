@@ -150,6 +150,8 @@ class Settings @Inject constructor(private val store: DataStore<Preferences>) {
     var shortPenBar by Saved("shortPenBar", true)
     var shortPageBar by Saved("shortPageBar", false)
     var floatingBar by Saved("floatingBar", true) // the bottom bar as a pill over the page
+    // Where the tool bar stands: LEFT, RIGHT or BOTTOM. Empty means the screen's own usual place.
+    var barSide by Saved("barSide", "")
     var multiTabs by Saved("multiTabs", false) // open books along the top
     var scanLook by Saved("scanLook", "ORIGINAL") // the look last chosen for a scan
     var fadeBars by Saved("fadeBars", true)

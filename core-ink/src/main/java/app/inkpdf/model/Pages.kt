@@ -80,7 +80,7 @@ object Pages {
     fun canStyle(plan: List<PageRef>, page: Int): Boolean =
         page in plan.indices && plan[page].source in PageRef.PAPERS
 
-    /** Only pages created inside InkPDF may be deleted; source PDF pages are protected. */
+    /** Only pages created inside JoyfulNotes may be deleted; source PDF pages are protected. */
     fun canDelete(plan: List<PageRef>, page: Int): Boolean =
         plan.size > 1 && page in plan.indices && plan[page].source != PageRef.ORIGINAL
 
