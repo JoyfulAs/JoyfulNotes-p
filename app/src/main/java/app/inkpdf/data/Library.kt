@@ -212,6 +212,7 @@ class Library @Inject constructor(
             // Taken off the shelf, it is rebuilt from the saved file, but not when pages were moved:
             // the saved file has them moved already.
             if (own != null && known != null && (file(own).exists() || known.plan.isEmpty())) id = own
+            noteIfApart(id)
             if (!file(id).exists()) {
                 // A fresh copy of the file is in step with it again.
                 apartFile(id).delete()
@@ -257,6 +258,15 @@ class Library @Inject constructor(
 
     private fun hashOf(input: InputStream) = SafeWrite.hash(input)
 
+    /**
+     * A copy made by an older version has no record of what its file held. Its id is that content's
+     * hash, so a copy that no longer matches it was changed here, as by compressing.
+     */
+    private fun noteIfApart(id: String) {
+        if (writtenFile(id).exists() || !file(id).exists()) return
+        if (file(id).inputStream().use(::hashOf) != id) apartFile(id).createNewFile()
+    }
+
     /** A digital signature covers the file's exact bytes, so such a file is never rewritten. */
     private fun signed(file: File): Boolean {
         val wanted = "/ByteRange".toByteArray()
@@ -284,6 +294,7 @@ class Library @Inject constructor(
      * last saw it, so a change made elsewhere is never written over. False if it was not written.
      */
     fun writeIntoOriginal(id: String, source: String, ready: File): Boolean = runCatching {
+        noteIfApart(id)
         // Writing a compressed or signed copy over the file would change it for good.
         if (apartFile(id).exists() || signed(file(id))) return false
         val uri = Uri.parse(source)

@@ -38,32 +38,60 @@ object SafeWrite {
         val stamp = System.nanoTime()
         val old = File(folder(context), "$stamp.old")
         val note = File(folder(context), "$stamp.note")
-        try {
+        val new = File(folder(context), "$stamp.new")
+        fun forget() {
+            note.delete()
+            old.delete()
+            new.delete()
+        }
+        val out = try {
             context.contentResolver.openInputStream(uri)!!.use { input -> old.outputStream().use { input.copyTo(it) } }
             val name = runCatching {
                 context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                     ?.use { if (it.moveToFirst()) it.getString(0) else null }
             }.getOrNull() ?: uri.lastPathSegment ?: "document.pdf"
+            ready.copyTo(new)
             val staged = File(folder(context), "$stamp.tmp")
             staged.writeText("$uri\n${hash(ready)}\n${name.replace('\n', ' ')}")
             check(staged.renameTo(note))
+            // A file that may only be read is refused here, before anything in it is touched.
+            context.contentResolver.openOutputStream(uri, "wt")!!
         } catch (e: Throwable) {
-            old.delete()
+            forget()
             throw e
         }
         try {
-            put(context, uri, ready)
+            out.use { stream -> ready.inputStream().use { it.copyTo(stream) } }
         } catch (e: Throwable) {
             // Put the old one back now; if that fails too, the note stays and it is tried again later.
-            if (runCatching { put(context, uri, old) }.isSuccess) {
-                note.delete()
-                old.delete()
-            }
+            if (runCatching { put(context, uri, old) }.isSuccess) forget()
             throw e
         }
-        note.delete()
-        old.delete()
+        forget()
+        // An earlier, unfinished write to this file is behind us now.
+        folder(context).listFiles().orEmpty().filter { it.name.endsWith(".note") }.forEach {
+            if (runCatching { it.readText().substringBefore('\n') }.getOrNull() == uri.toString()) {
+                val stem = it.path.removeSuffix(".note")
+                it.delete()
+                File("$stem.old").delete()
+                File("$stem.new").delete()
+            }
+        }
     }
+
+    /** True when the file holds only the beginning of [whole]: a write that was cut off. */
+    private fun cutShort(context: Context, uri: Uri, whole: File): Boolean = runCatching {
+        context.contentResolver.openInputStream(uri)!!.buffered().use { there ->
+            whole.inputStream().buffered().use { wanted ->
+                while (true) {
+                    val b = there.read()
+                    if (b < 0) return@runCatching wanted.read() >= 0
+                    if (b != wanted.read()) return@runCatching false
+                }
+                @Suppress("UNREACHABLE_CODE") false
+            }
+        }
+    }.getOrDefault(false)
 
     /** Finishes what an interrupted write left: the old file goes back, or is saved beside it. */
     @Synchronized
@@ -72,25 +100,33 @@ object SafeWrite {
         all.filter { it.name.endsWith(".note") }.forEach { note ->
             runCatching {
                 val (address, wanted, name) = note.readText().split('\n', limit = 3)
-                val old = File(note.path.removeSuffix(".note") + ".old")
+                val stem = note.path.removeSuffix(".note")
+                val old = File("$stem.old")
+                val new = File("$stem.new")
                 if (!old.isFile) {
                     note.delete()
+                    new.delete()
                     return@runCatching
                 }
                 val uri = Uri.parse(address)
                 val there = runCatching { context.contentResolver.openInputStream(uri)!!.use(::hash) }.getOrNull()
-                val whole = there == wanted || there == hash(old)
-                val done = whole || runCatching { put(context, uri, old) }.isSuccess || PhoneCopy.write(
+                var done = there == wanted || there == hash(old)
+                // Only our own unfinished write is written over. Anything else may be newer work.
+                if (!done && (cutShort(context, uri, new) || cutShort(context, uri, old))) {
+                    done = runCatching { put(context, uri, old) }.isSuccess
+                }
+                if (!done) done = PhoneCopy.write(
                     context, "recovered-" + note.name.removeSuffix(".note"),
                     name.replace(Regex("(?i)\\.pdf$"), "").replace('/', '-').take(100) + " (recovered).pdf", old,
                 ) != null
                 if (done) {
                     note.delete()
                     old.delete()
+                    new.delete()
                 }
             }
         }
         // Put aside but never written over: nothing happened to the file.
-        all.filter { it.name.endsWith(".old") && !File(it.path.removeSuffix(".old") + ".note").exists() }.forEach { it.delete() }
+        all.filter { !it.name.endsWith(".note") && !File(it.path.substringBeforeLast('.') + ".note").exists() }.forEach { it.delete() }
     }
 }
