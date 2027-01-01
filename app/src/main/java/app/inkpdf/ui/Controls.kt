@@ -1,5 +1,7 @@
 package app.inkpdf.ui
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -172,6 +174,7 @@ fun barStyles(tool: Tool): List<Pair<String, String>> = when (tool) {
 }
 
 /** The floating pen bar shown while a drawing tool is chosen. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PenBar(
     model: AppViewModel,
@@ -203,10 +206,8 @@ fun PenBar(
     Surface(
         modifier.padding(horizontal = 8.dp), RoundedCornerShape(28.dp), colors.background, shadowElevation = if (phone) 3.dp else 8.dp,
     ) {
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = if (phone) 4.dp else 8.dp, vertical = if (phone) 0.dp else 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        val padding = Modifier.padding(horizontal = if (phone) 4.dp else 8.dp, vertical = if (phone) 0.dp else 2.dp)
+        val buttons: @Composable () -> Unit = {
             @Composable
             @OptIn(ExperimentalFoundationApi::class)
             fun button(label: String, selected: Boolean = false, enabled: Boolean = true, hold: (() -> Unit)? = null, click: () -> Unit, content: @Composable () -> Unit) {
@@ -231,7 +232,9 @@ fun PenBar(
                 }
 
             @Composable
-            fun divider() = Box(Modifier.padding(horizontal = if (phone) 3.dp else 6.dp).width(1.dp).height(if (phone) 18.dp else 24.dp).background(colors.outlineVariant))
+            fun divider() = Box(Modifier.height(cell).padding(horizontal = if (phone) 3.dp else 6.dp), Alignment.Center) {
+                Box(Modifier.width(1.dp).height(if (phone) 18.dp else 24.dp).background(colors.outlineVariant))
+            }
 
             if (settings.barUndo) {
                 icon(InkIcons.Undo, tr("Undo stroke", "تراجع عن الخط"), enabled = preview || model.canUndo) { if (!preview) model.undo()?.let(showPage) }
@@ -381,6 +384,9 @@ fun PenBar(
             }
             icon(InkIcons.Sliders, tr("Pen settings", "إعدادات القلم"), click = openSettings)
         }
+        // In the settings every button must be in view, so the bar wraps there instead of scrolling.
+        if (preview) FlowRow(padding, Arrangement.Center, verticalArrangement = Arrangement.Center) { buttons() }
+        else Row(Modifier.horizontalScroll(rememberScrollState()).then(padding), verticalAlignment = Alignment.CenterVertically) { buttons() }
     }
 }
 

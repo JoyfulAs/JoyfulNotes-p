@@ -158,3 +158,4 @@ Check each on a phone (portrait) and a tablet (portrait and landscape):
 - [ ] Reinstall, choose the old backup folder: the old automatic backups are still there beside the new ones
 - [ ] Write in a PDF, remove it from the shelf, add it again: same bookmarks, star and ink
 - [ ] With two files open, write in one then at once in the other: both files get their ink
+- [ ] Pen settings, Customize the top bar: the bar is right above the choices, whole, and changes at once

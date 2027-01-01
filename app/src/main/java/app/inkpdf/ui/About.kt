@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import app.inkpdf.model.BarOrder
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -61,7 +62,7 @@ import app.inkpdf.BuildConfig
 import app.inkpdf.R
 
 /** Who made the app, its options and how to use it. */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun About(model: AppViewModel, dark: Boolean, close: () -> Unit) {
     val settings = model.settings
@@ -80,6 +81,7 @@ fun About(model: AppViewModel, dark: Boolean, close: () -> Unit) {
                 IconButton(onClick = close) { Icon(InkIcons.Back, tr("Close about", "إغلاق")) }
                 Text(tr("Settings and about", "الإعدادات وعن التطبيق"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             }
+            var movedTool by remember { mutableStateOf<String?>(null) }
             LazyColumn(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item {
                     Image(painterResource(if (dark) R.drawable.logo_stacked_night else R.drawable.logo_stacked_day), "JoyfulNotes", Modifier.height(110.dp))
@@ -114,8 +116,15 @@ fun About(model: AppViewModel, dark: Boolean, close: () -> Unit) {
                     Heading(tr("Bottom bar order", "ترتيب الشريط السفلي"))
                     Text(tr("Move a tool towards the start or the end of the bar.", "انقل الأداة نحو بداية الشريط أو نهايته."), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                     val order = BarOrder.read(settings.toolOrder)
-                    var moved by remember { mutableStateOf<String?>(null) }
-                    BarPreview(order, moved)
+                }
+                // The picture of the bar stays in view while its tools are moved below it.
+                stickyHeader {
+                    Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
+                        BarPreview(BarOrder.read(settings.toolOrder), movedTool)
+                    }
+                }
+                item {
+                    val order = BarOrder.read(settings.toolOrder)
                     order.forEachIndexed { i, id ->
                         val tool = barTool(id)
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -124,13 +133,13 @@ fun About(model: AppViewModel, dark: Boolean, close: () -> Unit) {
                             val earlier = tr("Move earlier: ", "قدّم: ") + tool.second
                             val later = tr("Move later: ", "أخّر: ") + tool.second
                             IconButton(onClick = {
-                                moved = id
+                                movedTool = id
                                 settings.toolOrder = BarOrder.move(settings.toolOrder, id, -1)
                             }, enabled = i > 0) {
                                 Icon(InkIcons.Up, earlier)
                             }
                             IconButton(onClick = {
-                                moved = id
+                                movedTool = id
                                 settings.toolOrder = BarOrder.move(settings.toolOrder, id, 1)
                             }, enabled = i < order.lastIndex) {
                                 Icon(InkIcons.Down, later)
@@ -141,6 +150,8 @@ fun About(model: AppViewModel, dark: Boolean, close: () -> Unit) {
                         Text(tr("Reset order", "إعادة الترتيب الأصلي"))
                     }
                 }
+                // Pushes the picture away once the list of tools is past.
+                stickyHeader {}
                 item {
                     Heading(tr("Room for the page", "مساحة الصفحة"))
                     Option(tr("Hide the top bar (Back and Menu float in the corners)", "إخفاء الشريط العلوي (يظهر زرا الرجوع والقائمة في الزاويتين)"), settings.hideTopBar) { settings.hideTopBar = it }
