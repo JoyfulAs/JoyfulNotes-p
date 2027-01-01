@@ -1,5 +1,26 @@
 package app.inkpdf.ui
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.Path
+import androidx.compose.foundation.Canvas
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.AnimatedContent
+import kotlinx.coroutines.delay
+import app.inkpdf.model.STREAK_SECONDS
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.semantics.selected
@@ -117,6 +138,10 @@ fun Home(model: AppViewModel, dark: Boolean, choose: () -> Unit, elsewhere: () -
                 newNoteOpen = false
                 model.createNote(title, template, color, widthPt, heightPt)
             },
+            table = { title, letter, starter ->
+                newNoteOpen = false
+                model.createTable(title, letter, starter)
+            },
         )
     }
 }
@@ -127,6 +152,10 @@ private fun Header(model: AppViewModel, dark: Boolean) {
     Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Image(painterResource(if (dark) R.drawable.logo_night else R.drawable.logo_day), "JoyfulNotes", Modifier.height(26.dp))
         Spacer(Modifier.weight(1f))
+        // Goes to the other mode, in whichever colours were chosen for it in Settings.
+        IconButton(onClick = { model.settings.theme = if (dark) "light" else "dark" }) {
+            Icon(if (dark) InkIcons.Sun else InkIcons.Moon, if (dark) tr("Light mode", "الوضع الفاتح") else tr("Dark mode", "الوضع الداكن"))
+        }
         IconButton(onClick = { model.showTools = true }) {
             Icon(InkIcons.Tools, tr("PDF tools", "أدوات PDF"))
         }
@@ -387,10 +416,13 @@ private fun Shelf(model: AppViewModel, books: List<Book>, choose: () -> Unit, el
 private fun NewNoteDialog(
     dismiss: () -> Unit,
     create: (String, String, Int, Float, Float) -> Unit,
+    table: (String, Boolean, String) -> Unit,
 ) {
     val untitled = tr("Untitled note", "ملاحظة بلا عنوان")
     var title by remember { mutableStateOf(untitled) }
     var template by remember { mutableStateOf("blank") }
+    var starter by remember { mutableStateOf("empty") }
+    val tabled = template == "table"
     var pageSize by remember { mutableStateOf("A4") }
     var customWidth by remember { mutableStateOf("210") }
     var customHeight by remember { mutableStateOf("297") }
@@ -430,10 +462,11 @@ private fun NewNoteDialog(
                     FilterChip(template == "lined", { template = "lined" }, { Text(tr("Lined", "مسطرة")) })
                     FilterChip(template == "grid", { template = "grid" }, { Text(tr("Grid", "مربعات")) })
                     FilterChip(template == "dots", { template = "dots" }, { Text(tr("Dots", "نقاط")) })
+                    FilterChip(tabled, { template = "table"; if (pageSize == "Custom") pageSize = "A4" }, { Text(tr("Table", "جدول")) })
                 }
                 Text(tr("Page size", "حجم الصفحة"), fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("A4", "Letter", "Custom").forEach { size ->
+                    (if (tabled) listOf("A4", "Letter") else listOf("A4", "Letter", "Custom")).forEach { size ->
                         FilterChip(pageSize == size, { pageSize = size }, { Text(tr(size, if (size == "Custom") "مخصص" else size)) })
                     }
                 }
@@ -449,14 +482,27 @@ private fun NewNoteDialog(
                         )
                     }
                 }
-                Text(tr("Background color", "لون الخلفية"), fontWeight = FontWeight.SemiBold)
+                if (tabled) {
+                    Text(tr("Start with", "ابدأ بـ"), fontWeight = FontWeight.SemiBold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            "empty" to tr("Empty", "فارغ"), "expenses" to tr("Expenses", "مصروفات"), "tasks" to tr("To-do", "مهام"),
+                            "contacts" to tr("Contacts", "جهات اتصال"), "study" to tr("Study plan", "خطة مذاكرة"),
+                        ).forEach { (id, label) -> FilterChip(starter == id, { starter = id }, { Text(label) }) }
+                    }
+                    Text(
+                        tr("A table you fill in and print. Change the columns any time.", "جدول تملؤه وتطبعه. غيّر الأعمدة متى شئت."),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
+                    )
+                }
+                if (!tabled) Text(tr("Background color", "لون الخلفية"), fontWeight = FontWeight.SemiBold)
                 val swatches = listOf(
                     tr("White", "أبيض") to 0xFFFFFF,
                     tr("Cream", "كريمي") to 0xF7F1E8,
                     tr("Light yellow", "أصفر فاتح") to 0xFFF4CC,
                     tr("Dark", "داكن") to 0x202124,
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (!tabled) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     swatches.forEach { (label, rgb) ->
                         FilterChip(!customColor && background == rgb, {
                             background = rgb
@@ -486,7 +532,8 @@ private fun NewNoteDialog(
                 onClick = {
                     val w = widthMm ?: return@TextButton
                     val h = heightMm ?: return@TextButton
-                    create(title, template, background, w / 25.4f * 72f, h / 25.4f * 72f)
+                    if (tabled) table(title, pageSize == "Letter", starter)
+                    else create(title, template, background, w / 25.4f * 72f, h / 25.4f * 72f)
                 },
                 enabled = title.isNotBlank() && validSize,
             ) { Text(tr("Create", "إنشاء")) }
@@ -584,7 +631,7 @@ private fun IconChip(icon: ImageVector, label: String, on: Boolean, click: () ->
 }
 
 @Composable
-private fun Cover(model: AppViewModel, book: Book, modifier: Modifier) {
+internal fun Cover(model: AppViewModel, book: Book, modifier: Modifier) {
     val image by produceState<ImageBitmap?>(null, book.id) { value = model.cover(book)?.asImageBitmap() }
     Box(modifier, contentAlignment = Alignment.Center) {
         image?.let { Image(it, null, Modifier.fillMaxSize()) }
@@ -644,7 +691,8 @@ private fun StudyCard(model: AppViewModel) {
             .clickable(source, LocalIndication.current, onClickLabel = open) { log = true }.padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+        Column {
             val left = model.focusLeft
             Text(
                 if (left == null) tr("Study today", "المذاكرة اليوم") else tr("Focus ", "التركيز ") + clock(left),
@@ -655,10 +703,76 @@ private fun StudyCard(model: AppViewModel) {
                 fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
             )
         }
-        Column(horizontalAlignment = Alignment.End) {
-            Text("$days", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            Text(tr("day streak", "أيام متتالية"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        // Takes only the room the words leave, and is no taller than the streak number beside it.
+        StreakDoodle(days, Modifier.weight(1f).padding(horizontal = 8.dp).height(40.dp))
         }
+        StreakCount(model, today, days)
+    }
+}
+
+/**
+ * The days in a row. The first time the card is seen after today has earned its place, the number
+ * turns over to the new day and one pen stroke is drawn under it. Once a day, and nothing more.
+ */
+@Composable
+private fun StreakCount(model: AppViewModel, today: Long, days: Int) {
+    val settings = model.settings
+    val earned = (model.studySeconds[today] ?: 0) >= STREAK_SECONDS
+    var fresh by rememberSaveable(today) { mutableStateOf(false) }
+    var shown by remember(today, days) { mutableStateOf(days) }
+    val stroke = remember(today) { Animatable(1f) }
+    val haptics = LocalHapticFeedback.current
+    LaunchedEffect(today, earned) {
+        if (!earned || settings.streakShown == today.toInt()) return@LaunchedEffect
+        shown = days - 1
+        stroke.snapTo(0f)
+        fresh = true
+        // Let the screen arrive first, so the change is seen to happen.
+        delay(450)
+        settings.streakShown = today.toInt()
+        shown = days
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        stroke.animateTo(1f, tween(520, delayMillis = 120, easing = EaseOut))
+    }
+    val colors = MaterialTheme.colorScheme
+    val mirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
+    Column(horizontalAlignment = Alignment.End) {
+        AnimatedContent(
+            shown,
+            transitionSpec = {
+                (slideInVertically(tween(280, easing = EaseOut)) { it } + fadeIn(tween(280)))
+                    .togetherWith(slideOutVertically(tween(200, easing = EaseOut)) { -it } + fadeOut(tween(160)))
+            },
+            contentAlignment = Alignment.CenterEnd,
+            label = "streak",
+        ) { Text("$it", fontSize = 22.sp, fontWeight = FontWeight.Bold) }
+        if (fresh) Canvas(Modifier.width(44.dp).height(8.dp)) {
+            val w = size.width
+            val h = size.height
+            val path = Path().apply {
+                moveTo(w * 0.04f, h * 0.7f)
+                cubicTo(w * 0.3f, h * 0.35f, w * 0.62f, h * 0.3f, w * 0.96f, h * 0.45f)
+            }
+            val drawn = Path()
+            PathMeasure().apply {
+                setPath(path, false)
+                getSegment(0f, length * stroke.value, drawn, true)
+            }
+            if (stroke.value > 0f) scale(if (mirrored) -1f else 1f, 1f) {
+                drawPath(drawn, colors.primary, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
+            }
+        }
+        Text(
+            when {
+                !fresh -> tr("day streak", "أيام متتالية")
+                days == 1 -> tr("streak started", "بدأت السلسلة")
+                days == 7 -> tr("one full week", "أسبوع كامل")
+                days == 30 -> tr("30 days kept", "حافظت على 30 يوماً")
+                days == 100 -> tr("100 days kept", "حافظت على 100 يوم")
+                else -> tr("today is kept", "حُفظ يوم اليوم")
+            },
+            color = colors.onSurfaceVariant, fontSize = 12.sp,
+        )
     }
 }
 
@@ -667,10 +781,27 @@ private fun StudyCard(model: AppViewModel) {
 private fun BackupReminder(model: AppViewModel, backUp: () -> Unit) {
     val settings = model.settings
     val today = model.today().toInt()
+    val chooser = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) {
+        if (it != null) model.chooseBackupFolder(it)
+    }
+    // With automatic backup working there is nothing to remind about.
+    if (settings.backupFolder.isNotEmpty()) {
+        if (!settings.backupFailed) return
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.errorContainer).padding(16.dp),
+            Arrangement.spacedBy(8.dp),
+        ) {
+            Text(tr("Automatic backup could not write to its folder.", "تعذر على النسخ التلقائي الكتابة في مجلده."), color = MaterialTheme.colorScheme.onErrorContainer, fontWeight = FontWeight.SemiBold)
+            Button(onClick = { chooser.launch(null) }, shape = RoundedCornerShape(14.dp)) { Text(tr("Choose the folder again", "اختر المجلد من جديد")) }
+        }
+        return
+    }
     if (today < settings.remindAfter || (settings.lastBackup != 0 && today - settings.lastBackup < 7)) return
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(16.dp),
-        Arrangement.spacedBy(8.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
+            // The last button brings its own room under it.
+            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+        Arrangement.spacedBy(6.dp),
     ) {
         Text(
             if (settings.lastBackup == 0) tr("Your drawings are not backed up yet.", "رسوماتك ليس لها نسخة احتياطية بعد.")
@@ -680,6 +811,9 @@ private fun BackupReminder(model: AppViewModel, backUp: () -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = backUp, shape = RoundedCornerShape(14.dp)) { Text(tr("Back up now", "انسخ الآن")) }
             TextButton(onClick = { settings.remindAfter = today + 3 }) { Text(tr("Later", "لاحقاً")) }
+        }
+        TextButton(onClick = { chooser.launch(null) }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+            Text(tr("Do it automatically to a folder", "انسخ تلقائياً إلى مجلد"))
         }
     }
 }

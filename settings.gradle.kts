@@ -7,5 +7,5 @@ dependencyResolutionManagement {
         maven("https://jitpack.io") { content { includeGroup("cz.adaptech.tesseract4android") } }
     }
 }
-rootProject.name = "InkPDF"
+rootProject.name = "JoyfulNotes"
 include(":app", ":core-ink", ":core-pdf")

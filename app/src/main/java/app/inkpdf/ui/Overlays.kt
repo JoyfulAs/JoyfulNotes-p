@@ -1,5 +1,10 @@
 package app.inkpdf.ui
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.material3.AlertDialog
+import app.inkpdf.Floating
+import app.inkpdf.model.NoteType
 import app.inkpdf.model.Pt
 import app.inkpdf.model.Selection
 import android.content.ClipData
@@ -71,7 +76,7 @@ fun ReadingLine() {
                     .pointerInput(limit) {
                         detectDragGestures { change, drag ->
                             change.consume()
-                            y = (y + drag.y).coerceIn(0f, limit - 36 * density)
+                            y = (y + drag.y).coerceIn(0f, maxOf(0f, limit - 36 * density))
                         }
                     }
             )
@@ -81,14 +86,30 @@ fun ReadingLine() {
 
 /** Pieces of pages kept floating while you read on. */
 @Composable
-fun Pins(session: Session) {
+fun Pins(model: AppViewModel, session: Session) {
     val density = LocalDensity.current.density
     session.pins.forEach { pin ->
         key(pin.id) {
             var x by remember { mutableFloatStateOf(pin.at.x) }
             var y by remember { mutableFloatStateOf(pin.at.y) }
             var width by remember { mutableFloatStateOf(pin.width) }
-            Box(
+            if (pin.folded) {
+                // A tab at the edge, one under another, until it is wanted again.
+                val again = tr("Open the pinned part again", "فتح الجزء المثبت من جديد")
+                val place = session.pins.filter { it.folded }.indexOf(pin)
+                Box(
+                    Modifier.padding(start = 8.dp, top = (72 + 52 * place).dp).size(44.dp).clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer)
+                        .clickable {
+                            model.openFloating(Floating.PIN) {
+                                session.pins.forEach { it.folded = true }
+                                pin.folded = false
+                            }
+                        }
+                        .semantics { contentDescription = again },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(InkIcons.Pin, null, Modifier.size(20.dp), MaterialTheme.colorScheme.onPrimaryContainer) }
+            } else Box(
                 Modifier.absoluteOffset { IntOffset(x.roundToInt(), y.roundToInt()) }
                     .width((width / density).dp)
                     .border(2.dp, MaterialTheme.colorScheme.primary)
@@ -118,6 +139,29 @@ fun Pins(session: Session) {
             }
         }
     }
+}
+
+/** Asked before a second floating window: only one is open at a time. */
+@Composable
+fun FloatWarning(model: AppViewModel) {
+    val ask = model.floatAsk ?: return
+    @Composable
+    fun name(which: Floating) = when (which) {
+        Floating.CALCULATOR -> tr("the calculator", "الآلة الحاسبة")
+        Floating.SIDE -> tr("the second PDF", "الملف الثاني")
+        Floating.PIN -> tr("the pinned part", "الجزء المثبت")
+    }
+    val next = name(ask.next)
+    // Two pins are the same kind of window, and need telling apart.
+    val now = if (ask.now == ask.next) tr("the one already open", "النافذة المفتوحة") else name(ask.now)
+    val title = tr("One floating window at a time", "نافذة عائمة واحدة في كل مرة")
+    AlertDialog(
+        onDismissRequest = { model.floatAsk = null },
+        title = { Text(title) },
+        text = { Text(tr("Opening $next will minimize $now.", "فتح $next سيطوي $now.")) },
+        confirmButton = { TextButton({ model.confirmFloat() }) { Text(tr("Open and minimize", "افتح واطوِ الأخرى")) } },
+        dismissButton = { TextButton({ model.floatAsk = null }) { Text(tr("Cancel", "إلغاء")) } },
+    )
 }
 
 /** Actions for selected text or selected drawings. */
@@ -168,7 +212,7 @@ fun PickBar(model: AppViewModel, open: OpenBook) {
                         .map { s -> s.withPoints(s.points.map { Pt(it.x + step, it.y + step, it.f) }) }
                     val stamp = System.currentTimeMillis()
                     // A voice note owns its recording, so it is not copied.
-                    val notes = marks.notes.filter { it.id in selection.notes && it.audio == null }
+                    val notes = marks.notes.filter { it.id in selection.notes && (it.audio == null || it.type == NoteType.IMAGE) }
                         .mapIndexed { i, n -> n.copy(id = stamp + i, x = n.x + step, y = n.y + step) }
                     model.edit(selection.page) { it.copy(strokes = it.strokes + strokes, notes = it.notes + notes) }
                     // The copy is what stays selected, ready to be dragged into place.

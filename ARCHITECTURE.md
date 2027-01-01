@@ -1,4 +1,4 @@
-# Ink PDF architecture
+# JoyfulNotes architecture
 
 ## Modules
 | Module | Holds | State |

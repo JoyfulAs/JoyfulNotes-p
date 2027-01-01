@@ -8,6 +8,9 @@
     <!-- The app works offline. These are stripped even if a library asks for them. -->
     <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
+    <!-- "Due today" messages for tables that ask for them, set up again after a restart. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Lists the PDFs on the device. -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <!-- Lets the Images to PDF tool show your photos in a grid. -->
@@ -21,7 +24,7 @@
     </queries>
 
     <application
-        android:name=".InkPdfApp"
+        android:name=".JoyfulNotesApp"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:label="JoyfulNotes"
@@ -30,7 +33,7 @@
         android:requestLegacyExternalStorage="true"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/backup_rules"
-        android:theme="@style/Theme.InkPDF">
+        android:theme="@style/Theme.JoyfulNotes">
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -47,6 +50,14 @@
                 <data android:mimeType="application/pdf" />
             </intent-filter>
         </activity>
+        <receiver android:name=".DueReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+            </intent-filter>
+        </receiver>
         <!-- Stops the emoji library asking Google Play services for a font. -->
         <provider
             android:name="androidx.startup.InitializationProvider"

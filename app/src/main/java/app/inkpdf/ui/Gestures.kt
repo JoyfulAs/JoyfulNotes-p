@@ -1,5 +1,6 @@
 package app.inkpdf.ui
 
+import app.inkpdf.Floating
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Build
@@ -123,6 +124,7 @@ class Editor(
     private fun peel(page: Int, p: Pt): Boolean {
         val tape = model.marksOf(page).strokes.lastOrNull { it.kind == Kind.TAPE && it.isHit(p, 0f) } ?: return false
         session.revealed = if (tape in session.revealed) session.revealed - tape else session.revealed + tape
+        if (tape in session.revealed) model.quizPeeked(tape)
         return true
     }
 
@@ -190,7 +192,8 @@ class Editor(
         private fun touched(i: Int, p: Pt): Boolean {
             if (peel(i, p)) return true
             val marks = model.marksOf(i)
-            val note = marks.notes.lastOrNull { Painter.area(it).contains(p) }
+            // A picture is only picture: taps go through it.
+            val note = marks.notes.lastOrNull { it.type != NoteType.IMAGE && Painter.area(it).contains(p) }
             if (note != null) {
                 val audio = note.audio
                 when {
@@ -552,6 +555,11 @@ class Editor(
                 changed != null -> model.commit(page, before, changed)
                 !tap -> Unit
                 held != null && (held.type == NoteType.TEXT || held.type == NoteType.STICKY) -> model.startTyping(page, held)
+                held?.type == NoteType.IMAGE -> {
+                    // Picked up, to be moved, resized or deleted like any selection.
+                    model.settings.tool = Tool.SELECT
+                    session.selection = Selection(page, emptySet(), setOf(held.id))
+                }
                 held != null -> session.draft = Draft(page, held, false)
                 // A tap outside the box being typed in finishes it.
                 session.composing != null -> model.finishTyping()
@@ -690,7 +698,11 @@ class Editor(
             settings.tool = Tool.READ
             model.capture(page, area) { bitmap ->
                 if (tool == Tool.PIN) {
-                    session.pins.add(Pin(System.currentTimeMillis(), bitmap, 220 * density, Offset(24 * density, 24 * density)))
+                    val pin = Pin(System.currentTimeMillis(), bitmap, 220 * density, Offset(24 * density, 24 * density))
+                    model.openFloating(Floating.PIN) {
+                        session.pins.forEach { it.folded = true }
+                        session.pins.add(pin)
+                    }
                 } else {
                     session.shared = bitmap
                 }

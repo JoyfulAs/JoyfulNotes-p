@@ -83,7 +83,7 @@ private fun Glyph(text: String, size: Float, ink: Color) {
 internal fun Stacked(ink: Color, top: @Composable () -> Unit, bottom: @Composable () -> Unit) {
     Column(Modifier.width(IntrinsicSize.Max).padding(horizontal = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         top()
-        Box(Modifier.fillMaxWidth().height(1.5.dp).background(ink))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(ink))
         bottom()
     }
 }
@@ -99,13 +99,14 @@ private fun Shape(box: Item.Box, cursor: MathRow?, index: Int, size: Float, ink:
     fun rooted(i: Int) {
         val sign = (size * 0.62f).dp
         Box(
-            Modifier.drawBehind { radical(ink, sign.toPx(), 1.7.dp.toPx()) }
+            Modifier.drawBehind { radical(ink, sign.toPx(), 1.2.dp.toPx()) }
                 .padding(start = sign + 1.dp, top = 5.dp, end = 4.dp, bottom = 1.dp),
         ) { place(i) }
     }
 
     androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(1.dp)) {
         when (box.kind) {
+            Template.BASE -> place(0)
             Template.FRACTION -> Stacked(ink, { place(0, size * 0.85f) }, { place(1, size * 0.85f) })
             Template.MIXED -> {
                 place(0)

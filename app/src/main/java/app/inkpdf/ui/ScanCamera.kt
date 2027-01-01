@@ -1,5 +1,17 @@
 package app.inkpdf.ui
 
+import app.inkpdf.model.ScanLook
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.produceState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.Image
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.core.FocusMeteringAction
 import android.util.Size
@@ -166,9 +178,18 @@ fun ScanCamera(model: AppViewModel) {
     val worker = remember { Executors.newSingleThreadExecutor() }
     DisposableEffect(Unit) { onDispose { worker.shutdown() } }
 
+    // A blink and a tap in the hand, so it is clear a picture was taken without reading anything.
+    val flash = remember { Animatable(0f) }
+    val haptics = LocalHapticFeedback.current
+
     fun shoot() {
         if (taking || closing || camera == null) return
         taking = true
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        scope.launch {
+            flash.snapTo(0.75f)
+            flash.animateTo(0f, tween(220, easing = EaseOut))
+        }
         taken = page
         ready = false
         val seen = page
@@ -325,6 +346,8 @@ fun ScanCamera(model: AppViewModel) {
                         drawPath(path, accent, style = Stroke(3.dp.toPx()))
                         corners.forEach { drawCircle(accent, 7.dp.toPx(), it) }
                     }
+                    // Read while drawing, so the blink does not recompose the camera screen.
+                    Canvas(Modifier.fillMaxSize()) { if (flash.value > 0f) drawRect(Color.White, alpha = flash.value) }
                 } else {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(tr("Allow the camera to scan pages.", "اسمح باستخدام الكاميرا لمسح الصفحات."), color = Color.White)
@@ -344,7 +367,26 @@ fun ScanCamera(model: AppViewModel) {
                 Modifier.align(Alignment.CenterHorizontally).padding(8.dp), color = Color.White, fontSize = 14.sp,
             )
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (count > 0) "$count " + tr("pages", "صفحة") else "", Modifier.weight(1f), color = Color.White)
+                // The page just taken, to see that it came out; a tap goes to look over them all.
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    val latest = model.scan?.pages?.lastOrNull()
+                    val small by produceState<ImageBitmap?>(null, latest) {
+                        value = latest?.let {
+                            withContext(Dispatchers.IO) { ScanImages.load(it.file, 160, ScanLook.ORIGINAL, it.turn, it.crop)?.asImageBitmap() }
+                        }
+                    }
+                    small?.let {
+                        val look = tr("Look over the pages", "راجع الصفحات")
+                        Image(
+                            it, look,
+                            Modifier.padding(end = 8.dp).size(48.dp, 64.dp).clip(RoundedCornerShape(6.dp))
+                                .border(2.dp, Color.White, RoundedCornerShape(6.dp))
+                                .clickable(enabled = !taking) { leave() },
+                            contentScale = ContentScale.Crop,
+                        )
+                    }
+                    if (count > 0) Text("$count " + tr("pages", "صفحة"), color = Color.White)
+                }
                 val name = tr("Take picture", "التقاط صورة")
                 Box(
                     Modifier.size(72.dp).border(4.dp, Color.White, CircleShape).padding(8.dp)

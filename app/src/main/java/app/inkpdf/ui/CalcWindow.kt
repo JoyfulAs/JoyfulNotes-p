@@ -1,5 +1,6 @@
 package app.inkpdf.ui
 
+import app.inkpdf.Floating
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -74,6 +75,8 @@ fun BoxScope.CalculatorWindow(model: AppViewModel, open: OpenBook, state: Viewer
     BoxWithConstraints(Modifier.matchParentSize()) {
         val across = maxWidth.value
         val down = maxHeight.value
+        // While the screen changes size it can be measured at nothing; there is no window to place then.
+        if (across <= 0f || down <= 0f) return@BoxWithConstraints
         val tablet = across >= 600f && down >= 520f
         // A phone on its side: the screen stands beside the keys.
         val flat = down < 520f && across > down
@@ -81,7 +84,7 @@ fun BoxScope.CalculatorWindow(model: AppViewModel, open: OpenBook, state: Viewer
         val simple = model.settings.calcSimple
         // The smallest the window can be made; every key is still in sight at this size.
         val least = if (simple) 220f else 260f
-        val low = if (simple) 320f else 400f
+        val low = if (simple) 340f else 400f
         val margin = 6f
         fun fit(v: Float, least: Float, most: Float) = v.coerceIn(minOf(least, most), most)
         val wide = if (docked) 360f else fit(
@@ -89,12 +92,12 @@ fun BoxScope.CalculatorWindow(model: AppViewModel, open: OpenBook, state: Viewer
             least, across - 2 * margin,
         )
         val tall = if (docked) down else fit(
-            calc.tall ?: if (flat) down - 2 * margin else if (calc.expanded) 720f else if (simple) 350f else 540f,
+            calc.tall ?: if (flat) down - 2 * margin else if (calc.expanded) 720f else if (simple) 400f else 540f,
             low, down - 2 * margin,
         )
         // It opens low on a phone, so the top of the page stays readable, and at the side of a tablet.
         val x = if (docked) across - wide else (calc.x ?: if (tablet || flat) across - wide - 12f else (across - wide) / 2)
-            .coerceIn(96f - wide, across - 96f)
+            .coerceIn(96f - wide, maxOf(96f - wide, across - 96f))
         val y = if (docked) 0f else (calc.y ?: if (tablet || flat) (down - tall) / 2 else down - tall - margin)
             .coerceIn(0f, maxOf(0f, down - 48f))
         val frame by rememberUpdatedState(Frame(x, y, wide, tall, across, down))
@@ -212,7 +215,8 @@ private fun TopStrip(model: AppViewModel, flat: Boolean, tablet: Boolean, wide: 
         // The narrowest window has no room for it; SHIFT = opens the history too.
         if (!narrow) StripButton(InkIcons.History, tr("History", "السجل")) { calc.page = "history" }
         if (tablet) StripButton(InkIcons.Dock, if (calc.docked) tr("Float", "نافذة عائمة") else tr("Dock to the side", "تثبيت على الجانب")) {
-            calc.docked = !calc.docked
+            if (calc.docked) model.openFloating(Floating.CALCULATOR) { calc.docked = false }
+            else calc.docked = true
         }
         if (!flat && !calc.docked) StripButton(
             if (calc.expanded) InkIcons.Shrink else InkIcons.Full,
@@ -249,7 +253,8 @@ private fun RowScope.Tabs(calc: CalcState) {
     tabs.forEach { (id, name) ->
         val on = id == shown
         Box(
-            Modifier.weight(1f).height(30.dp).padding(horizontal = 1.5.dp).clip(RoundedCornerShape(9.dp))
+            // Room by the length of the name, so the longest one is not cut off in a small window.
+            Modifier.weight(name.length + 3f).height(30.dp).padding(horizontal = 1.5.dp).clip(RoundedCornerShape(9.dp))
                 .background(if (on) MaterialTheme.colorScheme.primary else KEY.copy(alpha = 0.45f))
                 .clickable { calc.page = id }
                 .semantics {
@@ -293,7 +298,7 @@ private fun Minimized(model: AppViewModel, modifier: Modifier) {
     Surface(modifier, RoundedCornerShape(24.dp), BODY, Color.White, shadowElevation = 8.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(
-                Modifier.height(48.dp).clickable { calc.minimized = false }.semantics { contentDescription = restore }
+                Modifier.height(48.dp).clickable { model.openFloating(Floating.CALCULATOR) { calc.minimized = false } }.semantics { contentDescription = restore }
                     .padding(start = 14.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

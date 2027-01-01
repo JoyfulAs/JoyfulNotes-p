@@ -1,4 +1,4 @@
-# Ink PDF manual tests
+# JoyfulNotes manual tests
 
 Items marked (later) are not built yet.
 
@@ -101,6 +101,25 @@ Check each on a phone (portrait) and a tablet (portrait and landscape):
 - The eraser button on the bar toggles between eraser and pen.
 - Turn on "Ruler" under "Customize the top bar": the bar shows a ruler icon that lights up when the ruler is on.
 
+## 0.915 (latest)
+- Calculator: on an empty line press the power key. Two places appear; type the number, press the right arrow, type the power.
+- Compress a file from the reader and from PDF tools. Check the sizes shown in MB and the preview.
+
+## 0.915
+- [ ] Change a pen colour and a highlighter colour (hold a dot), close the app, open another PDF: both are kept
+- [ ] Hold a part of a table and choose a colour; turn on reminders; close and reopen the table
+- [ ] Table Preview tab shows the printed pages
+- [ ] Two pages side by side meet with no gap; writing works on both
+- [ ] Second PDF picker lists covers and no tables
+- [ ] Table: the walk-through appears once; totals match by hand, on screen and on the printed page
+- [ ] To-do table with a date for tomorrow: a reminder arrives around 9; ticking the row stops it
+- [ ] Cover two answers with tape, Self-test: green and red stay after reopening; review only the misses
+- [ ] Two PDFs open: copy a piece and put it on the other one; on a phone too
+- [ ] Choose a backup folder, leave the app, and find the backup file there
+- [ ] With one floating window open, open another: it asks, then minimizes the first
+- [ ] Edit pages: arrows move the chosen page, in English and Arabic; added pages are marked
+- [ ] Scanner: drag a corner with the magnifier, then "Find the page"
+
 ## 0.910
 - [ ] Scan a workbook page on a blanket: the whole page is outlined, not a box printed on it
 - [ ] Scan while moving the phone: the shot is taken again; Done works at any moment
@@ -108,17 +127,35 @@ Check each on a phone (portrait) and a tablet (portrait and landscape):
 - [ ] Each hint appears once: after the first line, after a second line, on first pen touch, on first bar colour tap
 - [ ] Images to PDF swipe view: Cut, drag, Done; swiping is off while cutting
 - [ ] Tabs: open two books, switch, close the current one
-- [ ] Side PDF: beside, stacked, drag the divider, right-to-left. Float it: move, resize, turn pages, touch through, turn the phone
+- [ ] Second PDF (tablet only): move, resize, minimize, turn pages, see-through, touch through, turn the tablet. "Use tools here": write, type, select, ruler, undo, compress; Done and Back hand the tools back; both files keep their ink
+- [ ] Two pages: scroll and swipe, a note with one page, an Arabic book, phone and tablet
 - [ ] Scan: pinch and double tap a page, retake one, save and compare the small print
 - [ ] Tabs: none by default; switch them on in Settings and open two books
 - [ ] Text view on a scanned page: read the words, Arabic and English, in flight mode
 - [ ] Pages pop-up on a tablet, portrait and landscape
+- [ ] Two pages: the shadow at the spine, in day and night paper, both directions
+- [ ] An Arabic-named PDF opens right to left; changing direction asks, and stays after reopening
+- [ ] Streak card: same height as before, with dots for the first week (100-day doodle: do not peek)
+- [ ] Write on a PDF, close it, open the file in another app: the ink is there and can be erased; the name is unchanged
+- [ ] Open that file again in JoyfulNotes: same book, ink still editable
+- [ ] Phone: tools at the foot upright; sideways at the left, then the right; English and Arabic
+- [ ] PDF tools: add a picture as page 1 (full page, no white border); delete and turn pages by tapping them
+- [ ] PDF tools: compress, rotate and add an image on one file, preview, save new, then save over the old one
 
 ## 0.911
 - Calculator: open it from the wheel. Move, resize, make larger, minimize and close it; the page, zoom and ink must not change. Try sin(30), √(-4), an equation, a graph and a list of numbers, in English and Arabic, upright and sideways.
 - Insert into page: with and without a text box open.
 - Wheel: hold a button under More to put it in the circle (6) or keep it outside (one; choosing another takes its place). Zoom in: the lock sits below them.
 - Floating bottom bar (Settings, Room for the page): the last page scrolls clear of it, on a phone and a tablet, upright and sideways.
-- Second PDF: while "Write here" is on, choose Read; writing must stop and a finger must scroll.
 - Settings: Night paper (write with black ink and highlight), each accent colour, and reorder the bottom bar.
 - Compress a large PDF: the bar should move from 0 to 100%.
+
+- Tables: on a tablet, New note, Table. Type across cells with the keyboard's Next, drag a column edge, add a choice column and a date column, print a table wider than the sheet and longer than one page, in English and Arabic.
+- [ ] Saving a scan, export, picture, backup or changed PDF drops in a bright card; writing and leaving the book shows none
+- [ ] Merge PDF: every page is shown in order, files can be moved or left out, a locked file holds Join back, nothing is joined before Join
+- [ ] Keep compressed, then write: the file you imported stays uncompressed; a copy appears in Documents/JoyfulNotes
+- [ ] A digitally signed PDF keeps its signature after writing on it (the ink goes to a copy)
+- [ ] Reinstall, choose the old backup folder: the old automatic backups are still there beside the new ones
+- [ ] Write in a PDF, remove it from the shelf, add it again: same bookmarks, star and ink
+- [ ] With two files open, write in one then at once in the other: both files get their ink
+- [ ] Pen settings, Customize the top bar: the bar is right above the choices, whole, and changes at once

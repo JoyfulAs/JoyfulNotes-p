@@ -37,7 +37,10 @@ fun layoutPages(
     }
 }
 
-/** Two pages side by side. The first page of each pair is on the right in right-to-left books. */
+/**
+ * Two pages side by side, meeting in the middle like an open book; [gap] is only between one pair and
+ * the next. The first page of each pair is on the right in right-to-left books.
+ */
 private fun layoutSpread(
     aspects: List<Float>,
     viewW: Float,
@@ -47,7 +50,7 @@ private fun layoutSpread(
     rtl: Boolean,
     gap: Float,
 ): List<Box> {
-    val half = (viewW - gap) / 2
+    val half = viewW / 2
     var y = 0f
     return aspects.chunked(2).flatMapIndexed { row, pair ->
         val widths = pair.map { if (fitPage) min(half, viewH / it) else half }
@@ -57,8 +60,8 @@ private fun layoutSpread(
         y += height + gap
         pair.indices.map { n ->
             val onLeft = (n == 0) != rtl
-            // Each page hugs the middle of the view.
-            val left = slot + if (onLeft) half - widths[n] else half + gap
+            // Each page reaches the spine, down the middle of the view.
+            val left = slot + if (onLeft) half - widths[n] else half
             Box(left, top, widths[n], widths[n] * pair[n])
         }
     }

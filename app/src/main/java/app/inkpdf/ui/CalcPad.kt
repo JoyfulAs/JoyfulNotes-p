@@ -1,5 +1,6 @@
 package app.inkpdf.ui
 
+import androidx.compose.ui.text.font.FontWeight
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -41,7 +42,7 @@ import androidx.compose.ui.unit.sp
 /** Written whole by one key, and taken back whole. */
 private val WORDS = listOf("sqrt(", "√(", "sin(", "cos(", "tan(", "abs(", "log(", "ln(")
 
-private val ARTS = mapOf("^" to "power", "^2" to "square", "√" to "root", "|x|" to "abs", "⌫" to "delete")
+private val ARTS = mapOf("^" to "power", "^2" to "square", "√" to "root", "|x|" to "abs", "⌫" to "delete", "◀" to "left", "▶" to "right", "✓" to "check")
 
 /** Which box the calculator's own keys are writing into, and where in it. */
 internal class Typist {
@@ -145,7 +146,7 @@ internal fun MiniKeys(rows: List<List<String>>, height: Dp, press: (String) -> U
                             else -> "Pad $key"
                         }
                         Box(
-                            Modifier.weight(1f).height(height).padding(2.dp).clip(RoundedCornerShape(8.dp)).background(face)
+                            Modifier.weight(1f).height(height).padding(2.5.dp).clip(RoundedCornerShape(11.dp)).background(face)
                                 .clickable {
                                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                     press(key)
@@ -157,7 +158,7 @@ internal fun MiniKeys(rows: List<List<String>>, height: Dp, press: (String) -> U
                             // Keys that write a shape show it, as the calculator's own do.
                             val art = ARTS[key]
                             if (art != null) Box(Modifier.clearAndSetSemantics {}) { KeyArt(art, Color.White, (height / 36.dp).coerceIn(0.65f, 1.1f)) }
-                            else Text(key, fontSize = letters, color = Color.White, maxLines = 1, softWrap = false)
+                            else Text(key, fontSize = letters, color = Color.White, fontWeight = FontWeight.Light, maxLines = 1, softWrap = false)
                         }
                     }
                 }

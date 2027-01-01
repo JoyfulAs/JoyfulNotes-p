@@ -4,6 +4,8 @@ package app.inkpdf.model
 enum class Template(val places: Int) {
     FRACTION(2), MIXED(3), ROOT(1), NROOT(2), POWER(1), LOG_BASE(2), ABS(1),
     DERIVATIVE(2), INTEGRAL(3), SUM(3), PRODUCT(3), LIMIT(2), RECURRING(1),
+    /** The number a power stands on, when the power key is pressed with nothing before it. */
+    BASE(1),
 }
 
 /** A row of items; the expression itself, or one place inside a template. */
@@ -43,8 +45,29 @@ class MathInput {
         row.items.add(index++, Item.Symbol(shown, code))
     }
 
-    /** Adds a template and moves into the first place that still needs filling. */
-    fun template(kind: Template) {
+    /** Whether there is something just before the cursor that a power could stand on. */
+    private fun hasBase(): Boolean = when (val before = row.items.getOrNull(index - 1)) {
+        null -> false
+        is Item.Box -> true
+        is Item.Symbol -> before.code.trimEnd().lastOrNull()?.let { it !in "+-−*×/÷^(,=" } == true
+    }
+
+    /**
+     * Adds a template and moves into the first place that still needs filling. [filled] is written into
+     * its first place already, as x² brings its 2. A power with nothing to stand on gets an empty place
+     * for that number first, and the cursor waits there.
+     */
+    fun template(kind: Template, filled: String? = null) {
+        if (kind == Template.POWER && !hasBase()) {
+            val base = Item.Box(Template.BASE).also { it.home = row }
+            val power = Item.Box(Template.POWER).also { it.home = row }
+            filled?.forEach { power.rows[0].items.add(Item.Symbol(it.toString())) }
+            row.items.add(index, base)
+            row.items.add(index + 1, power)
+            row = base.rows[0]
+            index = 0
+            return
+        }
         val box = Item.Box(kind)
         box.home = row
         // A number just typed becomes the top of the fraction.
@@ -59,9 +82,19 @@ class MathInput {
             index = from
         }
         row.items.add(index, box)
+        if (filled != null) {
+            // Written in, so the cursor carries on after it.
+            filled.forEach { box.rows[0].items.add(Item.Symbol(it.toString())) }
+            index++
+            return
+        }
         row = box.rows[if (taken > 0) 1 else 0]
         index = 0
     }
+
+    /** The power standing on the base that [box] is, if one follows it. */
+    private fun powerOn(box: Item.Box): Item.Box? = if (box.kind != Template.BASE) null else
+        (box.home.items.getOrNull(box.home.items.indexOf(box) + 1) as? Item.Box)?.takeIf { it.kind == Template.POWER }
 
     fun left() {
         if (index > 0) {
@@ -98,8 +131,14 @@ class MathInput {
             row = box.rows[at + 1]
             index = 0
         } else {
-            row = box.home
-            index = row.items.indexOf(box) + 1
+            val power = powerOn(box)
+            if (power != null) {
+                row = power.rows[0]
+                index = 0
+            } else {
+                row = box.home
+                index = row.items.indexOf(box) + 1
+            }
         }
     }
 
@@ -109,6 +148,14 @@ class MathInput {
         while (true) {
             val box = inside.owner ?: return false
             val at = box.rows.indexOf(inside)
+            // Up from a base to its power, and down from the power back to it.
+            val pair = if (up) powerOn(box) else (box.home.items.getOrNull(box.home.items.indexOf(box) - 1) as? Item.Box)
+                ?.takeIf { box.kind == Template.POWER && it.kind == Template.BASE }
+            if (pair != null) {
+                row = pair.rows[0]
+                index = row.items.size
+                return true
+            }
             val next = when (box.kind) {
                 Template.FRACTION -> if (up) 0 else 1
                 Template.MIXED -> if (up) 1 else 2
@@ -142,6 +189,8 @@ class MathInput {
         }
         // At the very start of a template: the template goes, what was typed in it stays.
         val home = box.home
+        // An empty base takes its still empty power with it.
+        powerOn(box)?.takeIf { box.rows[0].isEmpty && it.rows[0].isEmpty }?.let { home.items.remove(it) }
         var put = home.items.indexOf(box)
         home.items.removeAt(put)
         row = home
@@ -184,6 +233,7 @@ class MathInput {
                             Template.PRODUCT -> "prod(${p[0]},${p[1]},${p[2]})"
                             Template.LIMIT -> "lim(${p[0]},${p[1]})"
                             Template.RECURRING -> ""
+                            Template.BASE -> "(${p[0]})"
                         }
                     )
                 }

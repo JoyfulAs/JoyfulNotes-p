@@ -1,5 +1,7 @@
 package app.inkpdf.ui
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Brush
@@ -42,6 +44,7 @@ import androidx.activity.compose.BackHandler
 import app.inkpdf.model.MenuPins
 import app.inkpdf.model.NoteType
 import app.inkpdf.model.Kind
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -157,24 +160,35 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
             peek -> peek = false
             session.focus -> session.focus = false
             session.finding -> model.endSearch()
+            session.quiz != null -> model.endQuiz()
             session.picking -> session.picking = false
             session.held != null -> session.held = null
             session.textView -> session.textView = false
             session.textSelection != null || session.selection != null -> session.clearPicks()
+            // The tools come back to the file underneath before anything closes.
+            model.swapped -> model.swapSide()
             else -> model.close()
         }
     }
+
+    // Leaving the book leaves the test, and gives the tool back.
+    DisposableEffect(session) { onDispose { model.endQuiz(session) } }
+    val quizzing = session.quiz != null
 
     val floatingTop = settings.hideTopBar
     // While a line is being drawn the floating bars step back, so the page under them shows.
     val steppedBack = Modifier.graphicsLayer { alpha = if (settings.fadeBars && session.live != null) 0.15f else 1f }
 
     val composing = session.composing
-    val floatingBar = settings.floatingBar && !focused && composing == null
+    val direction = LocalLayoutDirection.current
+    val place = barPlace(settings)
+    val atSide = place != "BOTTOM"
+    val floatingBar = !atSide && settings.floatingBar && !focused && composing == null && !quizzing
     val room = if (floatingBar) FLOATING_ROOM else 0.dp
-    state.under = with(LocalDensity.current) { room.toPx() }
+    // In the floating window the bars are not over the page.
+    state.under = if (model.swapped) 0f else with(LocalDensity.current) { room.toPx() }
     val page: @Composable (Modifier) -> Unit = { outer -> Column(outer) {
-        if (!focused && !compactLandscape && composing == null && !session.finding) TabStrip(model, open)
+        if (!focused && !compactLandscape && composing == null && !session.finding && !model.swapped) TabStrip(model, open)
         if (focused) Unit
         else if (session.finding) {
             FindBar(model, open, state)
@@ -184,14 +198,34 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
             }
         }
 
-        WithSide(model, Modifier.weight(1f).fillMaxWidth()) { area -> Box(area.background(MaterialTheme.colorScheme.surface)) {
-            PageView(model, open, state)
-            if (session.readingLine) ReadingLine()
-            RulerOverlay(open)
-            Pins(session)
-            HeldMenu(model, open)
+        val sheetOfPaper: @Composable () -> Unit = {
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+                PageView(model, open, state)
+                if (session.readingLine) ReadingLine()
+                RulerOverlay(open)
+                Pins(model, session)
+                HeldMenu(model, open)
+                if (composing != null) TypingBox(composing, state, settings.pageTone == "NIGHT")
+                Eyedropper(model, open)
+            }
+        }
+        // The tool bar at a side keeps its room while you type or take a test, so the page does not move.
+        val rail: @Composable () -> Unit = {
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                if (composing != null || quizzing) Spacer(Modifier.width(SIDE_BAR))
+                else Toolbar(
+                    model, openSheet = { sheet = it }, showPage = { if (it != state.current) state.goTo(it) },
+                    vertical = true, floating = true, modifier = steppedBack,
+                )
+            }
+        }
+        // Under the top bar, except on a phone held sideways, where the bar stands the whole height.
+        val railHere = atSide && !focused && !compactLandscape
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { Row(Modifier.weight(1f).fillMaxWidth()) {
+        if (railHere && place == "LEFT") rail()
+        CompositionLocalProvider(LocalLayoutDirection provides direction) {
+        WithSide(model, Modifier.weight(1f).fillMaxHeight(), sheetOfPaper) {
             if (composing != null) {
-                TypingBox(composing, state, settings.pageTone == "NIGHT")
                 TypingBar(model, composing, Modifier.align(Alignment.BottomCenter))
             } else if (focused) {
                 // The one thing left on screen: a dot that brings the controls back.
@@ -245,13 +279,18 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
                     // Under the pen bar, clear of the writing below.
                     HintCard(it, Modifier.align(Alignment.TopCenter).padding(top = if (compactLandscape) 56.dp else 68.dp), model::closeHint)
                 }
-                Column(
+                if (quizzing) QuizPanel(
+                    model, open, state,
+                    Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = if (compactLandscape) 4.dp else 12.dp),
+                )
+                // The colour picker's card takes this place while a colour is being picked.
+                else if (!session.picking) Column(
                     Modifier.align(Alignment.BottomCenter).padding(bottom = room + if (compactLandscape) 4.dp else 8.dp).then(steppedBack),
                     Arrangement.spacedBy(if (compactLandscape) 4.dp else 8.dp), Alignment.CenterHorizontally,
                 ) {
                     PickBar(model, open)
                     // At the end of a note, one tap gives more paper.
-                    if (open.book.isNote && state.current >= open.doc.pageCount - 1) {
+                    if (open.book.isNote && state.current + state.step > open.doc.pageCount - 1) {
                         FilledTonalButton(onClick = { model.addNotePage() }) { Text(tr("New page", "صفحة جديدة")) }
                     }
                     state.backTo?.let { page ->
@@ -272,21 +311,37 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = if (compactLandscape) 2.dp else 6.dp).then(steppedBack),
                 )
             }
-            if (!focused && composing == null && !session.finding) WheelMenu(model, open, state) { model.exportAsking = true }
+            if (!focused && composing == null && !session.finding && !quizzing) WheelMenu(model, open, state) { model.exportAsking = true }
             if (model.calculator) CalculatorWindow(model, open, state)
-            Eyedropper(model, open)
+        }
+        }
+        if (railHere && place == "RIGHT") rail()
         } }
 
-        if (!focused && !compactLandscape && composing == null && !floatingBar) {
+        if (!atSide && !focused && !compactLandscape && composing == null && !floatingBar && !quizzing) {
             Toolbar(model, openSheet = { sheet = it }, showPage = { if (it != state.current) state.goTo(it) })
         }
     } }
-    if (compactLandscape && !focused && composing == null && !floatingBar) {
-        Row(Modifier.safeDrawingPadding()) {
-            page(Modifier.weight(1f))
-            Toolbar(model, openSheet = { sheet = it }, showPage = { if (it != state.current) state.goTo(it) }, compact = true, vertical = true)
+    if (compactLandscape && !focused && (atSide || (composing == null && !floatingBar && !quizzing))) {
+        // With the bar at the foot, a phone held sideways has it at the right instead.
+        val side = if (atSide) place else "RIGHT"
+        val tools: @Composable () -> Unit = {
+            if (composing != null || quizzing) Spacer(Modifier.width(SIDE_BAR))
+            else Toolbar(
+                model, openSheet = { sheet = it }, showPage = { if (it != state.current) state.goTo(it) },
+                compact = true, vertical = true, floating = true, modifier = steppedBack,
+            )
+        }
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row(Modifier.safeDrawingPadding()) {
+                if (side == "LEFT") CompositionLocalProvider(LocalLayoutDirection provides direction) { tools() }
+                CompositionLocalProvider(LocalLayoutDirection provides direction) { page(Modifier.weight(1f)) }
+                if (side == "RIGHT") CompositionLocalProvider(LocalLayoutDirection provides direction) { tools() }
+            }
         }
     } else page(Modifier.safeDrawingPadding())
+
+    FloatWarning(model)
 
     sheet?.let { which ->
         ModalBottomSheet(
@@ -296,7 +351,15 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
             onDismissRequest = { sheet = null },
         ) {
             when (which) {
-                Sheet.TOOL -> ToolSettings(settings) {
+                Sheet.TOOL -> ToolSettings(
+                    settings,
+                    test = if (!model.hasTape()) null else {
+                        {
+                            sheet = null
+                            model.startQuiz()
+                        }
+                    },
+                ) {
                     PenBar(
                         model, open, {}, {},
                         compact = compactLandscape, tight = floatingTop, preview = true,
@@ -322,7 +385,7 @@ fun Reader(model: AppViewModel, open: OpenBook, dark: Boolean) {
             save = { only ->
                 onlyMarked = only
                 model.exportAsking = false
-                exporter.launch(open.book.name.removeSuffix(".pdf") + "-ink.pdf")
+                exporter.launch(open.book.name.removeSuffix(".pdf") + ".pdf")
             },
         )
     }
@@ -350,7 +413,6 @@ private fun Pill(model: AppViewModel, open: OpenBook, state: ViewerState, modifi
         }
     }
     val pagesAside = tr("Show one or two pages", "صفحة واحدة أو صفحتان")
-    val density = LocalDensity.current.density
     val rtlBook = model.rtl
     val previous = tr("Previous page", "الصفحة السابقة")
     val next = tr("Next page", "الصفحة التالية")
@@ -370,8 +432,11 @@ private fun Pill(model: AppViewModel, open: OpenBook, state: ViewerState, modifi
                 }
                 // Tap the number for the number pad; hold it to see the pages around.
                 Text(
-                    (state.current + 1).toString(),
-                    Modifier.width(if (phone) 32.dp else 44.dp)
+                    // Two pages at once are named together, as "3-4".
+                    if (state.step == 2 && state.current - state.current % 2 + 2 <= open.doc.pageCount) {
+                        (state.current - state.current % 2).let { "${it + 1}-${it + 2}" }
+                    } else (state.current + 1).toString(),
+                    Modifier.widthIn(min = if (phone) 32.dp else 44.dp)
                         .combinedClickable(onLongClick = peek, onClick = { keypad = true })
                         .semantics { contentDescription = pageNumber },
                     fontSize = if (phone) 14.sp else 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
@@ -389,10 +454,9 @@ private fun Pill(model: AppViewModel, open: OpenBook, state: ViewerState, modifi
                 if (!settings.shortPageBar) IconButton(onClick = { settings.fitPage = !settings.fitPage }, modifier = cell) {
                     Icon(if (settings.fitPage) InkIcons.FitPage else InkIcons.FitWidth, fit)
                 }
-                if (wideEnough(state.size, density)) {
-                    IconButton(onClick = { settings.spread = !settings.spread }, modifier = cell) {
-                        Text(if (settings.spread) "2" else "1", fontWeight = FontWeight.Bold, modifier = Modifier.semantics { contentDescription = pagesAside })
-                    }
+                // A phone's bar has no room to spare: two pages is in the menu there.
+                if (!phone || settings.spread) IconButton(onClick = { settings.spread = !settings.spread }, modifier = cell) {
+                    Icon(InkIcons.TwoPages, pagesAside, tint = if (settings.spread) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -401,6 +465,28 @@ private fun Pill(model: AppViewModel, open: OpenBook, state: ViewerState, modifi
 
 private val BAR_NIGHT = Color(0xF2171B26)
 private val BAR_PICKED = Color(0xFF8E2238)
+
+/** The width of the tool bar when it stands at a side. */
+private val SIDE_BAR = 54.dp
+
+/** A phone held sideways: there is width to spare and little height. */
+@Composable
+internal fun phoneSideways(): Boolean =
+    onPhone() && LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+/**
+ * Where the tool bar goes: "LEFT", "RIGHT" or "BOTTOM". A phone keeps it at the foot while upright and
+ * stands it at a side, the left one unless the right was picked, when turned sideways. A tablet keeps
+ * it at the foot unless a side was asked for. Left and right are the screen's own, in either language.
+ */
+@Composable
+internal fun barPlace(settings: Settings): String {
+    val side = settings.barSide.takeIf { it == "LEFT" || it == "RIGHT" }
+    return when {
+        onPhone() -> if (phoneSideways()) side ?: "LEFT" else "BOTTOM"
+        else -> side ?: "BOTTOM"
+    }
+}
 
 /** The height the floating bottom bar takes from the foot of the page. */
 val FLOATING_ROOM = 58.dp
@@ -420,6 +506,8 @@ private fun Toolbar(
     }
 
     val cells = mutableMapOf<String, @Composable (Modifier) -> Unit>()
+    // Cleared when the bar at a side is too short for a name under each tool.
+    var named = true
     fun item(icon: ImageVector, label: String, selected: Boolean, enabled: Boolean = true, dot: Int? = null, width: Float = 0f, click: () -> Unit) {
         val cell: @Composable (Modifier) -> Unit = { modifier ->
             val colors = MaterialTheme.colorScheme
@@ -439,7 +527,10 @@ private fun Toolbar(
                 modifier.clip(RoundedCornerShape(if (floating) 18.dp else 12.dp))
                     .background(if (selected) fill else Color.Transparent)
                     .clickable(enabled, onClick = click)
-                    .semantics { this.selected = selected },
+                    .semantics {
+                        this.selected = selected
+                        if (!named) contentDescription = label
+                    },
                 Arrangement.Center, Alignment.CenterHorizontally,
             ) {
                 Box {
@@ -452,7 +543,7 @@ private fun Toolbar(
                         )
                     }
                 }
-                Text(
+                if (named) Text(
                     label, fontSize = if (compact || floating) 8.5.sp else 9.sp, maxLines = 1, softWrap = false,
                     color = words.copy(alpha = alpha),
                 )
@@ -478,23 +569,32 @@ private fun Toolbar(
 
     // Made in the usual order above, shown in the chosen one.
     val shown = BarOrder.read(settings.toolOrder).mapNotNull { cells[it] }
-    if (floating) {
+    val rim = Brush.verticalGradient(listOf(Color(0xFFD5D9E4), Color(0xFF5A6173)))
+    if (vertical) {
+        BoxWithConstraints(modifier.fillMaxHeight().width(SIDE_BAR).padding(horizontal = 3.dp, vertical = 4.dp), Alignment.Center) {
+            val cell = ((maxHeight - 8.dp) / shown.size).coerceIn(32.dp, 52.dp)
+            named = cell >= 38.dp
+            val pill = RoundedCornerShape(22.dp)
+            Column(
+                Modifier.fillMaxWidth().clip(pill).background(BAR_NIGHT).border(1.5.dp, rim, pill)
+                    // Very short screens scroll the last tools into reach.
+                    .verticalScroll(rememberScrollState()).padding(vertical = 4.dp, horizontal = 2.dp),
+            ) {
+                shown.forEach { it(Modifier.fillMaxWidth().height(cell)) }
+            }
+        }
+    } else if (floating) {
         val pill = RoundedCornerShape(26.dp)
         Row(
             // No wider than a hand reaches across a tablet.
             modifier.padding(horizontal = 8.dp).widthIn(max = 540.dp).fillMaxWidth()
                 .shadow(10.dp, pill).clip(pill).background(BAR_NIGHT)
-                .border(1.5.dp, Brush.verticalGradient(listOf(Color(0xFFD5D9E4), Color(0xFF5A6173))), pill)
+                .border(1.5.dp, rim, pill)
                 // A touch between two buttons must not mark the page underneath.
                 .pointerInput(Unit) { detectTapGestures { } }
                 .padding(4.dp),
         ) {
             shown.forEach { it(Modifier.weight(1f).height(if (compact) 40.dp else 44.dp)) }
-        }
-    } else if (vertical) {
-        // On a phone held sideways the page needs the height, so the tools stand in a column at its side.
-        Column(Modifier.fillMaxHeight().width(56.dp).padding(2.dp), Arrangement.spacedBy(1.dp)) {
-            shown.forEach { it(Modifier.weight(1f).fillMaxWidth()) }
         }
     } else {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp)) {
@@ -519,8 +619,30 @@ private fun Pages(model: AppViewModel, open: OpenBook, current: Int, edit: () ->
                     fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
                 )
                 // Says which way the book reads; a tap changes it.
-                TextButton({ model.setDirection(!model.rtl) }) {
-                    Text(if (model.rtl) tr("RTL ⇄", "يمين ⇄") else tr("LTR ⇄", "يسار ⇄"))
+                var turning by remember(open) { mutableStateOf(false) }
+                if (turning) AlertDialog(
+                    onDismissRequest = { turning = false },
+                    title = {
+                        Text(
+                            if (model.rtl) tr("Read from left to right?", "القراءة من اليسار إلى اليمين؟")
+                            else tr("Read from right to left?", "القراءة من اليمين إلى اليسار؟")
+                        )
+                    },
+                    text = {
+                        Text(
+                            tr(
+                                "The book's name may not match what is inside. Change this only if the pages read the other way.",
+                                "قد لا يطابق اسم الكتاب ما في داخله. غيّر هذا فقط إذا كانت الصفحات تُقرأ بالاتجاه الآخر.",
+                            )
+                        )
+                    },
+                    confirmButton = {
+                        TextButton({ turning = false; model.setDirection(!model.rtl) }) { Text(tr("Change", "غيّر")) }
+                    },
+                    dismissButton = { TextButton({ turning = false }) { Text(tr("Keep", "أبقِ")) } },
+                )
+                TextButton({ turning = true }) {
+                    Text(if (model.rtl) tr("Right to left ⇄", "من اليمين ⇄") else tr("Left to right ⇄", "من اليسار ⇄"), maxLines = 1)
                 }
                 if (!open.locked) {
                     FilledTonalButton(onClick = edit) {
@@ -540,6 +662,12 @@ private fun Pages(model: AppViewModel, open: OpenBook, current: Int, edit: () ->
                     }, Modifier.weight(1f))
                 }
             }
+            if (tab == "pages") Text(
+                if (open.locked) tr("Tap a page to go to it.", "اضغط صفحة للانتقال إليها.")
+                else tr("Tap a page to go to it. To add, turn, move or delete, use Edit pages.", "اضغط صفحة للانتقال إليها. للإضافة أو التدوير أو النقل أو الحذف استخدم «تحرير الصفحات»."),
+                Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                fontSize = 13.sp, lineHeight = 18.sp, color = colors.onSurfaceVariant,
+            )
             if (tab != "pages") {
                 Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp)) {
                     if (tab == "contents") ContentsList(open, pick) else BookmarkList(model, current, pick)
@@ -578,6 +706,10 @@ private fun Pages(model: AppViewModel, open: OpenBook, current: Int, edit: () ->
                                 .withMarks { model.marks[i] },
                         ) {
                             image?.let { Image(it, null, Modifier.fillMaxWidth()) }
+                            if (model.bookmarked(i)) Icon(
+                                InkIcons.Star, tr("Bookmarked", "عليها علامة"),
+                                Modifier.align(Alignment.TopEnd).padding(2.dp).size(18.dp), tint = Color(0xFFB7791F),
+                            )
                             // One tap asks "Confirm?" in place; the next one deletes.
                             DropdownMenu(held == i, {
                                 held = null
@@ -609,7 +741,8 @@ private fun Pages(model: AppViewModel, open: OpenBook, current: Int, edit: () ->
                             }
                         }
                         Text(
-                            (i + 1).toString(), fontSize = 13.sp,
+                            if (selected) "${i + 1} · " + tr("here", "هنا") else "${i + 1}",
+                            fontSize = 13.sp, maxLines = 1,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             color = if (selected) colors.primary else colors.onSurfaceVariant,
                         )
@@ -662,7 +795,7 @@ private fun BookmarkList(model: AppViewModel, current: Int, pick: (Int) -> Unit)
     }
     if (model.bookmarks.isEmpty()) {
         Text(
-            tr("No bookmarks yet.", "لا توجد علامات بعد."),
+            tr("No bookmarks yet. The button above keeps your place on this page.", "لا توجد علامات بعد. الزر أعلاه يحفظ مكانك في هذه الصفحة."),
             Modifier.padding(vertical = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -706,7 +839,7 @@ private fun ExportDialog(model: AppViewModel, open: OpenBook, dismiss: () -> Uni
         text = {
             Column {
                 Text(
-                    tr("Your ink is drawn into the copy. The file you added is not changed.", "رسوماتك تُدمج في النسخة. الملف الذي أضفته لا يتغير."),
+                    tr("Your ink goes with the PDF, and can still be erased where it is opened.", "تنتقل كتابتك مع الملف، ويمكن مسحها حيث يُفتح."),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 12.dp)) {

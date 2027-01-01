@@ -1,5 +1,6 @@
 package app.inkpdf.pdf
 
+import com.tom_roush.pdfbox.pdmodel.graphics.image.LosslessFactory
 import com.tom_roush.pdfbox.cos.COSDictionary
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceGray
 import android.graphics.Bitmap
@@ -199,6 +200,68 @@ object PdfTools {
                 out.save(target)
             }
         }
+    }
+
+    /** Turns each page in [turns] (counted from 0) by its own number of degrees clockwise. */
+    fun rotate(input: File, turns: Map<Int, Int>, target: File) {
+        load(input).use { doc ->
+            turns.forEach { (index, degrees) ->
+                if (degrees % 360 == 0 || index !in 0 until doc.numberOfPages) return@forEach
+                val page = doc.getPage(index)
+                // Saved ink is placed by how the page stood, so on a turned page it stays as drawn.
+                forgetInk(page)
+                page.rotation = ((page.rotation + degrees) % 360 + 360) % 360
+            }
+            doc.save(target)
+        }
+    }
+
+    /**
+     * Puts a picture on page [page] with its top left at ([x], [y]), [width] wide, all as fractions of
+     * the page's width as shown. With [ownPage] it becomes a page of its own, filling it edge to edge,
+     * and [page] is where that new page goes: 0 makes it the first.
+     */
+    fun addImage(input: File, picture: File, page: Int, x: Float, y: Float, width: Float, ownPage: Boolean, target: File) {
+        load(input).use { doc ->
+            val bitmap = pictureToPlace(picture)
+            val ratio = bitmap.height.toFloat() / bitmap.width
+            val image = try {
+                if (bitmap.hasAlpha()) LosslessFactory.createFromImage(doc, bitmap) else JPEGFactory.createFromImage(doc, bitmap, 0.9f)
+            } finally {
+                bitmap.recycle()
+            }
+            val near = doc.getPage(page.coerceIn(0, doc.numberOfPages - 1))
+            val frame = Frame(near)
+            if (ownPage) {
+                // As wide as its neighbour, and exactly the picture's shape: no paper around it.
+                val added = PDPage(PDRectangle(frame.width, frame.width * ratio))
+                if (page >= doc.numberOfPages) doc.addPage(added) else doc.pages.insertBefore(added, doc.getPage(page.coerceAtLeast(0)))
+                PDPageContentStream(doc, added).use { it.drawImage(image, 0f, 0f, frame.width, frame.width * ratio) }
+            } else {
+                val bottom = y + width * ratio
+                val origin = frame.map(x, bottom)
+                val right = frame.map(x + width, bottom)
+                val up = frame.map(x, y)
+                PDPageContentStream(doc, near, PDPageContentStream.AppendMode.APPEND, true, true).use {
+                    it.drawImage(
+                        image,
+                        com.tom_roush.pdfbox.util.Matrix(right.x - origin.x, right.y - origin.y, up.x - origin.x, up.y - origin.y, origin.x, origin.y),
+                    )
+                }
+            }
+            doc.save(target)
+        }
+    }
+
+    /** A picture to lay on a page. A PNG keeps what is see-through in it, such as round a signature. */
+    private fun pictureToPlace(file: File): Bitmap {
+        val unreadable = ToolError("That picture cannot be read.", "لا يمكن قراءة هذه الصورة.")
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, bounds)
+        if (bounds.outMimeType != "image/png") return decodeUpright({ file.inputStream() }, PICTURE_SIDE) ?: throw unreadable
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > PICTURE_SIDE) sample *= 2
+        return BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: throw unreadable
     }
 
     fun protect(input: File, password: String, target: File) {

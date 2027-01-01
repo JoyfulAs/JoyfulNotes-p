@@ -66,6 +66,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         model.flush()
+        // Turning the screen or a permission prompt is not leaving.
+        if (!isChangingConfigurations) {
+            model.leaving()
+        }
         super.onStop()
     }
 

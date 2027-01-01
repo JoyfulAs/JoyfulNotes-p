@@ -57,6 +57,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.inkpdf.AppViewModel
@@ -101,13 +106,18 @@ internal fun Screen(state: CalcState, unit: AngleUnit, modifier: Modifier, actio
         CompositionLocalProvider(
             LocalDensity provides Density(density.density, minOf(density.fontScale, 1.2f) * scale),
             LocalAns provides Calc.format(state.ansShown),
-        ) { Lines(state, unit, Modifier.fillMaxSize(), actions) }
+        ) { Lines(state, unit, Modifier.fillMaxSize(), maxHeight, actions) }
     }
 }
 
 @Composable
-private fun Lines(state: CalcState, unit: AngleUnit, modifier: Modifier, actions: @Composable () -> Unit) {
-    Column(modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).background(SCREEN).padding(8.dp)) {
+private fun Lines(state: CalcState, unit: AngleUnit, modifier: Modifier, height: Dp, actions: @Composable () -> Unit) {
+    // A low screen gives up its margins, and the room kept for an answer, to the line being written.
+    val low = height < 130.dp
+    Column(
+        modifier.fillMaxWidth().padding(top = if (low) 4.dp else 6.dp).clip(RoundedCornerShape(12.dp)).background(SCREEN)
+            .padding(horizontal = 8.dp, vertical = if (low) 4.dp else 8.dp),
+    ) {
         // What is switched on, as the small words along the top of a calculator's screen.
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             listOfNotNull(
@@ -123,25 +133,28 @@ private fun Lines(state: CalcState, unit: AngleUnit, modifier: Modifier, actions
         }
         Box(Modifier.weight(1f).fillMaxWidth().horizontalScroll(across), contentAlignment = Alignment.CenterStart) {
             androidx.compose.runtime.key(changes) {
-                MathLine(state.input.root, if (state.finished) null else state.input.row, state.input.index, 22f, SCREEN_INK)
+                // Powers, roots and fractions stand taller than figures: the whole line shrinks to fit, never cut.
+                Box(Modifier.shrinkToFit()) {
+                    MathLine(state.input.root, if (state.finished) null else state.input.row, state.input.index, 22f, SCREEN_INK)
+                }
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
             if (state.value != null || state.words != null) actions()
-            Column(Modifier.weight(1f)) { Answer(state) }
+            Column(Modifier.weight(1f)) { Answer(state, height * 0.34f, keepRoom = !low) }
         }
     }
 }
 
 @Composable
-private fun ColumnScope.Answer(state: CalcState) {
+private fun ColumnScope.Answer(state: CalcState, most: Dp, keepRoom: Boolean) {
     val label = tr("Answer", "الإجابة")
     val wrong = state.error
     val words = state.words
     val value = state.value
     var spoken = ""
-    Box(Modifier.align(Alignment.End).horizontalScroll(rememberScrollState())) {
-        when {
+    Box(Modifier.align(Alignment.End).heightIn(max = most).horizontalScroll(rememberScrollState())) {
+        Box(Modifier.shrinkToFit()) { when {
             wrong != null -> Text(
                 when (wrong) {
                     CalcError.Kind.SYNTAX -> tr("Syntax error: check what you typed", "خطأ في الكتابة: راجع ما كتبته")
@@ -158,9 +171,24 @@ private fun ColumnScope.Answer(state: CalcState) {
                 spoken = Calc.format(value)
                 Value(value, state)
             }
-            else -> Text("", fontSize = 30.sp)
-        }
+            else -> if (keepRoom) Text("", fontSize = 30.sp)
+        } }
         Box(Modifier.size(1.dp).semantics { contentDescription = "$label $spoken" })
+    }
+}
+
+/** Draws what is taller than its place smaller, whole, instead of squeezing or cutting it. */
+private fun Modifier.shrinkToFit() = layout { measurable, constraints ->
+    val whole = measurable.measure(Constraints())
+    val scale = if (constraints.hasBoundedHeight && whole.height > constraints.maxHeight) {
+        constraints.maxHeight.toFloat() / whole.height
+    } else 1f
+    layout((whole.width * scale).roundToInt(), (whole.height * scale).roundToInt()) {
+        whole.placeWithLayer(0, 0) {
+            scaleX = scale
+            scaleY = scale
+            transformOrigin = TransformOrigin(0f, 0f)
+        }
     }
 }
 

@@ -1,5 +1,17 @@
 package app.inkpdf.pdf
 
+import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAppearanceStream
+import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAppearanceDictionary
+import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationMarkup
+import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotation
+import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
+import com.tom_roush.pdfbox.pdmodel.PDResources
+import com.tom_roush.pdfbox.cos.COSString
+import com.tom_roush.pdfbox.cos.COSFloat
+import com.tom_roush.pdfbox.cos.COSDictionary
+import com.tom_roush.pdfbox.cos.COSArray
+import app.inkpdf.model.Codec
+import app.inkpdf.model.Area
 import android.graphics.Bitmap
 import app.inkpdf.model.Kind
 import app.inkpdf.model.Nib
@@ -25,6 +37,7 @@ import com.tom_roush.pdfbox.pdmodel.graphics.state.PDExtendedGraphicsState
 import com.tom_roush.pdfbox.util.Matrix
 import java.io.File
 import kotlin.math.ceil
+import app.inkpdf.model.NoteType
 import kotlin.math.hypot
 
 /** How the displayed page relates to PDF user space. */
@@ -41,8 +54,9 @@ internal class Frame(page: PDPage) {
 }
 
 /**
- * Draws the marks on top of the original pages, so their text stays sharp and selectable. With
- * [onlyMarked] only the pages that have ink or notes are kept. Returns how many pages were written.
+ * Puts the marks on the original pages as annotations, one for each stroke and note, so their text
+ * stays sharp and selectable and another app can erase the ink piece by piece. With [onlyMarked]
+ * only the pages that have ink or notes are kept. Returns how many pages were written.
  */
 fun exportWithInk(source: File, marks: Map<Int, PageMarks>, target: File, onlyMarked: Boolean = false): Int {
     PDDocument.load(source, MemoryUsageSetting.setupTempFileOnly()).use { doc ->
@@ -60,11 +74,128 @@ fun exportWithInk(source: File, marks: Map<Int, PageMarks>, target: File, onlyMa
     }
 }
 
+// Where each annotation keeps what JoyfulNotes needs to take it back as ink.
+private val STROKE = COSName.getPDFName("JNDataStroke")
+private val NOTE = COSName.getPDFName("JNDataNote")
+
 private fun draw(doc: PDDocument, page: PDPage, marks: PageMarks, states: MutableMap<Pair<Float, Boolean>, PDExtendedGraphicsState>) {
     val frame = Frame(page)
-    PDPageContentStream(doc, page, PDPageContentStream.AppendMode.APPEND, true, true).use { out ->
-        marks.strokes.forEach { ink(out, frame, it, states) }
-        marks.notes.forEach { place(doc, out, frame, it) }
+    val annotations = page.annotations
+    marks.strokes.forEach { s ->
+        if (s.points.isEmpty()) return@forEach
+        val pad = s.width
+        val b = s.bounds
+        val area = Area(b.left - pad, b.top - pad, b.right + pad, b.bottom + pad)
+        val subtype = if (s.kind == Kind.TAPE) "Square" else "Ink"
+        val made = annotation(doc, page, frame, area, subtype, STROKE, Codec.strokes(listOf(s))) { ink(it, frame, s, states) }
+        if (s.kind != Kind.TAPE) {
+            val line = COSArray()
+            s.points.forEach { val at = frame.map(it.x, it.y); line.add(COSFloat(at.x)); line.add(COSFloat(at.y)) }
+            made.cosObject.setItem(COSName.getPDFName("InkList"), COSArray().apply { add(line) })
+            made.cosObject.setItem(COSName.C, COSArray().apply {
+                intArrayOf(16, 8, 0).forEach { add(COSFloat((s.paint shr it and 255) / 255f)) }
+            })
+            made.cosObject.setItem(COSName.getPDFName("BS"), COSDictionary().apply { setFloat(COSName.W, s.width * frame.width) })
+        }
+        annotations.add(made)
+    }
+    marks.notes.forEach { n ->
+        annotations.add(
+            annotation(doc, page, frame, Painter.area(n), "Stamp", NOTE, Codec.notes(listOf(n))) { place(doc, it, frame, n) },
+        )
+    }
+    page.annotations = annotations
+}
+
+private fun annotation(
+    doc: PDDocument, page: PDPage, frame: Frame, area: Area, subtype: String,
+    key: COSName, data: ByteArray, paint: (PDPageContentStream) -> Unit,
+): PDAnnotation {
+    val corners = listOf(
+        frame.map(area.left, area.top), frame.map(area.right, area.top),
+        frame.map(area.left, area.bottom), frame.map(area.right, area.bottom),
+    )
+    val rect = PDRectangle(
+        corners.minOf { it.x }, corners.minOf { it.y },
+        corners.maxOf { it.x } - corners.minOf { it.x }, corners.maxOf { it.y } - corners.minOf { it.y },
+    )
+    // The picture is drawn in the page's own coordinates, with its box set to the same rectangle.
+    val look = PDAppearanceStream(doc)
+    look.bBox = rect
+    look.resources = PDResources()
+    PDPageContentStream(doc, look).use(paint)
+    val made = PDAnnotationMarkup()
+    made.cosObject.setName(COSName.SUBTYPE, subtype)
+    made.rectangle = rect
+    made.isPrinted = true
+    made.cosObject.setString(COSName.T, "JoyfulNotes")
+    made.cosObject.setItem(key, COSString(data))
+    made.appearance = PDAppearanceDictionary().apply { setNormalAppearance(look) }
+    return made
+}
+
+/**
+ * Takes back the ink this app saved into [source]: returns the marks by page and writes the file
+ * without them to [target]. Null when there is none, and nothing is written.
+ */
+fun takeInk(source: File, target: File): Map<Int, PageMarks>? {
+    PDDocument.load(source, MemoryUsageSetting.setupTempFileOnly()).use { doc ->
+        if (doc.isEncrypted) return null
+        val found = HashMap<Int, PageMarks>()
+        for (i in 0 until doc.numberOfPages) {
+            val page = doc.getPage(i)
+            val strokes = ArrayList<Stroke>()
+            val notes = ArrayList<Note>()
+            val others = page.annotations.filter { annotation ->
+                val stroke = annotation.cosObject.getDictionaryObject(STROKE) as? COSString
+                val note = annotation.cosObject.getDictionaryObject(NOTE) as? COSString
+                // One that cannot be read stays on the page as it is.
+                when {
+                    stroke != null -> runCatching { strokes.addAll(Codec.strokes(stroke.bytes)) }.isFailure
+                    // A picture whose file is not on this phone lives only in the annotation: leave it there.
+                    note != null -> runCatching {
+                        val read = Codec.notes(note.bytes)
+                        val gone = read.any { n ->
+                            n.type == NoteType.IMAGE && n.audio?.let { name -> Painter.pictures?.let { File(it, name).isFile } } != true
+                        }
+                        if (!gone) notes.addAll(read)
+                        gone
+                    }.getOrDefault(true)
+                    else -> true
+                }
+            }
+            if (strokes.isEmpty() && notes.isEmpty()) continue
+            page.annotations = others
+            found[i] = PageMarks(strokes, notes)
+        }
+        if (found.isEmpty()) return null
+        doc.save(target)
+        return found
+    }
+}
+
+/** Leaves the page's ink on show but no longer to be taken back, as when the page is turned. */
+internal fun forgetInk(page: PDPage) {
+    page.annotations.forEach {
+        it.cosObject.removeItem(STROKE)
+        it.cosObject.removeItem(NOTE)
+    }
+}
+
+/** A quick look for this app's ink, without reading the file as a PDF. */
+fun mayHoldInk(file: File): Boolean {
+    val wanted = "/JNData".toByteArray()
+    var matched = 0
+    file.inputStream().use { input ->
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val n = input.read(buffer)
+            if (n < 0) return false
+            for (i in 0 until n) {
+                matched = if (buffer[i] == wanted[matched]) matched + 1 else if (buffer[i] == wanted[0]) 1 else 0
+                if (matched == wanted.size) return true
+            }
+        }
     }
 }
 
@@ -79,7 +210,7 @@ private fun ink(out: PDPageContentStream, frame: Frame, s: Stroke, states: Mutab
             if (highlight) it.cosObject.setName(COSName.BM, "Multiply")
         }
     })
-    val rgb = floatArrayOf((s.color shr 16 and 255) / 255f, (s.color shr 8 and 255) / 255f, (s.color and 255) / 255f)
+    val rgb = floatArrayOf((s.paint shr 16 and 255) / 255f, (s.paint shr 8 and 255) / 255f, (s.paint and 255) / 255f)
     val color = PDColor(rgb, PDDeviceRGB.INSTANCE)
     // Points closer to the line than a twentieth of the pen width cannot be seen.
     val tolerance = s.width * 0.05f
@@ -130,7 +261,7 @@ private fun tape(out: PDPageContentStream, frame: Frame, s: Stroke, color: PDCol
     // The stripes are cut to the rectangle.
     rectangle()
     out.clip()
-    val light = tapeBase(s.color)
+    val light = tapeBase(s.paint)
     val stripe = floatArrayOf((light shr 16 and 255) / 255f, (light shr 8 and 255) / 255f, (light and 255) / 255f)
     val x0 = corners.minOf { it.x }
     val x1 = corners.maxOf { it.x }

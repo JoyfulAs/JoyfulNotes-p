@@ -1,5 +1,10 @@
 package app.inkpdf.ui
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import app.inkpdf.data.FolderBackup
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.border
@@ -13,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import app.inkpdf.model.BarOrder
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -56,7 +62,7 @@ import app.inkpdf.BuildConfig
 import app.inkpdf.R
 
 /** Who made the app, its options and how to use it. */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun About(model: AppViewModel, dark: Boolean, close: () -> Unit) {
     val settings = model.settings
@@ -75,6 +81,7 @@ fun About(model: AppViewModel, dark: Boolean, close: () -> Unit) {
                 IconButton(onClick = close) { Icon(InkIcons.Back, tr("Close about", "إغلاق")) }
                 Text(tr("Settings and about", "الإعدادات وعن التطبيق"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             }
+            var movedTool by remember { mutableStateOf<String?>(null) }
             LazyColumn(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item {
                     Image(painterResource(if (dark) R.drawable.logo_stacked_night else R.drawable.logo_stacked_day), "JoyfulNotes", Modifier.height(110.dp))
@@ -109,8 +116,15 @@ fun About(model: AppViewModel, dark: Boolean, close: () -> Unit) {
                     Heading(tr("Bottom bar order", "ترتيب الشريط السفلي"))
                     Text(tr("Move a tool towards the start or the end of the bar.", "انقل الأداة نحو بداية الشريط أو نهايته."), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                     val order = BarOrder.read(settings.toolOrder)
-                    var moved by remember { mutableStateOf<String?>(null) }
-                    BarPreview(order, moved)
+                }
+                // The picture of the bar stays in view while its tools are moved below it.
+                stickyHeader {
+                    Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
+                        BarPreview(BarOrder.read(settings.toolOrder), movedTool)
+                    }
+                }
+                item {
+                    val order = BarOrder.read(settings.toolOrder)
                     order.forEachIndexed { i, id ->
                         val tool = barTool(id)
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -119,13 +133,13 @@ fun About(model: AppViewModel, dark: Boolean, close: () -> Unit) {
                             val earlier = tr("Move earlier: ", "قدّم: ") + tool.second
                             val later = tr("Move later: ", "أخّر: ") + tool.second
                             IconButton(onClick = {
-                                moved = id
+                                movedTool = id
                                 settings.toolOrder = BarOrder.move(settings.toolOrder, id, -1)
                             }, enabled = i > 0) {
                                 Icon(InkIcons.Up, earlier)
                             }
                             IconButton(onClick = {
-                                moved = id
+                                movedTool = id
                                 settings.toolOrder = BarOrder.move(settings.toolOrder, id, 1)
                             }, enabled = i < order.lastIndex) {
                                 Icon(InkIcons.Down, later)
@@ -136,10 +150,28 @@ fun About(model: AppViewModel, dark: Boolean, close: () -> Unit) {
                         Text(tr("Reset order", "إعادة الترتيب الأصلي"))
                     }
                 }
+                // Pushes the picture away once the list of tools is past.
+                stickyHeader {}
                 item {
                     Heading(tr("Room for the page", "مساحة الصفحة"))
                     Option(tr("Hide the top bar (Back and Menu float in the corners)", "إخفاء الشريط العلوي (يظهر زرا الرجوع والقائمة في الزاويتين)"), settings.hideTopBar) { settings.hideTopBar = it }
-                    Option(tr("Floating bottom bar", "شريط سفلي عائم"), settings.floatingBar) { settings.floatingBar = it }
+                    val phone = onPhone()
+                    val side = settings.barSide.takeIf { it == "LEFT" || it == "RIGHT" }
+                    // A phone only stands the bar at a side when held sideways.
+                    val place = side ?: if (phone) "LEFT" else "BOTTOM"
+                    Text(
+                        if (phone) tr("Tool bar when the phone is sideways", "شريط الأدوات عند تدوير الهاتف")
+                        else tr("Tool bar", "شريط الأدوات"),
+                        Modifier.padding(top = 8.dp),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOfNotNull(
+                            "LEFT" to tr("Left side", "الجانب الأيسر"),
+                            "RIGHT" to tr("Right side", "الجانب الأيمن"),
+                            if (phone) null else "BOTTOM" to tr("Bottom", "في الأسفل"),
+                        ).forEach { (id, name) -> FilterChip(place == id, { settings.barSide = id }, { Text(name) }) }
+                    }
+                    if (phone || place == "BOTTOM") Option(tr("Floating bottom bar", "شريط سفلي عائم"), settings.floatingBar) { settings.floatingBar = it }
                     Option(tr("Short pen bar", "شريط أقلام قصير"), settings.shortPenBar) { settings.shortPenBar = it }
                     Option(tr("Short page bar (swipe and fit move to Menu)", "شريط صفحات قصير (السحب والملاءمة في القائمة)"), settings.shortPageBar) { settings.shortPageBar = it }
                     Option(tr("Tabs: keep several books open along the top", "التبويبات: إبقاء عدة كتب مفتوحة في الأعلى"), settings.multiTabs) { settings.multiTabs = it }
@@ -164,6 +196,7 @@ fun About(model: AppViewModel, dark: Boolean, close: () -> Unit) {
                     Option(tr("Full screen", "ملء الشاشة"), settings.fullScreen) { settings.fullScreen = it }
                     Option(tr("Palm guard", "حماية راحة اليد"), settings.palmGuard) { settings.palmGuard = it }
                     Option(tr("Finger tap undo and redo", "التراجع بنقر الأصابع"), settings.fingerUndo) { settings.fingerUndo = it }
+                    Option(tr("Save ink into the PDF file itself", "حفظ الكتابة داخل ملف PDF نفسه"), settings.inkIntoFile) { settings.inkIntoFile = it }
                     Option(tr("Zoom out in full screen", "تصغير الصفحة في ملء الشاشة"), settings.zoomOut) { settings.zoomOut = it }
                     Option(tr("Lock zoom when zoomed", "قفل التكبير"), settings.zoomLock) { settings.zoomLock = it }
                 }
@@ -173,6 +206,17 @@ fun About(model: AppViewModel, dark: Boolean, close: () -> Unit) {
                     Option(tr("Hold to snap shapes", "تثبيت الأشكال بالضغط المطول"), settings.holdToSnap) { settings.holdToSnap = it }
                     Option(tr("Low-latency ink", "رسم منخفض التأخير"), settings.lowLatency) { settings.lowLatency = it }
                     Amount(tr("Smoothing", "التنعيم"), settings.smoothing, 0f..100f) { settings.smoothing = it }
+                }
+                item {
+                    Heading(tr("Delete button", "زر المسح"))
+                    Text(
+                        tr("Used on the calculator and the number pads.", "يظهر في الآلة الحاسبة ولوحات الأرقام."),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
+                    )
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(8.dp)) {
+                        DeleteChoice(InkIcons.Backspace, tr("Key", "مفتاح"), !settings.deleteBin) { settings.deleteBin = false }
+                        DeleteChoice(InkIcons.Trash, tr("Bin", "سلة"), settings.deleteBin) { settings.deleteBin = true }
+                    }
                 }
                 item {
                     Heading(tr("Page background", "خلفية الصفحة"))
@@ -187,6 +231,25 @@ fun About(model: AppViewModel, dark: Boolean, close: () -> Unit) {
                 // Restoring replaces saved data, so it is offered only when no book is open.
                 if (model.open == null) item {
                     Heading(tr("Backup and updates", "النسخ الاحتياطي والتحديث"))
+                    val folder = settings.backupFolder
+                    val chooser = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) {
+                        if (it != null) model.chooseBackupFolder(it)
+                    }
+                    Text(
+                        when {
+                            folder.isEmpty() -> tr("Choose a folder and a copy of your drawings and tables is saved there each time you leave the app. The PDFs you added are not in it.", "اختر مجلداً لتُحفظ فيه نسخة من رسوماتك وجداولك كلما غادرت التطبيق. ملفات PDF التي أضفتها ليست ضمنها.")
+                            settings.backupFailed -> tr("The last automatic backup failed. Choose the folder again.", "فشل آخر نسخ تلقائي. اختر المجلد من جديد.")
+                            else -> tr("Automatic backup is on, in: ", "النسخ التلقائي يعمل في: ") + FolderBackup.label(folder)
+                        },
+                        color = if (settings.backupFailed && folder.isNotEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 13.sp,
+                    )
+                    OutlinedButton(onClick = { chooser.launch(null) }, Modifier.fillMaxWidth()) {
+                        Text(if (folder.isEmpty()) tr("Choose a backup folder", "اختر مجلد النسخ") else tr("Change folder", "تغيير المجلد"))
+                    }
+                    if (folder.isNotEmpty()) androidx.compose.material3.TextButton({ settings.backupFolder = ""; settings.backupFailed = false }) {
+                        Text(tr("Turn automatic backup off", "إيقاف النسخ التلقائي"))
+                    }
                     OutlinedButton(onClick = { saver.launch("joyfulnotes-backup.json") }, Modifier.fillMaxWidth()) {
                         Text(tr("Back up everything", "نسخ احتياطي لكل شيء"))
                     }
@@ -219,6 +282,22 @@ fun About(model: AppViewModel, dark: Boolean, close: () -> Unit) {
             }
         }
         }
+    }
+}
+
+/** One of the two delete buttons, drawn in the orange it has on the calculator. */
+@Composable
+private fun RowScope.DeleteChoice(icon: ImageVector, name: String, on: Boolean, choose: () -> Unit) {
+    Column(
+        Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).selectable(on, role = Role.RadioButton, onClick = choose),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(12.dp)).background(CLEAR)
+                .border(if (on) 3.dp else 0.dp, if (on) MaterialTheme.colorScheme.onBackground else Color.Transparent, RoundedCornerShape(12.dp)),
+            Alignment.Center,
+        ) { Icon(icon, null, Modifier.size(28.dp), Color.White) }
+        Text(name, Modifier.padding(vertical = 4.dp), fontSize = 12.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
     }
 }
 

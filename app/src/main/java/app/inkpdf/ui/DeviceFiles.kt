@@ -9,7 +9,6 @@ import android.os.Build
 import android.os.Environment
 import android.provider.Settings as AndroidSettings
 import android.text.format.DateFormat
-import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -233,7 +232,7 @@ fun DeviceFiles(
                             Text(
                                 listOf(
                                     pdf.file.parentFile?.name.orEmpty(),
-                                    Formatter.formatShortFileSize(context, pdf.size),
+                                    megabytes(pdf.size),
                                     DateFormat.getDateFormat(context).format(pdf.changed),
                                 ).joinToString(" · "),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp,

@@ -1,5 +1,6 @@
 package app.inkpdf.ui
 
+import androidx.compose.ui.graphics.drawscope.clipPath
 import app.inkpdf.model.NightPage
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ColorFilter
@@ -95,7 +96,7 @@ fun PageView(model: AppViewModel, open: OpenBook, state: ViewerState, modifier: 
     var size by remember { mutableStateOf(IntSize.Zero) }
     val bitmaps = remember(open) { mutableStateMapOf<Int, ImageBitmap>() }
     var details by remember(open) { mutableStateOf(emptyList<Detail>()) }
-    val spread = settings.spread && wideEnough(size, density)
+    val spread = settings.spread
     LaunchedEffect(open, size, settings.swipe, settings.fitPage, model.rtl, spread) {
         details = emptyList()
         state.layout(open.doc.aspects, size, settings.swipe, settings.fitPage, model.rtl, 8 * density, spread)
@@ -408,6 +409,17 @@ fun PageView(model: AppViewModel, open: OpenBook, state: ViewerState, modifier: 
             // Picks and search hits go over the page and keep their own colours.
             clipRect(topLeft.x, topLeft.y, topLeft.x + page.width, topLeft.y + page.height) {
 
+                // The tape being asked about.
+                session.quiz?.card?.takeIf { it.page == i }?.let { card ->
+                    marks?.let { card.find(it) }?.let { tape ->
+                        val pad = 4 * density
+                        val b = tape.bounds
+                        val from = topLeft + Offset(b.left * page.width - pad, b.top * page.width - pad)
+                        val extent = Size((b.right - b.left) * page.width + 2 * pad, (b.bottom - b.top) * page.width + 2 * pad)
+                        drawRect(Color(0xFF3B82F6), from, extent, style = Stroke(3 * density))
+                    }
+                }
+
                 if (settings.tool == Tool.READ) {
                     session.fields.filter { it.page == i }.forEach { rect(it.area, Color(0x223B82F6)) }
                 }
@@ -450,6 +462,20 @@ fun PageView(model: AppViewModel, open: OpenBook, state: ViewerState, modifier: 
                     }
                 }
             }
+        }
+
+        // With two pages up, the later one rests a little over the other at the spine.
+        if (settings.spread) for (first in 0 until state.boxes.lastIndex step 2) {
+            val one = state.boxes[first]
+            val two = state.boxes[first + 1]
+            if (!state.onScreen(one) && !state.onScreen(two)) continue
+            spineShadow(
+                x = (if (model.rtl) one.left else two.left) * scale + origin.x,
+                top = max(one.top, two.top) * scale + origin.y,
+                bottom = min(one.top + one.height, two.top + two.height) * scale + origin.y,
+                under = if (model.rtl) 1f else -1f,
+                night = settings.pageTone == "NIGHT",
+            )
         }
     }
     LiveInk(open, state, settings.pageTone == "NIGHT")
@@ -509,9 +535,6 @@ private fun LiveInk(open: OpenBook, state: ViewerState, night: Boolean) {
     }
 }
 
-/** Two pages side by side need a wide window. */
-fun wideEnough(size: IntSize, density: Float) = size.width > size.height || size.width >= 600 * density
-
 internal val nightFilter = ColorFilter.colorMatrix(ColorMatrix(NightPage.MATRIX))
 private val nightPaint = androidx.compose.ui.graphics.Paint().apply { colorFilter = nightFilter }
 internal val nightAndroidPaint = android.graphics.Paint().apply {
@@ -540,3 +563,28 @@ private fun DrawScope.drawImageAt(image: ImageBitmap, topLeft: Offset, size: Siz
     )
 }
 
+
+/**
+ * The edge of one page lying on the other: it bows out a few points past the spine and drops a soft
+ * shadow. Only shade is drawn, so everything on the page underneath can still be read and written on.
+ * [under] is -1 when the lower page is on the left, 1 when it is on the right.
+ */
+private fun DrawScope.spineShadow(x: Float, top: Float, bottom: Float, under: Float, night: Boolean) {
+    val bow = x + under * 4.dp.toPx()
+    val height = bottom - top
+    val edge = Path().apply {
+        moveTo(x, top)
+        cubicTo(bow, top + height * 0.25f, bow, top + height * 0.7f, x, bottom)
+    }
+    // Everything past the edge, on the lower page's side.
+    val beyond = Path().apply {
+        addPath(edge)
+        lineTo(x + under * 40.dp.toPx(), bottom)
+        lineTo(x + under * 40.dp.toPx(), top)
+        close()
+    }
+    clipPath(beyond) {
+        for (layer in 1..8) drawPath(edge, Color.Black.copy(alpha = 0.028f), style = Stroke(layer * 4.dp.toPx()))
+    }
+    drawPath(edge, if (night) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.2f), style = Stroke(1.dp.toPx()))
+}

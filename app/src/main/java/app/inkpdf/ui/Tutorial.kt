@@ -96,8 +96,8 @@ private val LESSONS = listOf(
     ),
     Lesson(
         "PENS" to "الأقلام", "Write like on paper" to "اكتب كأنه ورق",
-        "Tap Pen to write. Open pen settings to shape it. Everything saves by itself." to
-            "اضغط قلم لتكتب. افتح إعدادات القلم لتضبطه. كل شيء يُحفظ تلقائياً.",
+        "Tap Pen to write. Everything saves by itself. New note can also make a table." to
+            "اضغط قلم لتكتب. كل شيء يُحفظ تلقائياً. ويمكن لملاحظة جديدة أن تكون جدولاً.",
         listOf(I.Sliders, I.Pen, I.Check),
         listOf(
             f(I.Pen, "Five pens", "خمسة أقلام", "Ballpoint, fountain, calligraphy, brush and pencil", "جاف وحبر وخط عربي وفرشاة ورصاص"),
@@ -118,6 +118,21 @@ private val LESSONS = listOf(
             f(I.Down, "Underline and strike", "تسطير وشطب", "Switch the highlighter style", "بدّل نمط قلم التظليل"),
             f(I.ListAll, "Snap to text", "التصاق بالنص", "Highlights line up with the words", "التظليل يصطف مع الكلمات"),
             f(I.EyeOff, "Tape", "الشريط", "Cover an answer, tap to peel it, tap again to cover it", "غطِّ الإجابة، اضغط لكشفها، واضغط ثانية لتغطيتها"),
+            f(I.Quiz, "Test yourself", "اختبر نفسك", "Menu, More, Self-test. Say Knew it or Didn't know: the tape turns green or red, then review only the misses", "القائمة ثم المزيد ثم «اختبر نفسك». قل عرفتها أو لم أعرفها: يصير الشريط أخضر أو أحمر، ثم راجع ما فاتك فقط"),
+        ),
+    ),
+    Lesson(
+        "TABLES" to "الجداول", "Lists that add themselves up" to "قوائم تجمع نفسها",
+        "Tap New note, then Table. A short walk-through shows you round the first time, and again from the three dots: Show me how." to
+            "اضغط ملاحظة جديدة ثم جدول. يظهر شرح قصير أول مرة، ويمكن إعادته من النقاط الثلاث: «أرني كيف».",
+        listOf(I.Grid, I.Check, I.ListAll),
+        listOf(
+            f(I.Right, "Row after row", "صف بعد صف", "In the row form, Next on the keyboard moves down and Add another starts a new row", "في نموذج الصف ينقلك «التالي» للخانة التالية، و«أضف آخر» يبدأ صفاً جديداً"),
+            f(I.Add, "Totals", "المجاميع", "Number columns are added up at the bottom, and in each group. No formulas", "أعمدة الأرقام تُجمع في الأسفل وفي كل مجموعة، دون معادلات"),
+            f(I.Text, "Your own titles", "عناوينك أنت", "Tap a column title to rename it. In cards: the three dots", "اضغط عنوان العمود لتغييره. في البطاقات: من النقاط الثلاث"),
+            f(I.Palette, "Your own colour", "لونك أنت", "Hold any part of the table to change its colour. Preview shows the printed pages", "اضغط مطولاً على أي جزء من الجدول لتغيير لونه. «معاينة» تُظهر الصفحات المطبوعة"),
+            f(I.Check, "Tick it off", "علّم ما انتهى", "Tick a task and a pen stroke crosses it out", "علّم المهمة فيشطبها خط قلم"),
+            f(I.Star, "Due reminders", "تذكير بالمواعيد", "Turn on Remind me on due dates. You are told around 9 in the morning", "فعّل «ذكّرني بالمواعيد». يصلك التذكير نحو التاسعة صباحاً"),
         ),
     ),
     Lesson(
@@ -168,7 +183,9 @@ private val LESSONS = listOf(
             "اضغط الصفحات في شريط الأدوات لترى الكتاب كله.",
         listOf(I.ListAll, I.Pages, I.Star),
         listOf(
-            f(I.Pages, "Side PDF", "ملف جانبي", "Menu, then Side PDF: a second book beside this one, or floating in a window you can move, resize and see through", "من القائمة اختر ملف جانبي: كتاب ثانٍ بجانب هذا أو في نافذة عائمة تحركها وتغيّر حجمها وتشفّفها"),
+            f(I.Pages, "Second PDF", "ملف ثانٍ", "A second file in a floating window. Use tools here moves every tool onto it", "ملف آخر في نافذة عائمة. «استخدم الأدوات هنا» ينقل كل الأدوات إليه"),
+            f(I.Crop, "Send a piece across", "أرسل قطعة للملف الآخر", "With two files open, copy an area and choose Put on the other file", "والملفان مفتوحان، انسخ منطقة واختر «ضعها على الملف الآخر»"),
+            f(I.Minimize, "One window at a time", "نافذة واحدة", "Opening the calculator, second PDF or a pin minimizes the other, after asking", "فتح الآلة الحاسبة أو الملف الثاني أو الجزء المثبت يطوي الآخر بعد سؤالك"),
             f(I.File, "Tabs", "تبويبات", "Switch them on in Settings to move between open books along the top", "فعّلها من الإعدادات للتنقل بين الكتب المفتوحة من الأعلى"),
             f(I.Grid, "Thumbnails", "مصغرات", "Four to a row. Tap one to go there", "أربع صفحات في الصف. اضغط واحدة للانتقال"),
             f(I.ListAll, "Contents", "المحتويات", "Open chapters from the PDF's own contents", "افتح الفصول من فهرس الملف"),
@@ -183,7 +200,7 @@ private val LESSONS = listOf(
         listOf(I.Add, I.Pages, I.Redo),
         listOf(
             f(I.Add, "Add pages", "إضافة صفحات", "Blank, lined, or pages from another PDF", "فارغة أو مسطرة أو من ملف PDF آخر"),
-            f(I.Redo, "Tap, then act", "اضغط ثم نفّذ", "Select a page and use the buttons along the bottom to turn or add", "اختر صفحة واستخدم الأزرار بالأسفل للتدوير أو الإضافة"),
+            f(I.Redo, "Tap, then act", "اضغط ثم نفّذ", "Choose a page: the arrows move it, the buttons along the bottom turn or add", "اختر صفحة: الأسهم تنقلها، والأزرار بالأسفل تديرها أو تضيف"),
             f(I.Swipe, "Reorder", "إعادة ترتيب", "Hold a page and drag it to a new spot", "اضغط مطولاً على صفحة واسحبها لمكان جديد"),
             f(I.Lock, "Safe delete", "حذف آمن", "Delete pages you added. Original pages are protected", "احذف الصفحات التي أضفتها. الصفحات الأصلية محمية"),
         ),
@@ -197,7 +214,7 @@ private val LESSONS = listOf(
             f(I.Camera, "Live page outline", "تحديد مباشر للصفحة", "Scan to PDF outlines the page as you aim. Hold still and it takes the picture; a blurred one is taken again", "المسح إلى PDF يحدد الصفحة وأنت توجّه الكاميرا. ثبّت الهاتف ليلتقطها، وتُعاد الصورة غير الواضحة"),
             f(I.Search, "Check it can be read", "تأكد من وضوحها", "Pinch or double tap a page before saving, and tap Retake if it is not sharp", "قرّب الصفحة قبل الحفظ، واضغط إعادة إن لم تكن واضحة"),
             f(I.Add, "Many pages", "صفحات كثيرة", "Keep turning pages, then tap Done", "تابع تقليب الصفحات ثم اضغط تم"),
-            f(I.Crop, "Fix the corners", "ضبط الأركان", "Drag the four corners, turn, reorder and pick a look", "اسحب الأركان الأربعة ودوّر ورتّب واختر المظهر"),
+            f(I.Crop, "Fix the corners", "ضبط الأركان", "Drag the four corners with a magnifier to guide you, turn, reorder and pick a look", "اسحب الأركان الأربعة بمساعدة المكبّر ودوّر ورتّب واختر المظهر"),
             f(I.Swipe, "Images to PDF", "صور إلى PDF", "Tap a page to see it large, swipe through them all, and cut or turn any right there", "اضغط صفحة لتكبيرها وقلّب بينها وعدّل ما تشاء قبل الإنشاء"),
         ),
     ),
@@ -212,6 +229,7 @@ private val LESSONS = listOf(
             f(I.File, "Original untouched", "الأصل لا يتغير", "Your source PDF is never modified", "ملفك الأصلي لا يُعدّل أبداً"),
             f(I.File, "PDF tools", "أدوات PDF", "Compress shows how far it has got, and the size before and after, and never changes your text", "الضغط يعرض نسبة ما تم، والحجم قبل وبعد، ولا يغيّر نصك"),
             f(I.Export, "Kept on your phone", "محفوظ على هاتفك", "A PDF from the cloud, mail or chat is saved with your ink in Documents/JoyfulNotes on Android 10+, or the app’s Documents folder on older versions", "ملف PDF من السحابة أو البريد أو المحادثات يُحفظ بكتابتك في Documents/JoyfulNotes على Android 10 أو أحدث، أو في مجلد Documents الخاص بالتطبيق على الإصدارات الأقدم"),
+            f(I.History, "Automatic backup", "نسخ تلقائي", "Pick a folder once and your ink is copied there when you leave the app", "اختر مجلداً مرة واحدة فيُنسخ حبرك إليه عند مغادرة التطبيق"),
             f(I.Lock, "Backup and restore", "نسخ واستعادة", "In Settings. PDFs are not inside the backup, so keep those too", "من الإعدادات. الملفات نفسها ليست داخل النسخة، فاحتفظ بها"),
         ),
     ),
@@ -238,7 +256,7 @@ private val LESSONS = listOf(
             f(I.Full, "More room for the page", "مساحة أكبر للصفحة", "In Settings: hide the top bar, or choose short or full floating bars", "من الإعدادات: أخفِ الشريط العلوي، أو اختر أشرطة عائمة قصيرة أو كاملة"),
             f(I.File, "Paper colour", "لون الورق", "White, sepia, grey or night, chosen in Settings", "أبيض أو بني فاتح أو رمادي أو ليلي، من الإعدادات"),
             f(I.Check, "Study log", "سجل المذاكرة", "Tap Study today to see two weeks and start a focus timer", "اضغط المذاكرة اليوم لترى أسبوعين وتبدأ مؤقت التركيز"),
-            f(I.Moon, "Light or dark", "فاتح أو داكن", "Follow your phone or pick one", "حسب هاتفك أو باختيارك"),
+            f(I.Moon, "Light or dark", "فاتح أو داكن", "Follow your phone or pick one. Choose which colours each of the two uses", "حسب هاتفك أو باختيارك، واختر ألوان كل منهما"),
             f(I.Read, "English or Arabic", "عربي أو إنجليزي", "The whole app, right to left included", "التطبيق كله، بما فيه الاتجاه"),
             f(I.Sliders, "Your pen bar", "شريط أقلامك", "Tap the chosen size again to change it; colours and buttons are yours too", "اضغط المقاس المختار مرة أخرى لتغييره، والألوان والأزرار كما تحب"),
             f(I.Swipe, "Bottom bar order", "ترتيب الشريط السفلي", "Put the tools in the order you like, in Settings", "رتّب الأدوات كما تحب من الإعدادات"),

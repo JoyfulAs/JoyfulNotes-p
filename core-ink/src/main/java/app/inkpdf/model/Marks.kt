@@ -1,10 +1,11 @@
 package app.inkpdf.model
 
-enum class NoteType { TEXT, STICKY, SIGNATURE, VOICE }
+enum class NoteType { TEXT, STICKY, SIGNATURE, VOICE, IMAGE }
 
 /**
  * Something placed on a page. [x], [y], [w] and [size] are fractions of the page width.
  * A signature keeps its lines in [lines], each inside a 1 x [ratio] box.
+ * A picture cut from a file keeps its file name in [audio]; [ratio] is its height over its width.
  */
 data class Note(
     val id: Long,

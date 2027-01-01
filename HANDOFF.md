@@ -1,4 +1,23 @@
-# Handoff, 2026-12-24
+# Handoff, 2027-01-01
+
+0.915 is on `claude/study-tools-themes-0915` (PR #6). It contains the tables work from `notes-tables`, which
+never reached `main`. **Made ready to merge at the user's request; not merged, not released.** Do not merge or
+publish until the user asks. After a merge, publishing is a separate step.
+
+Ink goes into the person's own file (`Library.writeIntoOriginal`), except when the app copy differs (pages moved,
+forms filled, compressed: `ink/<id>.apart`) or the file is signed. Every write over a person's file goes through
+`data/SafeWrite.kt`.
+
+Open question (2026-12-29): the user says changed bar colours are lost after closing the app. The code saves
+them and it has not been reproduced.
+
+Not covered by the device test: writing into an original file, adding an image, replacing the old file,
+SafeWrite recovery, merging a locked file, tape self-test, sending a piece, the scanner magnifier, reminders,
+automatic backup, the new looks. TESTING.md lists the checks by hand.
+Known: if the app is killed during a self-test, the tool stays on Read. Older versions cannot read tested
+tape, sent pieces or the new table settings. Backups still have a size limit (16 MB of attachments).
+
+## Earlier, 2026-12-24
 
 PR #4 (`fully-offline`) is merged into `main` at the user's request. **0.909 is NOT released.**
 Latest release is v0.908. Do not publish until the user asks.

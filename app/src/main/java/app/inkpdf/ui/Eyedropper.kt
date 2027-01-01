@@ -76,7 +76,7 @@ fun BoxScope.Eyedropper(model: AppViewModel, open: OpenBook) {
         drawCircle(Color.Black, 6.dp.toPx(), finger, style = Stroke(1.5.dp.toPx()))
     }
     Surface(
-        Modifier.align(Alignment.BottomCenter).padding(horizontal = 8.dp, vertical = 12.dp).padding(bottom = if (model.settings.floatingBar) FLOATING_ROOM else 0.dp),
+        Modifier.align(Alignment.BottomCenter).padding(horizontal = 8.dp, vertical = 12.dp).padding(bottom = if (model.settings.floatingBar && barPlace(model.settings) == "BOTTOM") FLOATING_ROOM else 0.dp),
         RoundedCornerShape(20.dp), MaterialTheme.colorScheme.background, shadowElevation = 12.dp,
     ) {
         Column(

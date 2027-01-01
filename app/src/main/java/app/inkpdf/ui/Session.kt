@@ -14,6 +14,7 @@ import app.inkpdf.model.Pt
 import app.inkpdf.model.Ruler
 import app.inkpdf.model.Selection
 import app.inkpdf.model.Stroke
+import app.inkpdf.model.TapeQuiz
 import app.inkpdf.pdf.FormField
 import app.inkpdf.pdf.TextLayer
 
@@ -25,7 +26,9 @@ data class Hit(val page: Int, val areas: List<Area>)
 /** A note being written; [isNew] until it is first saved. */
 data class Draft(val page: Int, val note: Note, val isNew: Boolean)
 
-class Pin(val id: Long, val image: Bitmap, val width: Float, val at: Offset)
+class Pin(val id: Long, val image: Bitmap, val width: Float, val at: Offset) {
+    var folded by mutableStateOf(false) // put away as a small tab
+}
 
 /** What a long press has hold of, and where on the screen. */
 sealed class Held(val at: Offset) {
@@ -45,6 +48,8 @@ class Session(val text: TextLayer) {
     var box by mutableStateOf<Pair<Int, Area>?>(null)
     var textSelection by mutableStateOf<TextSelection?>(null)
     var revealed by mutableStateOf(emptySet<Stroke>())
+    var quiz by mutableStateOf<TapeQuiz?>(null)
+    var toolBeforeQuiz: Tool? = null
     var inkView by mutableIntStateOf(0) // 0 everything, 1 hidden, 2 highlights only
     var draft by mutableStateOf<Draft?>(null)
     var composing by mutableStateOf<Composing?>(null) // text being typed on a page

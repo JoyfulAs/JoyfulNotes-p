@@ -16,6 +16,13 @@ enum class Kind { PEN, HIGHLIGHT, TAPE }
 /** Shape of the pen tip. BAND has flat ends and is used for highlights snapped to text. */
 enum class Nib { BALL, FOUNTAIN, CALLIGRAPHY, BRUSH, PENCIL, CHISEL, BAND }
 
+/** How the last self-test went for a strip of tape. */
+const val UNTESTED = 0
+const val KNEW = 1
+const val MISSED = 2
+const val KNEW_COLOR = 0x2E9E5B
+const val MISSED_COLOR = 0xD93A3A
+
 /** [color] is 0xRRGGBB, [width] is a fraction of the page width, [alpha] is 0..1. */
 class Stroke(
     val kind: Kind,
@@ -24,7 +31,16 @@ class Stroke(
     val alpha: Float,
     val points: List<Pt>,
     val nib: Nib = Nib.BALL,
+    val grade: Int = UNTESTED,
 ) {
+    /** The colour on screen: a tested tape turns green or red until it is cleared. */
+    val paint: Int
+        get() = when (grade) {
+            KNEW -> KNEW_COLOR
+            MISSED -> MISSED_COLOR
+            else -> color
+        }
+
     /** The space the line covers, pen width included. */
     val bounds: Area by lazy {
         var left = Float.MAX_VALUE
@@ -44,8 +60,10 @@ class Stroke(
         Area(left - reach, top - reach, right + reach, bottom + reach)
     }
 
-    fun withPoints(p: List<Pt>) = Stroke(kind, color, width, alpha, p, nib)
+    fun withPoints(p: List<Pt>) = Stroke(kind, color, width, alpha, p, nib, grade)
+    /** A colour picked by hand takes the place of a test colour. */
     fun withColor(c: Int) = Stroke(kind, c, width, alpha, points, nib)
+    fun graded(g: Int) = Stroke(kind, color, width, alpha, points, nib, g)
 }
 
 fun distanceToSegment(p: Pt, a: Pt, b: Pt): Float {

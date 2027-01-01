@@ -25,6 +25,9 @@ enum class Tool { READ, PEN, HIGHLIGHT, ERASE, NOTE, SELECT, PIN, SNIP }
 val PEN_COLORS = listOf(0xfe2c55, 0x25f4ee, 0xffffff, 0x000000, 0xffd60a, 0x34c759, 0x7c5cff, 0xff9f0a)
 val HIGHLIGHT_COLORS = listOf(0xffe94a, 0x7dff7a, 0xff8fd0, 0x5de8ff, 0xffb347, 0xc9a7ff)
 
+/** A folder this phone was allowed to write to means nothing in a backup read on another. */
+private val OF_THIS_PHONE = setOf("backupFolder", "backupFailed")
+
 /** User choices, remembered between launches. */
 @Singleton
 class Settings @Inject constructor(private val store: DataStore<Preferences>) {
@@ -76,6 +79,7 @@ class Settings @Inject constructor(private val store: DataStore<Preferences>) {
     var fitPage by Saved("fitPage", false)
 
     var calcSimple by Saved("calcSimple", false) // the simple keypad of the calculator
+    var deleteBin by Saved("deleteBin", false) // a bin instead of the pointed key on delete buttons
     var penColor by Saved("penColor", PEN_COLORS[0])
     var penWidth by Saved("penWidth", 4f)
     var penOpacity by Saved("penOpacity", 100f)
@@ -123,6 +127,7 @@ class Settings @Inject constructor(private val store: DataStore<Preferences>) {
     var pageTone by Saved("pageTone", "WHITE") // WHITE, SEPIA, GREY
     var grid by Saved("grid", "OFF") // OFF, LINES, GRID, DOTS
     var fingerUndo by Saved("fingerUndo", true)
+    var inkIntoFile by Saved("inkIntoFile", true) // ink is saved into the PDF it was opened from
     var zoomLock by Saved("zoomLock", false)
 
     // The floating pen bar.
@@ -144,10 +149,23 @@ class Settings @Inject constructor(private val store: DataStore<Preferences>) {
     var hideTopBar by Saved("hideTopBar", false)
     var shortPenBar by Saved("shortPenBar", true)
     var shortPageBar by Saved("shortPageBar", false)
-    var floatingBar by Saved("floatingBar", false) // the bottom bar as a pill over the page
+    var floatingBar by Saved("floatingBar", true) // the bottom bar as a pill over the page
+    // Where the tool bar stands: LEFT, RIGHT or BOTTOM. Empty means the screen's own usual place.
+    var barSide by Saved("barSide", "")
     var multiTabs by Saved("multiTabs", false) // open books along the top
     var scanLook by Saved("scanLook", "ORIGINAL") // the look last chosen for a scan
     var fadeBars by Saved("fadeBars", true)
+
+    var tableTourSeen by Saved("tableTourSeen", false)
+    var remindAsked by Saved("remindAsked", false)
+    var streakShown by Saved("streakShown", 0) // the day the kept streak was last marked
+
+    // Books whose reading direction was picked by hand, as ids between bars.
+    var directionPicked by Saved("directionPicked", "|")
+
+    // The folder automatic backups go to, and whether the last one failed. They belong to this phone.
+    var backupFolder by Saved("backupFolder", "")
+    var backupFailed by Saved("backupFailed", false)
 
     // Days counted from 1970.
     var lastBackup by Saved("lastBackup", 0)
@@ -155,9 +173,10 @@ class Settings @Inject constructor(private val store: DataStore<Preferences>) {
 
     var tool by mutableStateOf(Tool.READ)
 
-    fun snapshot(): Map<String, Any> = saved.associate { it.key to it.value }
+    fun snapshot(): Map<String, Any> = saved.filterNot { it.key in OF_THIS_PHONE }.associate { it.key to it.value }
 
-    fun restore(values: Map<String, Any>) = saved.forEach { s -> values[s.key]?.let(s::restore) }
+    fun restore(values: Map<String, Any>) =
+        saved.filterNot { it.key in OF_THIS_PHONE }.forEach { s -> values[s.key]?.let(s::restore) }
 
     init {
         // Tape moved from the pen to the highlighter.

@@ -1,5 +1,6 @@
 package app.inkpdf.ui
 
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -18,6 +19,23 @@ private fun line(path: String): ImageVector = ImageVector.Builder(
     strokeLineJoin = StrokeJoin.Round,
 ).build()
 
+/** A round-cornered shape with a light wash inside, for the keys that take something away. */
+private fun soft(outline: String, inside: String): ImageVector = ImageVector.Builder(
+    defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f,
+).addPath(
+    pathData = addPathNodes(outline),
+    fill = SolidColor(Color.Black), fillAlpha = 0.16f,
+    stroke = SolidColor(Color.Black), strokeLineWidth = 1.7f,
+    strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
+).addPath(
+    pathData = addPathNodes(inside),
+    stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f,
+    strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
+).build()
+
+/** The picture on every key that takes one thing back: the pointed key, or the bin if that was chosen. */
+val LocalDeleteIcon = compositionLocalOf { InkIcons.Backspace }
+
 /** The line icons of the web version. */
 object InkIcons {
     val Read = line("M9 11V5.5a1.5 1.5 0 0 1 3 0V11m0-1.5a1.5 1.5 0 0 1 3 0V12m0-1.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.7L4 14.5a1.5 1.5 0 0 1 2.4-1.7L9 15")
@@ -26,6 +44,7 @@ object InkIcons {
     val Erase = line("M8 20h11M5 15l9-9a2 2 0 0 1 3 0l2 2a2 2 0 0 1 0 3l-7 7H8z")
     val Undo = line("M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3")
     val Redo = line("m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3")
+    val TwoPages = line("M3 5h7.5v14H3zM13.5 5H21v14h-7.5zM5.5 9h2.5M5.5 12h2.5M16 9h2.5M16 12h2.5")
     val Pages = line("M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z")
     val Home = line("M3 11 12 4l9 7M5 10v10h14V10")
     val Export = line("M12 4v11m0 0-4-4m4 4 4-4M5 19h14")
@@ -54,7 +73,11 @@ object InkIcons {
     val Sun = line("M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19")
     val Dots = line("M5 12h.01M12 12h.01M19 12h.01")
     val Grid = line("M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z")
+    val RotateLeft = line("M4 4v6h6M4.5 10a8 8 0 1 1 1.5 7")
+    val RotateRight = line("M20 4v6h-6M19.5 10a8 8 0 1 0-1.5 7")
+    val Quiz = line("M4 5h16v14H4zM8 12l3 3 5-6")
     val Check = line("M5 13l4 4L19 7")
+    val Picture = line("M4 5h16v14H4z M4 17l5-5 4 4 3-3 4 4 M15.5 9a1 1 0 1 0 0.01 0")
     val Lock = line("M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3")
     val Unlock = line("M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 6.8-1")
     val Back = line("m11 5-7 7 7 7M4 12h16")
@@ -85,7 +108,10 @@ object InkIcons {
     val AlignMiddle = line("M4 6h16M7 10h10M4 14h16M7 18h10")
     val AlignEnd = line("M4 6h16M10 10h10M4 14h16M10 18h10")
     val Mic = line("M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3M9 21h6")
-    val Trash = line("M4 7h16M10 7V4h4v3M6 7l1 13h10l1-13M10 11v5M14 11v5")
+    val Trash = soft(
+        "M6.2 7h11.6l-.8 10.8a2.6 2.6 0 0 1-2.6 2.4H9.6A2.6 2.6 0 0 1 7 17.8z",
+        "M4.5 7h15M9.3 6.6v-.4a2.2 2.2 0 0 1 2.2-2.2h1a2.2 2.2 0 0 1 2.2 2.2v.4M10.3 11v5M13.7 11v5",
+    )
     val Bookmark = line("M6 3h12v18l-6-4-6 4z")
     val Speaker = line("M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11")
     val Pin = line("M9 3h6l-1 7 4 3v2H6v-2l4-3zM12 15v6")
@@ -96,5 +122,9 @@ object InkIcons {
     val Compress = line("M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5")
     val Fonts = line("M2.5 19L8 5l5.5 14M4.7 14h6.6M21.5 12.5v6.5M21.5 14a3.3 3.3 0 1 0 0 3.5")
     val Autograph = line("M3 14c3-7 6-9 6.5-6S7 15 9 15s3-5 4.500-4s0 4 2 4s2.500-2 5.500-2M3 20h18")
-    val Backspace = line("M9 6h11v12H9l-6-6zM12.5 9.5l5 5m0-5-5 5")
+    /** Takes back one thing: a rounded key pointing back, with a cross in it. */
+    val Backspace = soft(
+        "M9.4 5.5H18a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H9.4a3 3 0 0 1-2.3-1.1l-3.4-4.1a2 2 0 0 1 0-2.6l3.4-4.1a3 3 0 0 1 2.3-1.1z",
+        "M11.6 9.6l4.8 4.8M16.4 9.6l-4.8 4.8",
+    )
 }

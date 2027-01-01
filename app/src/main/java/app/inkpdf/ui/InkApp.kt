@@ -1,5 +1,6 @@
 package app.inkpdf.ui
 
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.height
@@ -59,6 +60,7 @@ fun InkApp(model: AppViewModel, onDarkChange: (Boolean) -> Unit, onFullScreen: (
     LaunchedEffect(dark, full) { onFullScreen(full) }
 
     CompositionLocalProvider(
+        LocalDeleteIcon provides if (settings.deleteBin) InkIcons.Trash else InkIcons.Backspace,
         LocalArabic provides settings.arabic,
         LocalNightPages provides (settings.pageTone == "NIGHT"),
         LocalLayoutDirection provides if (settings.arabic) LayoutDirection.Rtl else LayoutDirection.Ltr,
@@ -85,6 +87,7 @@ fun InkApp(model: AppViewModel, onDarkChange: (Boolean) -> Unit, onFullScreen: (
                     val elsewhere = { picker.launch(arrayOf("application/pdf")) }
                     when {
                         open != null -> Reader(model, open, dark)
+                        model.table != null -> TableScreen(model, model.table!!)
                         model.showTools -> ToolsScreen(model)
                         browsing -> DeviceFiles(model, { browsing = false }, elsewhere)
                         else -> Home(model, dark, { browsing = true }, elsewhere)
@@ -104,6 +107,7 @@ fun InkApp(model: AppViewModel, onDarkChange: (Boolean) -> Unit, onFullScreen: (
                     }
 
                     SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 84.dp))
+                    SavedPop(model.done, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 56.dp)) { model.done = null }
 
                     model.passwordRequest?.let { PasswordDialog(model, it) }
 

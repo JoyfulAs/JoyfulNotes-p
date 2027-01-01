@@ -1,5 +1,6 @@
 package app.inkpdf.ui
 
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.geometry.Size
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -202,7 +204,7 @@ internal fun Keys(model: AppViewModel, flat: Boolean, actions: @Composable () ->
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val tall = maxHeight
-            val screen = (tall * 0.22f).coerceIn(if (simple) 60.dp else 72.dp, if (simple) 100.dp else 120.dp)
+            val screen = (tall * if (simple) 0.3f else 0.22f).coerceIn(if (simple) 92.dp else 72.dp, 120.dp)
             val row = if (flat) (tall - 6.dp) / count else minOf((tall - screen - 4.dp) / count, if (simple) 40.dp else 56.dp)
 
             @Composable
@@ -250,7 +252,7 @@ private fun RowScope.Cap(
     val density = LocalDensity.current
     fun size(of: Dp) = with(density) { of.toSp() } // the phone's text size must not push words off a key
     val words = !small && row >= 30.dp
-    Column(Modifier.weight(key.weight).fillMaxSize().padding(horizontal = 2.dp)) {
+    Column(Modifier.weight(key.weight).fillMaxSize().padding(horizontal = 2.5.dp)) {
         // (Unnamed to screen readers: a drawn 3 must not pass for the 3 key.)
         if (words) Row(Modifier.fillMaxWidth().height(13.dp).clearAndSetSemantics {}, Arrangement.Center, Alignment.CenterVertically) {
             val both = key.shifted.isNotEmpty() && key.alphad.isNotEmpty()
@@ -274,8 +276,8 @@ private fun RowScope.Cap(
         val art = when { alphaFace -> key.alphaArt; shiftFace -> key.shiftArt; else -> key.art }
         val label = when { alphaFace -> key.alphad; shiftFace -> key.shifted; else -> key.label }
         Box(
-            Modifier.fillMaxWidth().weight(1f).padding(bottom = 2.dp).clip(RoundedCornerShape(9.dp)).background(face)
-                .then(if (lit) Modifier.border(3.dp, Color.White, RoundedCornerShape(9.dp)) else Modifier)
+            Modifier.fillMaxWidth().weight(1f).padding(bottom = 2.dp).clip(RoundedCornerShape(12.dp)).background(face)
+                .then(if (lit) Modifier.border(1.5.dp, Color.White, RoundedCornerShape(12.dp)) else Modifier)
                 .clickable(onClick = click)
                 .then((name ?: label.takeIf { art != null })?.let { said -> Modifier.semantics { contentDescription = said } } ?: Modifier),
             contentAlignment = Alignment.Center,
@@ -293,23 +295,34 @@ private fun RowScope.Cap(
                     val under = size((high * 0.34f).coerceAtMost(12.dp))
                     Text(answer, fontSize = under, lineHeight = under, color = ink.copy(alpha = 0.75f), maxLines = 1, softWrap = false)
                 }
-                else -> Text(label, maxLines = 1, softWrap = false, fontSize = letters, color = ink)
+                // Larger figures are drawn light; small words keep their weight so they stay readable.
+                else -> Text(
+                    label, maxLines = 1, softWrap = false, fontSize = letters, color = ink,
+                    fontWeight = if (big) FontWeight.Light else FontWeight.Normal,
+                )
             }
         }
     }
 }
 
-/** A filled square standing for a number still to be typed. */
+/** An open box standing for a number still to be typed, drawn as finely as the signs around it. */
 @Composable
 private fun Slot(ink: Color, wide: Float, tall: Float, modifier: Modifier = Modifier) {
-    Box(modifier.size(wide.dp, tall.dp).background(ink))
+    val soft = RoundedCornerShape((minOf(wide, tall) * 0.22f).dp)
+    Box(modifier.size(wide.dp, tall.dp).border(1.1.dp, ink.copy(alpha = 0.85f), soft))
+}
+
+/** One fine upright or level stroke with round ends. */
+@Composable
+private fun Rule(ink: Color, wide: Float, tall: Float) {
+    Box(Modifier.size(wide.dp, tall.dp).clip(RoundedCornerShape(1.dp)).background(ink))
 }
 
 @Composable
 private fun Mark(text: String, ink: Color, size: Float, modifier: Modifier = Modifier) {
     val density = LocalDensity.current
     val at = with(density) { size.dp.toSp() }
-    Text(text, modifier, color = ink, fontSize = at, lineHeight = at, maxLines = 1, softWrap = false)
+    Text(text, modifier, color = ink, fontSize = at, lineHeight = at, fontWeight = FontWeight.Light, maxLines = 1, softWrap = false)
 }
 
 /** The keys that write a shape show the shape, as on a school calculator. [s] sizes the drawing. */
@@ -319,7 +332,7 @@ internal fun KeyArt(kind: String, ink: Color, s: Float) {
     fun over() {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy((2 * s).dp)) {
             Slot(ink, 8 * s, 7 * s)
-            Box(Modifier.size((13 * s).dp, (1.6f * s).dp).background(ink))
+            Rule(ink, 13 * s, 1.1f * s)
             Slot(ink, 8 * s, 7 * s)
         }
     }
@@ -327,8 +340,11 @@ internal fun KeyArt(kind: String, ink: Color, s: Float) {
     fun rooted() {
         Canvas(Modifier.size((24 * s).dp, (20 * s).dp)) {
             val unit = size.width / 24
-            radical(ink, 11 * unit, 1.9f * unit)
-            drawRoundRect(ink, Offset(12.5f * unit, 6 * unit), Size(8 * unit, 11.5f * unit), CornerRadius(unit))
+            radical(ink, 11 * unit, 1.25f * unit)
+            drawRoundRect(
+                ink.copy(alpha = 0.85f), Offset(12.5f * unit, 6.5f * unit), Size(7.5f * unit, 10.5f * unit),
+                CornerRadius(1.6f * unit), style = Stroke(1.1.dp.toPx()),
+            )
         }
     }
     val high = Modifier.padding(bottom = (9 * s).dp)
@@ -371,13 +387,13 @@ internal fun KeyArt(kind: String, ink: Color, s: Float) {
                 Slot(ink, 7 * s, 7 * s, high)
             }
             "recurring" -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy((2 * s).dp)) {
-                Box(Modifier.size((15 * s).dp, (1.8f * s).dp).background(ink))
+                Rule(ink, 15 * s, 1.2f * s)
                 Slot(ink, 10 * s, 12 * s)
             }
             "abs" -> {
-                Slot(ink, 1.8f * s, 15 * s)
+                Rule(ink, 1.2f * s, 16 * s)
                 Slot(ink, 8 * s, 10 * s)
-                Slot(ink, 1.8f * s, 15 * s)
+                Rule(ink, 1.2f * s, 16 * s)
             }
             "factorial" -> {
                 Slot(ink, 8 * s, 11 * s)
@@ -402,25 +418,22 @@ internal fun KeyArt(kind: String, ink: Color, s: Float) {
                 Slot(ink, 8 * s, 9 * s)
                 Mark("dx", ink, 11 * s)
             }
-            // The key that takes back one thing: a solid arrow-shaped key with a cross cut out of it.
-            "delete" -> Canvas(Modifier.size((28 * s).dp, (19 * s).dp)) {
-                val unit = size.width / 28
-                val shape = Path().apply {
-                    moveTo(1.5f * unit, size.height / 2)
-                    lineTo(9.5f * unit, 1.5f * unit)
-                    lineTo(size.width - 1.5f * unit, 1.5f * unit)
-                    lineTo(size.width - 1.5f * unit, size.height - 1.5f * unit)
-                    lineTo(9.5f * unit, size.height - 1.5f * unit)
-                    close()
+            // The same key that takes back one thing everywhere in the app.
+            "delete" -> Icon(LocalDeleteIcon.current, null, Modifier.size((24 * s).dp), ink)
+            // The cursor arrows and the tick, as strokes rather than filled shapes.
+            "up", "down", "left", "right", "check" -> Canvas(Modifier.size((14 * s).dp, (14 * s).dp)) {
+                val unit = size.width / 14
+                val points = when (kind) {
+                    "up" -> listOf(3f to 9f, 7f to 5f, 11f to 9f)
+                    "down" -> listOf(3f to 5f, 7f to 9f, 11f to 5f)
+                    "left" -> listOf(9f to 3f, 5f to 7f, 9f to 11f)
+                    "right" -> listOf(5f to 3f, 9f to 7f, 5f to 11f)
+                    else -> listOf(2f to 7.5f, 5.5f to 11f, 12f to 3.5f)
                 }
-                drawPath(shape, ink)
-                // The same outline stroked with round joins softens the corners.
-                drawPath(shape, ink, style = Stroke(3 * unit, join = StrokeJoin.Round))
-                val x = 17.5f * unit
-                val y = size.height / 2
-                val arm = 3.8f * unit
-                drawLine(CLEAR, Offset(x - arm, y - arm), Offset(x + arm, y + arm), 2.4f * unit, StrokeCap.Round)
-                drawLine(CLEAR, Offset(x + arm, y - arm), Offset(x - arm, y + arm), 2.4f * unit, StrokeCap.Round)
+                val path = Path().apply {
+                    points.forEachIndexed { i, (x, y) -> if (i == 0) moveTo(x * unit, y * unit) else lineTo(x * unit, y * unit) }
+                }
+                drawPath(path, ink, style = Stroke(1.6f * unit, cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
         }
     }
@@ -429,25 +442,30 @@ internal fun KeyArt(kind: String, ink: Color, s: Float) {
 /** The round pad that moves the cursor, crossed into its four directions. */
 @Composable
 private fun Pad(state: CalcState, reach: Dp, modifier: Modifier) {
-    Box(modifier.padding(3.dp).clip(RoundedCornerShape(26.dp)).background(KEY)) {
+    BoxWithConstraints(modifier.padding(3.dp).clip(RoundedCornerShape(26.dp)).background(KEY)) {
+        // Up and down share the middle column and the sides take the rest, so no arrow covers another.
+        val middle = minOf(reach, maxWidth / 3)
+        val half = maxHeight / 2
+        val flank = (maxWidth - middle) / 2
+        val tall = maxHeight
         Canvas(Modifier.fillMaxSize()) {
             val x = size.width * 0.07f
             val y = size.height * 0.07f
-            drawLine(BODY, Offset(x, y), Offset(size.width - x, size.height - y), 2.dp.toPx())
-            drawLine(BODY, Offset(size.width - x, y), Offset(x, size.height - y), 2.dp.toPx())
+            drawLine(BODY, Offset(x, y), Offset(size.width - x, size.height - y), 1.dp.toPx())
+            drawLine(BODY, Offset(size.width - x, y), Offset(x, size.height - y), 1.dp.toPx())
         }
         @Composable
-        fun BoxScope.side(at: Alignment, mark: String, name: String, click: () -> Unit) {
+        fun BoxScope.side(at: Alignment, wide: Dp, high: Dp, mark: String, name: String, click: () -> Unit) {
             Box(
-                Modifier.align(at).size(reach).clip(RoundedCornerShape(20.dp)).clickable(onClick = click)
+                Modifier.align(at).size(wide, high).clip(RoundedCornerShape(20.dp)).clickable(onClick = click)
                     .semantics { contentDescription = name },
                 contentAlignment = Alignment.Center,
-            ) { Mark(mark, Color(0xFFD0D0D4), (reach * 0.45f).value.coerceIn(9f, 18f)) }
+            ) { KeyArt(mark, Color(0xFFD0D0D4), (reach.value / 36f).coerceIn(0.7f, 1.2f)) }
         }
-        side(Alignment.TopCenter, "▲", tr("Up", "أعلى")) { state.vertical(true) }
-        side(Alignment.BottomCenter, "▼", tr("Down", "أسفل")) { state.vertical(false) }
-        side(Alignment.CenterStart, "◀", tr("Left", "يسار")) { state.move(false) }
-        side(Alignment.CenterEnd, "▶", tr("Right", "يمين")) { state.move(true) }
+        side(Alignment.TopCenter, middle, half, "up", tr("Up", "أعلى")) { state.vertical(true) }
+        side(Alignment.BottomCenter, middle, half, "down", tr("Down", "أسفل")) { state.vertical(false) }
+        side(Alignment.CenterStart, flank, tall, "left", tr("Left", "يسار")) { state.move(false) }
+        side(Alignment.CenterEnd, flank, tall, "right", tr("Right", "يمين")) { state.move(true) }
         Box(Modifier.align(Alignment.Center).size(minOf(16.dp, reach / 2)).clip(RoundedCornerShape(8.dp)).background(BODY))
     }
 }

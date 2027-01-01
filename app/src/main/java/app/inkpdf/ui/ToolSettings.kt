@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -53,16 +54,31 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 @Composable
-fun ToolSettings(settings: Settings, preview: @Composable () -> Unit = {}) {
+fun ToolSettings(settings: Settings, test: (() -> Unit)? = null, preview: @Composable () -> Unit = {}) {
+    var customizing by remember { mutableStateOf(false) }
     // The bar itself stays at the head of the sheet, so each choice below shows at once.
     Box(Modifier.fillMaxWidth().padding(bottom = 12.dp), Alignment.Center) { preview() }
+    // Arranging the bar has the sheet to itself, so every choice sits right under the bar it changes.
+    if (customizing) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp),
+            Arrangement.spacedBy(12.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("Your bar, as it is now", "شريطك كما هو الآن"), Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                TextButton({ customizing = false }) { Text(tr("Back to pen settings", "العودة لإعدادات القلم")) }
+            }
+            BarSettings(settings)
+        }
+        return
+    }
     Column(
         Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp),
         Arrangement.spacedBy(12.dp),
     ) {
         when (settings.tool) {
-            Tool.PEN -> Pen(settings)
-            Tool.HIGHLIGHT -> Highlighter(settings)
+            Tool.PEN -> Pen(settings) { customizing = true }
+            Tool.HIGHLIGHT -> Highlighter(settings, test) { customizing = true }
             Tool.ERASE -> {
                 Text(tr("Eraser", "الممحاة"), fontWeight = FontWeight.SemiBold)
                 Chips(
@@ -71,7 +87,7 @@ fun ToolSettings(settings: Settings, preview: @Composable () -> Unit = {}) {
                 ) { settings.erasePartOnly = it }
                 Amount(tr("Size", "الحجم"), settings.eraserSize, 6f..48f) { settings.eraserSize = it }
                 Toggle(tr("Erase highlighter only", "امسح التظليل فقط"), settings.eraseHighlightOnly) { settings.eraseHighlightOnly = it }
-                BarSettings(settings)
+                Customize { customizing = true }
             }
             else -> Unit
         }
@@ -79,7 +95,7 @@ fun ToolSettings(settings: Settings, preview: @Composable () -> Unit = {}) {
 }
 
 @Composable
-private fun Pen(settings: Settings) {
+private fun Pen(settings: Settings, customize: () -> Unit) {
     Text(tr("Pen", "القلم"), fontWeight = FontWeight.SemiBold)
     Styles(
         listOf(
@@ -104,11 +120,11 @@ private fun Pen(settings: Settings) {
     Amount(tr("Smoothing", "التنعيم"), settings.smoothing, 0f..100f) { settings.smoothing = it }
     Toggle(tr("Straighten lines", "تقويم الخطوط"), settings.straighten) { settings.straighten = it }
     Toggle(tr("Hold to snap shapes", "تثبيت الأشكال بالضغط المطول"), settings.holdToSnap) { settings.holdToSnap = it }
-    BarSettings(settings)
+    Customize(customize)
 }
 
 @Composable
-private fun Highlighter(settings: Settings) {
+private fun Highlighter(settings: Settings, test: (() -> Unit)?, customize: () -> Unit) {
     Text(tr("Highlighter", "قلم التمييز"), fontWeight = FontWeight.SemiBold)
     Styles(
         listOf("BALL" to tr("Highlighter", "تظليل"), "CHISEL" to tr("Chisel tip", "رأس مشطوف"), "TAPE" to tr("Tape", "شريط")),
@@ -130,7 +146,10 @@ private fun Highlighter(settings: Settings) {
             ),
             fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        BarSettings(settings)
+        if (test != null) {
+            FilledTonalButton(onClick = test, Modifier.fillMaxWidth()) { Text(tr("Test yourself on the tapes", "اختبر نفسك على الأشرطة")) }
+        }
+        Customize(customize)
         return
     }
     Amount(tr("Width", "السُمك"), settings.highlightWidth, 6f..48f) { settings.highlightWidth = it }
@@ -153,7 +172,7 @@ private fun Highlighter(settings: Settings) {
         settings.highlightWidth = width
         settings.highlightOpacity = opacity
     }
-    BarSettings(settings)
+    Customize(customize)
 }
 
 @Composable
@@ -222,14 +241,15 @@ fun Sample(
     }
 }
 
+@Composable
+private fun Customize(open: () -> Unit) {
+    FilterChip(false, open, { Text(tr("Customize the top bar", "تخصيص الشريط العلوي")) })
+}
+
 /** The pen bar is yours: its sizes, colours and buttons. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BarSettings(settings: Settings) {
-    var open by remember { mutableStateOf(false) }
-    FilterChip(open, { open = !open }, { Text(tr("Customize the top bar", "تخصيص الشريط العلوي")) })
-    if (!open) return
-
     val bar = barFor(settings)
     val styles = barStyles(settings.tool)
     if (styles.isNotEmpty()) {

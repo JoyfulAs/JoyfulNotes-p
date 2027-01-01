@@ -155,9 +155,11 @@ internal fun bookTiles(
         Tile("bookmark", InkIcons.Bookmark, if (bookmarked) tr("Remove bookmark", "إزالة العلامة") else tr("Bookmark", "علامة"), bookmarked) {
             model.toggleBookmark(state.current, bookmarkName)
         },
+        if (!model.hasTape()) null
+        else Tile("quiz", InkIcons.Quiz, tr("Self-test", "اختبر نفسك")) { model.startQuiz() },
         Tile("export", InkIcons.Export, tr("Export PDF", "تصدير الملف"), action = export),
         Tile("full", InkIcons.Full, tr("Full screen", "ملء الشاشة")) { session.focus = true },
-        Tile("side", InkIcons.Pages, tr("Side PDF", "ملف جانبي"), model.side != null) {
+        Tile("side", InkIcons.Pages, tr("Second PDF", "ملف ثانٍ"), model.side != null) {
             if (model.side != null) model.closeSide() else chooseSide()
         },
         // A locked file is read as it is, so there is nothing to compress.
@@ -189,6 +191,9 @@ internal fun bookTiles(
         Tile("line", InkIcons.Highlight, tr("Reading line", "سطر القراءة"), session.readingLine) { session.readingLine = !session.readingLine },
         Tile("swipe", InkIcons.Swipe, tr("Swipe pages", "التنقل بالسحب"), settings.swipe) {
             settings.swipe = !settings.swipe
+        },
+        Tile("two", InkIcons.TwoPages, tr("Two pages", "صفحتان"), settings.spread) {
+            settings.spread = !settings.spread
         },
         Tile("fit", InkIcons.FitPage, tr("Fit page", "ملاءمة الصفحة"), settings.fitPage) {
             settings.fitPage = !settings.fitPage

@@ -1,0 +1,3 @@
+# Compile the app's own code ahead of time, so the first use of each screen does not stutter.
+HSPLapp/inkpdf/**->**(**)**
+Lapp/inkpdf/**;

@@ -1,7 +1,6 @@
 package app.inkpdf.ui
 
 import androidx.activity.compose.BackHandler
-import android.text.format.Formatter
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -12,6 +11,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -49,7 +49,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -64,32 +63,53 @@ import app.inkpdf.Squeeze
 import app.inkpdf.pdf.CompressLevel
 import app.inkpdf.pdf.PdfDoc
 import app.inkpdf.pdf.Priority
+import java.util.Locale
 
 /** "Compress file": pick how hard, watch it work, look at the result, then decide what to do with it. */
 @Composable
 fun CompressDialog(model: AppViewModel, open: OpenBook) {
     val stage = model.squeeze ?: return
-    // A page over the reader, not a dialog window: a window of its own was cut off under the status bar.
-    BackHandler(onBack = model::dropCompress)
+    CompressPage(tr("Compress file", "ضغط الملف"), open.book.name, model::dropCompress) {
+        when (stage) {
+            is Squeeze.Choosing -> {
+                val file = open.book.id
+                val size = remember(file) { model.openBookSize() }
+                Levels(size, stage.error, model::runCompress)
+            }
+            is Squeeze.Working -> Waiting(model.squeezed, model::dropCompress)
+            is Squeeze.Ready -> Result(model, open, stage)
+        }
+    }
+}
+
+/** The page both ways of compressing are shown on. */
+@Composable
+fun CompressPage(title: String, name: String, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    // A page, not a dialog window: a window of its own was cut off under the status bar.
+    BackHandler(onBack = close)
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = model::dropCompress) { Icon(InkIcons.Close, tr("Close without saving", "إغلاق بدون حفظ")) }
+                IconButton(onClick = close) { Icon(InkIcons.Close, tr("Close without saving", "إغلاق بدون حفظ")) }
                 Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
-                    Text(tr("Compress file", "ضغط الملف"), fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
+                    Text(title, fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
                     Text(
-                        open.book.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        name, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
                     )
                 }
             }
-            when (stage) {
-                is Squeeze.Choosing -> Levels(model, stage)
-                is Squeeze.Working -> Waiting(model)
-                is Squeeze.Ready -> Result(model, open, stage)
-            }
+            content()
         }
     }
+}
+
+/** A size in megabytes, with more figures for small files so that they do not all read 0.0. */
+fun megabytes(bytes: Long): String {
+    val mb = bytes / 1_000_000.0
+    // A tiny file is still something: never "0.00".
+    if (bytes in 1 until 10_000) return "<0.01 MB"
+    return String.format(Locale.US, if (mb < 1) "%.2f MB" else "%.1f MB", mb)
 }
 
 @Composable
@@ -112,14 +132,17 @@ private fun levelSays(level: CompressLevel) = when (level) {
 }
 
 @Composable
-private fun Levels(model: AppViewModel, stage: Squeeze.Choosing) {
+fun Levels(size: Long?, error: Pair<String, String>?, go: (CompressLevel) -> Unit) {
     val colors = MaterialTheme.colorScheme
     var chosen by remember { mutableStateOf(CompressLevel.RECOMMENDED) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally,
     ) {
-        stage.error?.let { Explain(tr(it.first, it.second)) }
+        error?.let { Explain(tr(it.first, it.second)) }
+        if (size != null) {
+            Text(tr("Size now: ", "الحجم الحالي: ") + megabytes(size), fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+        }
         CompressLevel.entries.forEach { level ->
             val on = chosen == level
             Column(
@@ -133,11 +156,14 @@ private fun Levels(model: AppViewModel, stage: Squeeze.Choosing) {
                 Text(levelSays(level), color = ink, fontSize = 13.sp, lineHeight = 18.sp)
             }
         }
-        Button({ model.runCompress(chosen) }, Modifier.widthLimit().heightIn(min = 52.dp)) {
+        Button({ go(chosen) }, Modifier.widthLimit().heightIn(min = 52.dp)) {
             Text(tr("Compress", "ضغط"), fontSize = 16.sp)
         }
         Text(
-            tr("Nothing changes until you have seen the result.", "لن يتغير شيء قبل أن ترى النتيجة."),
+            tr(
+                "Nothing changes until you have seen the result.",
+                "لن يتغير شيء قبل أن ترى النتيجة.",
+            ),
             color = colors.onSurfaceVariant, fontSize = 13.sp, textAlign = TextAlign.Center,
         )
     }
@@ -147,28 +173,24 @@ private fun Levels(model: AppViewModel, stage: Squeeze.Choosing) {
 private fun Modifier.widthLimit() = widthIn(max = 520.dp).fillMaxWidth()
 
 @Composable
-private fun Waiting(model: AppViewModel) {
+fun Waiting(done: Float, cancel: (() -> Unit)?) {
     Column(Modifier.fillMaxSize().padding(32.dp), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
         Text(tr("Compressing…", "جارٍ الضغط…"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-        LinearProgressIndicator(progress = { model.squeezed }, modifier = Modifier.fillMaxWidth())
-        Text("${(model.squeezed * 100).toInt()}%", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        TextButton(model::dropCompress) { Text(tr("Cancel", "إلغاء")) }
+        LinearProgressIndicator(progress = { done }, modifier = Modifier.fillMaxWidth())
+        Text("${(done * 100).toInt()}%", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (cancel != null) TextButton(cancel) { Text(tr("Cancel", "إلغاء")) }
     }
 }
 
+/** The new size over the pages themselves, with the old pages a tap away. */
 @Composable
-private fun androidx.compose.foundation.layout.ColumnScope.Result(model: AppViewModel, open: OpenBook, ready: Squeeze.Ready) {
-    val colors = MaterialTheme.colorScheme
-    val context = LocalContext.current
-    val before = Formatter.formatShortFileSize(context, ready.sizeBefore)
-    val after = Formatter.formatShortFileSize(context, ready.sizeAfter)
-    val percent = (100 - ready.sizeAfter * 100 / ready.sizeBefore.coerceAtLeast(1)).toInt()
+fun ColumnScope.Compared(sizeBefore: Long, sizeAfter: Long, beforeDoc: PdfDoc, afterDoc: PdfDoc) {
+    val percent = (100 - sizeAfter * 100 / sizeBefore.coerceAtLeast(1)).toInt()
     var old by remember { mutableStateOf(false) }
     var zoomed by remember { mutableStateOf(false) }
-    var armed by remember { mutableStateOf<String?>(null) }
 
     Text(
-        "$before → $after  (" + tr("$percent% smaller", "أصغر بنسبة $percent%") + ")",
+        "${megabytes(sizeBefore)} → ${megabytes(sizeAfter)}  (" + tr("$percent% smaller", "أصغر بنسبة $percent%") + ")",
         Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         fontWeight = FontWeight.SemiBold, fontSize = 17.sp, textAlign = TextAlign.Center,
     )
@@ -176,12 +198,19 @@ private fun androidx.compose.foundation.layout.ColumnScope.Result(model: AppView
         FilterChip(!old, { old = false }, { Text(tr("Compressed", "بعد الضغط")) })
         FilterChip(old, { old = true }, { Text(tr("Before", "قبل الضغط")) })
     }
-    Preview(if (old) ready.before else ready.after, zoomed, Modifier.weight(1f).fillMaxWidth()) { zoomed = !zoomed }
+    Preview(if (old) beforeDoc else afterDoc, zoomed, Modifier.weight(1f).fillMaxWidth()) { zoomed = !zoomed }
     Text(
         tr("Tap a page to look closer.", "اضغط على صفحة لتكبيرها."),
         Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        color = colors.onSurfaceVariant, fontSize = 12.sp, textAlign = TextAlign.Center,
+        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, textAlign = TextAlign.Center,
     )
+}
+
+@Composable
+private fun ColumnScope.Result(model: AppViewModel, open: OpenBook, ready: Squeeze.Ready) {
+    var armed by remember { mutableStateOf<String?>(null) }
+
+    Compared(ready.sizeBefore, ready.sizeAfter, ready.before, ready.after)
     Column(
         Modifier.fillMaxWidth().animateContentSize(tween(180, easing = EaseOut)).padding(horizontal = 16.dp, vertical = 10.dp),
         Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
@@ -218,7 +247,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Result(model: AppView
 
 /** The pages one under another; a tap switches between the whole width and a closer look. */
 @Composable
-private fun Preview(doc: PdfDoc, zoomed: Boolean, modifier: Modifier, zoom: () -> Unit) {
+internal fun Preview(doc: PdfDoc, zoomed: Boolean, modifier: Modifier, zoom: () -> Unit) {
     BoxWithConstraints(modifier.background(MaterialTheme.colorScheme.surfaceVariant)) {
         val wide = maxWidth * if (zoomed) 2.5f else 1f
         val pixels = with(LocalDensity.current) { wide.roundToPx() }.coerceAtMost(2600)

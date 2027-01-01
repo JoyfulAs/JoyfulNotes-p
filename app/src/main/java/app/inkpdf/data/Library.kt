@@ -1,5 +1,9 @@
 package app.inkpdf.data
 
+import java.io.InputStream
+import app.inkpdf.pdf.takeInk
+import app.inkpdf.pdf.mayHoldInk
+import android.content.Intent
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -8,6 +12,8 @@ import androidx.room.withTransaction
 import app.inkpdf.model.PageMarks
 import app.inkpdf.model.Pages
 import app.inkpdf.model.PageRef
+import app.inkpdf.Reminders
+import app.inkpdf.model.Table
 import app.inkpdf.pdf.buildPages
 import app.inkpdf.pdf.pageCount
 import app.inkpdf.pdf.createBlankPdf
@@ -117,6 +123,66 @@ class Library @Inject constructor(
 
     fun file(id: String) = File(books, "$id.pdf")
 
+    /**
+     * A structured note keeps its records here, beside a PDF of them. To the shelf, backups and
+     * older versions of the app it stays an ordinary note.
+     */
+    private fun tableFile(id: String) = File(books, "$id.table")
+
+    private val unsaved = java.util.concurrent.ConcurrentHashMap<String, Table>()
+
+    /** Whether a book is a table of records rather than pages to read. */
+    fun isTable(id: String) = unsaved.containsKey(id) || tableFile(id).exists()
+
+    /** The records of a structured note, null for any other book; throws if they are damaged. */
+    suspend fun table(id: String): Table? = now {
+        unsaved[id] ?: tableFile(id).takeIf { it.exists() }?.let { Table.decode(it.readBytes()) }
+    }
+
+    /** Saves in the background. Quick changes are written once, with the latest. */
+    fun saveTable(id: String, table: Table) {
+        unsaved[id] = table
+        later {
+            val latest = unsaved[id] ?: return@later
+            writeTable(id, latest)
+            unsaved.remove(id, latest)
+        }
+    }
+
+    private fun writeTable(id: String, table: Table) {
+        val target = tableFile(id)
+        val temp = File(target.path + ".tmp")
+        temp.writeBytes(table.encode())
+        if (!temp.renameTo(target)) {
+            temp.copyTo(target, overwrite = true)
+            temp.delete()
+        }
+    }
+
+    /** Brings a structured note's PDF up to date with its records. */
+    fun printTable(id: String, title: String, table: Table, arabic: Boolean) = later {
+        val pages = writeTablePdf(file(id), title, table, arabic)
+        cover(id).delete()
+        dao.book(id)?.let { dao.save(it.copy(pages = pages, size = file(id).length())) }
+    }
+
+    suspend fun createTable(title: String, table: Table, arabic: Boolean): Book {
+        val id = UUID.randomUUID().toString().replace("-", "")
+        val cleanTitle = title.trim().replace(Regex("(?i)\\.pdf$"), "").replace('/', '-').replace('\\', '-')
+            .take(120).ifBlank { "Table" }
+        return now {
+            writeTable(id, table)
+            val pages = writeTablePdf(file(id), cleanTitle, table, arabic)
+            val time = System.currentTimeMillis()
+            val entity = BookEntity(
+                id, "$cleanTitle.pdf", "created:$id", file(id).length(), time, time,
+                0, pages, false, false, "", false, null, null, "", true,
+            )
+            dao.save(entity)
+            entity.toBook()
+        }
+    }
+
     /** Copies the PDF in. The id comes from the content, so reopening a file finds its ink. */
     suspend fun import(uri: Uri, progress: (Float) -> Unit = {}): Book {
         val digest = MessageDigest.getInstance("SHA-256")
@@ -137,8 +203,37 @@ class Library @Inject constructor(
                     }
                 }
             }
-            val id = digest.digest().take(16).joinToString("") { "%02x".format(it) }
-            if (!file(id).exists() && !temp.renameTo(file(id))) temp.copyTo(file(id), overwrite = true)
+            val seen = digest.digest().take(16).joinToString("") { "%02x".format(it) }
+            var id = seen
+            var ink: Map<Int, PageMarks>? = null
+            // A file this app saved ink into is still the same book.
+            val own = runCatching { aliasFile(seen).readText().trim() }.getOrNull()
+            val known = own?.let { now { dao.book(it) } }
+            // Taken off the shelf, it is rebuilt from the saved file, but not when pages were moved:
+            // the saved file has them moved already.
+            if (own != null && known != null && (file(own).exists() || known.plan.isEmpty())) id = own
+            noteIfApart(id)
+            if (!file(id).exists()) {
+                // A fresh copy of the file is in step with it again.
+                apartFile(id).delete()
+                if (mayHoldInk(temp)) {
+                    // Saved on another phone: the ink comes off the pages and can be erased again.
+                    val clean = File.createTempFile("clean", ".pdf", context.cacheDir)
+                    ink = runCatching { takeInk(temp, clean) }.getOrNull()
+                    if (ink != null) clean.copyTo(file(id), overwrite = true)
+                    clean.delete()
+                }
+                if (ink == null && !temp.renameTo(file(id))) temp.copyTo(file(id), overwrite = true)
+            }
+            writtenFile(id).writeText(seen)
+            // The right to write is what lets ink go back into this same file later.
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+            }.onFailure {
+                runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            }
             val time = System.currentTimeMillis()
             val name = displayName(uri)
             return now {
@@ -146,12 +241,72 @@ class Library @Inject constructor(
                 val book = dao.book(id)?.copy(opened = time, hidden = false, uri = uri.toString(), size = file(id).length())
                     ?: BookEntity(id, name, uri.toString(), file(id).length(), time, time, 0, 0, false, false, "", false, null, null)
                 dao.save(book)
+                ink?.takeIf { dao.pages(id).isEmpty() }?.forEach { (page, marks) -> store(id, page, marks) }
                 book.toBook()
             }
         } finally {
             temp.delete()
         }
     }
+
+    // Which book a saved file belongs to, and what each book's own file held when last seen.
+    private fun aliasFile(hash: String) = File(extras, "$hash.alias")
+    private fun writtenFile(id: String) = File(extras, "$id.written")
+
+    /** Marks an app copy that no longer matches its file, such as a compressed one. */
+    private fun apartFile(id: String) = File(extras, "$id.apart")
+
+    private fun hashOf(input: InputStream) = SafeWrite.hash(input)
+
+    /**
+     * A copy made by an older version has no record of what its file held. Its id is that content's
+     * hash, so a copy that no longer matches it was changed here, as by compressing.
+     */
+    private fun noteIfApart(id: String) {
+        if (writtenFile(id).exists() || !file(id).exists()) return
+        if (file(id).inputStream().use(::hashOf) != id) apartFile(id).createNewFile()
+    }
+
+    /** A digital signature covers the file's exact bytes, so such a file is never rewritten. */
+    private fun signed(file: File): Boolean {
+        val wanted = "/ByteRange".toByteArray()
+        var matched = 0
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) return false
+                for (i in 0 until n) {
+                    matched = if (buffer[i] == wanted[matched]) matched + 1 else if (buffer[i] == wanted[0]) 1 else 0
+                    if (matched == wanted.size) return true
+                }
+            }
+        }
+    }
+
+    /** [saved] went out with this book's ink: opening it again opens this book. */
+    fun noteSavedAs(id: String, saved: File) {
+        runCatching { aliasFile(saved.inputStream().use(::hashOf)).writeText(id) }
+    }
+
+    /**
+     * Writes [ready] into the file the book was opened from. Only when that file is still as this app
+     * last saw it, so a change made elsewhere is never written over. False if it was not written.
+     */
+    fun writeIntoOriginal(id: String, source: String, ready: File): Boolean = runCatching {
+        noteIfApart(id)
+        // Writing a compressed or signed copy over the file would change it for good.
+        if (apartFile(id).exists() || signed(file(id))) return false
+        val uri = Uri.parse(source)
+        val expected = runCatching { writtenFile(id).readText().trim() }.getOrDefault(id)
+        val there = context.contentResolver.openInputStream(uri)!!.use(::hashOf)
+        if (there != expected) return false
+        SafeWrite.over(context, uri, ready)
+        val now = ready.inputStream().use(::hashOf)
+        writtenFile(id).writeText(now)
+        aliasFile(now).writeText(id)
+        true
+    }.getOrDefault(false)
 
     /** Puts a scanned PDF on the shelf. It exists only here, so it counts as a note of your own. */
     suspend fun addScan(pdf: File, title: String): Book {
@@ -236,6 +391,7 @@ class Library @Inject constructor(
         } finally {
             temp.delete()
         }
+        apartFile(id).createNewFile()
         // Everything made from the old file is made again when next needed.
         matching("$id.pages-").forEach { it.delete() }
         filled(id).delete()
@@ -281,6 +437,7 @@ class Library @Inject constructor(
         file(id).delete()
         filled(id).delete()
         cover(id).delete()
+        tableFile(id).delete()
         matching("$id.pages-").forEach { it.delete() }
         // So that an older file is not carried over again.
         File(books, "$id.json").delete()
@@ -292,6 +449,11 @@ class Library @Inject constructor(
      */
     fun remove(id: String) = later {
         val book = dao.book(id)
+        // A table taken off the shelf stops reminding.
+        tableFile(id).takeIf { it.exists() }?.let { file ->
+            runCatching { Table.decode(file.readBytes()) }.getOrNull()?.takeIf { it.remind }
+                ?.let { writeTable(id, it.copy(remind = false)) }
+        }
         // A compressed copy, like a note, exists nowhere else.
         if (book?.isNote == true || book?.uri?.startsWith(COPY) == true) {
             // Removing a note from the shelf is not permanent deletion. Its PDF and inserted
@@ -311,6 +473,7 @@ class Library @Inject constructor(
         matching("$id.add-").forEach { it.delete() }
         File(extras, "$id.json").delete()
         File(extras, "$id.form").delete()
+        apartFile(id).delete()
         dao.clearPages(id)
         dao.clearBookmarks(id)
         dao.delete(id)
@@ -416,20 +579,42 @@ class Library @Inject constructor(
     fun studyPages(): Flow<Map<Long, Int>> = dao.studyPageCounts().map { days -> days.associate { it.day to it.pages } }
 
     suspend fun backUp(target: Uri, settings: Map<String, Any>) {
+        val bytes = packed(settings)
+        context.contentResolver.openOutputStream(target, "wt")!!.use { it.write(bytes) }
+    }
+
+    private var keptInFolder: Int? = null
+
+    /** The automatic copy; nothing is written when nothing has changed since the last one. */
+    suspend fun backUpToFolder(folder: Uri, settings: Map<String, Any>) {
+        val bytes = packed(settings)
+        val print = 31 * folder.hashCode() + bytes.contentHashCode()
+        if (print == keptInFolder) return
+        FolderBackup.write(context, folder, bytes)
+        keptInFolder = print
+    }
+
+    /** Sets the alarm again once the tables on disk are up to date. */
+    fun refreshReminders() = later { Reminders.schedule(context) }
+
+    private suspend fun packed(settings: Map<String, Any>): ByteArray {
         val data = now {
             val books = dao.allBooks()
-            val files = Backup.filesToKeep(context.filesDir).toMutableMap()
+            val pages = books.flatMap { dao.pages(it.id) }
+            // Pictures no page holds any more are left out, so they do not fill the backup up.
+            val pictures = pages.flatMapTo(HashSet()) { page -> Codec.notes(page.notes).mapNotNull { it.audio } }
+            val files = Backup.filesToKeep(context.filesDir, pictures).toMutableMap()
             // Unlike imported source PDFs, notes were created inside the app and belong in its backup.
             books.filter { it.isNote }.forEach { note ->
                 val source = file(note.id)
                 if (source.isFile) files["books/${note.id}.pdf"] = Backup.readNotePdf(source)
             }
             BackupData(
-                books, books.flatMap { dao.pages(it.id) }, dao.allDays(), dao.allStudyPages(),
+                books, pages, dao.allDays(), dao.allStudyPages(),
                 files, settings, dao.allBookmarks(),
             )
         }
-        context.contentResolver.openOutputStream(target, "wt")!!.use { it.write(Backup.write(data).toByteArray()) }
+        return Backup.write(data).toByteArray()
     }
 
     /** Puts a backup in place. Books in it get its drawings; books not in it are left alone. */
@@ -484,6 +669,13 @@ class Library @Inject constructor(
     }
 
     fun cover(id: String) = File(books, "$id.png")
+
+    // An empty file says this book, with these pages, has nothing to fill in.
+    private fun noForm(id: String, plan: String) = File(extras, "$id.noform-${plan.hashCode()}")
+    fun hasNoForm(id: String, plan: String) = noForm(id, plan).exists()
+    fun noteNoForm(id: String, plan: String) {
+        runCatching { noForm(id, plan).createNewFile() }
+    }
 
     /** The file to show: the filled-in copy once a form has been filled. */
     fun current(id: String, plan: String) = filled(id).takeIf { it.exists() } ?: base(id, plan)

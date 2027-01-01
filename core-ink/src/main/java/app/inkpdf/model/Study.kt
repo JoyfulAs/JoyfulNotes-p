@@ -27,3 +27,13 @@ fun clock(seconds: Int): String {
     val left = seconds.coerceAtLeast(0)
     return "${left / 60}:${(left % 60).toString().padStart(2, '0')}"
 }
+
+/**
+ * How much of the signature the streak has written, from 0 to 1. Each day adds the same small length,
+ * about a dot's worth on the first, and the hundredth finishes it. The y is written last.
+ */
+fun doodle(days: Int): Float = days.coerceIn(0, 100) / 100f
+
+/** A book named in Arabic is read from right to left until its reader says otherwise. */
+fun namedInArabic(name: String): Boolean =
+    name.any { it.isLetter() && Character.UnicodeScript.of(it.code) == Character.UnicodeScript.ARABIC }

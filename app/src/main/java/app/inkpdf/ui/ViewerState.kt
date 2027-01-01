@@ -44,7 +44,7 @@ class ViewerState(private val scope: CoroutineScope, startPage: Int) {
 
     var swipe = false
         private set
-    var spread = false
+    var spread by mutableStateOf(false) // read by the page bar, which names both pages
         private set
 
     /** Pages shown side by side: 1 or 2. */

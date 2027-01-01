@@ -68,7 +68,7 @@ class GestureTest {
     fun spreadPutsPagesSideBySide() {
         val ltr = layoutPages(listOf(1f, 1f, 1f), 1000f, 800f, false, false, false, 10f, spread = true)
         assertEquals(ltr[0].top, ltr[1].top)
-        assertTrue(ltr[0].right < ltr[1].left)
+        assertEquals(ltr[0].right, ltr[1].left) // no gap at the spine
         assertTrue(ltr[2].top > ltr[0].bottom)
         val rtl = layoutPages(listOf(1f, 1f, 1f), 1000f, 800f, true, false, true, 10f, spread = true)
         assertTrue(rtl[0].left > rtl[1].left)

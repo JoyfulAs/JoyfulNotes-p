@@ -110,4 +110,33 @@ class MathInputTest {
         assertEquals(0.3125, CalcTools.binomial(2, 5, 0.5), 1e-12)
         assertEquals(Math.exp(-2.0) * 2, CalcTools.poisson(1, 2.0), 1e-12)
     }
+
+    /** The power key with nothing before it leaves a place for the number it stands on. */
+    @Test
+    fun aPowerWithNothingBeforeItHasAPlaceForItsBase() {
+        val typed = MathInput()
+        typed.template(Template.POWER)
+        typed.type("5")
+        typed.right() // up into the power
+        typed.type("3")
+        assertEquals("(5)^(3)", typed.code())
+
+        val squared = MathInput()
+        squared.type("1")
+        squared.type("+", "+")
+        squared.template(Template.POWER, "2")
+        squared.type("4")
+        assertEquals("1+(4)^(2)", squared.code())
+
+        val after = MathInput()
+        after.type("7")
+        after.template(Template.POWER, "2")
+        after.type("+", "+")
+        assertEquals("7^(2)+", after.code())
+
+        val gone = MathInput()
+        gone.template(Template.POWER)
+        gone.delete()
+        assertEquals("", gone.code())
+    }
 }
