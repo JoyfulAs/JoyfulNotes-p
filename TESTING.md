@@ -153,3 +153,8 @@ Check each on a phone (portrait) and a tablet (portrait and landscape):
 - Tables: on a tablet, New note, Table. Type across cells with the keyboard's Next, drag a column edge, add a choice column and a date column, print a table wider than the sheet and longer than one page, in English and Arabic.
 - [ ] Saving a scan, export, picture, backup or changed PDF drops in a bright card; writing and leaving the book shows none
 - [ ] Merge PDF: every page is shown in order, files can be moved or left out, a locked file holds Join back, nothing is joined before Join
+- [ ] Keep compressed, then write: the file you imported stays uncompressed; a copy appears in Documents/JoyfulNotes
+- [ ] A digitally signed PDF keeps its signature after writing on it (the ink goes to a copy)
+- [ ] Reinstall, choose the old backup folder: the old automatic backups are still there beside the new ones
+- [ ] Write in a PDF, remove it from the shelf, add it again: same bookmarks, star and ink
+- [ ] With two files open, write in one then at once in the other: both files get their ink

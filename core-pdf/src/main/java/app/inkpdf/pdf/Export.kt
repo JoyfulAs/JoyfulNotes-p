@@ -37,6 +37,7 @@ import com.tom_roush.pdfbox.pdmodel.graphics.state.PDExtendedGraphicsState
 import com.tom_roush.pdfbox.util.Matrix
 import java.io.File
 import kotlin.math.ceil
+import app.inkpdf.model.NoteType
 import kotlin.math.hypot
 
 /** How the displayed page relates to PDF user space. */
@@ -151,7 +152,15 @@ fun takeInk(source: File, target: File): Map<Int, PageMarks>? {
                 // One that cannot be read stays on the page as it is.
                 when {
                     stroke != null -> runCatching { strokes.addAll(Codec.strokes(stroke.bytes)) }.isFailure
-                    note != null -> runCatching { notes.addAll(Codec.notes(note.bytes)) }.isFailure
+                    // A picture whose file is not on this phone lives only in the annotation: leave it there.
+                    note != null -> runCatching {
+                        val read = Codec.notes(note.bytes)
+                        val gone = read.any { n ->
+                            n.type == NoteType.IMAGE && n.audio?.let { name -> Painter.pictures?.let { File(it, name).isFile } } != true
+                        }
+                        if (!gone) notes.addAll(read)
+                        gone
+                    }.getOrDefault(true)
                     else -> true
                 }
             }

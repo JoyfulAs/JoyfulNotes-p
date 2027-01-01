@@ -208,9 +208,13 @@ class Library @Inject constructor(
             var ink: Map<Int, PageMarks>? = null
             // A file this app saved ink into is still the same book.
             val own = runCatching { aliasFile(seen).readText().trim() }.getOrNull()
-            if (own != null && file(own).exists() && now { dao.book(own) } != null) {
-                id = own
-            } else if (!file(id).exists()) {
+            val known = own?.let { now { dao.book(it) } }
+            // Taken off the shelf, it is rebuilt from the saved file, but not when pages were moved:
+            // the saved file has them moved already.
+            if (own != null && known != null && (file(own).exists() || known.plan.isEmpty())) id = own
+            if (!file(id).exists()) {
+                // A fresh copy of the file is in step with it again.
+                apartFile(id).delete()
                 if (mayHoldInk(temp)) {
                     // Saved on another phone: the ink comes off the pages and can be erased again.
                     val clean = File.createTempFile("clean", ".pdf", context.cacheDir)
@@ -248,15 +252,26 @@ class Library @Inject constructor(
     private fun aliasFile(hash: String) = File(extras, "$hash.alias")
     private fun writtenFile(id: String) = File(extras, "$id.written")
 
-    private fun hashOf(input: InputStream): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        val buffer = ByteArray(64 * 1024)
-        while (true) {
-            val n = input.read(buffer)
-            if (n < 0) break
-            digest.update(buffer, 0, n)
+    /** Marks an app copy that no longer matches its file, such as a compressed one. */
+    private fun apartFile(id: String) = File(extras, "$id.apart")
+
+    private fun hashOf(input: InputStream) = SafeWrite.hash(input)
+
+    /** A digital signature covers the file's exact bytes, so such a file is never rewritten. */
+    private fun signed(file: File): Boolean {
+        val wanted = "/ByteRange".toByteArray()
+        var matched = 0
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) return false
+                for (i in 0 until n) {
+                    matched = if (buffer[i] == wanted[matched]) matched + 1 else if (buffer[i] == wanted[0]) 1 else 0
+                    if (matched == wanted.size) return true
+                }
+            }
         }
-        return digest.digest().take(16).joinToString("") { "%02x".format(it) }
     }
 
     /** [saved] went out with this book's ink: opening it again opens this book. */
@@ -269,11 +284,13 @@ class Library @Inject constructor(
      * last saw it, so a change made elsewhere is never written over. False if it was not written.
      */
     fun writeIntoOriginal(id: String, source: String, ready: File): Boolean = runCatching {
+        // Writing a compressed or signed copy over the file would change it for good.
+        if (apartFile(id).exists() || signed(file(id))) return false
         val uri = Uri.parse(source)
         val expected = runCatching { writtenFile(id).readText().trim() }.getOrDefault(id)
         val there = context.contentResolver.openInputStream(uri)!!.use(::hashOf)
         if (there != expected) return false
-        context.contentResolver.openOutputStream(uri, "wt")!!.use { out -> ready.inputStream().use { it.copyTo(out) } }
+        SafeWrite.over(context, uri, ready)
         val now = ready.inputStream().use(::hashOf)
         writtenFile(id).writeText(now)
         aliasFile(now).writeText(id)
@@ -363,6 +380,7 @@ class Library @Inject constructor(
         } finally {
             temp.delete()
         }
+        apartFile(id).createNewFile()
         // Everything made from the old file is made again when next needed.
         matching("$id.pages-").forEach { it.delete() }
         filled(id).delete()
@@ -444,6 +462,7 @@ class Library @Inject constructor(
         matching("$id.add-").forEach { it.delete() }
         File(extras, "$id.json").delete()
         File(extras, "$id.form").delete()
+        apartFile(id).delete()
         dao.clearPages(id)
         dao.clearBookmarks(id)
         dao.delete(id)
@@ -570,14 +589,17 @@ class Library @Inject constructor(
     private suspend fun packed(settings: Map<String, Any>): ByteArray {
         val data = now {
             val books = dao.allBooks()
-            val files = Backup.filesToKeep(context.filesDir).toMutableMap()
+            val pages = books.flatMap { dao.pages(it.id) }
+            // Pictures no page holds any more are left out, so they do not fill the backup up.
+            val pictures = pages.flatMapTo(HashSet()) { page -> Codec.notes(page.notes).mapNotNull { it.audio } }
+            val files = Backup.filesToKeep(context.filesDir, pictures).toMutableMap()
             // Unlike imported source PDFs, notes were created inside the app and belong in its backup.
             books.filter { it.isNote }.forEach { note ->
                 val source = file(note.id)
                 if (source.isFile) files["books/${note.id}.pdf"] = Backup.readNotePdf(source)
             }
             BackupData(
-                books, books.flatMap { dao.pages(it.id) }, dao.allDays(), dao.allStudyPages(),
+                books, pages, dao.allDays(), dao.allStudyPages(),
                 files, settings, dao.allBookmarks(),
             )
         }

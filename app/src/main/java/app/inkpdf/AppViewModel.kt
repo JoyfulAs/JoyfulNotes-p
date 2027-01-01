@@ -77,6 +77,7 @@ import app.inkpdf.ui.Settings
 import app.inkpdf.ui.PdfTool
 import app.inkpdf.ui.Tool
 import app.inkpdf.data.PhoneCopy
+import app.inkpdf.data.SafeWrite
 import app.inkpdf.model.isOnPhone
 import app.inkpdf.pdf.ImageEdit
 import app.inkpdf.pdf.CompressLevel
@@ -707,15 +708,7 @@ class AppViewModel @Inject constructor(
         failed = "Could not replace that file. Save it as a new file instead." to
             "تعذر استبدال الملف. احفظه كملف جديد.",
     ) { now, resolver ->
-        try {
-            resolver.openOutputStream(now.source, "wt")!!.use { out -> now.current.inputStream().use { it.copyTo(out, COPY_BUFFER) } }
-        } catch (e: Throwable) {
-            // Half a file is worse than none of the change: put the old one back.
-            runCatching {
-                resolver.openOutputStream(now.source, "wt")!!.use { out -> now.original.inputStream().use { it.copyTo(out) } }
-            }
-            throw e
-        }
+        SafeWrite.over(getApplication<Application>(), now.source, now.current)
     }
 
     private fun benchWrite(
@@ -1593,19 +1586,23 @@ class AppViewModel @Inject constructor(
 
     /** Saves now rather than in a moment, as the tools are leaving this book. */
     private fun copyOnLeaving(current: OpenBook) {
-        keepJob?.cancel()
-        val generation = ++keepGeneration
-        if (keepDirty && savesInk(current)) {
+        val pending = saves[current.book.id] ?: return
+        pending.job?.cancel()
+        val generation = ++pending.generation
+        if (pending.dirty && savesInk(current)) {
             val copy = marks.toMap()
-            viewModelScope.launch { copyToPhone(current, copy, generation) }
+            viewModelScope.launch { copyToPhone(current, copy, pending, generation) }
         }
-        // Dirty state belongs to this book only; never carry it into the next one.
-        keepDirty = false
     }
 
-    private var keepJob: Job? = null
-    private var keepDirty = false
-    private var keepGeneration = 0L
+    /** What is still to be saved into one book's file. Each book has its own, so one cannot drop another's. */
+    private class PendingSave {
+        var job: Job? = null
+        var dirty = false
+        @Volatile var generation = 0L
+    }
+
+    private val saves = HashMap<String, PendingSave>()
     private val keepCopyMutex = Mutex()
 
     /**
@@ -1616,13 +1613,14 @@ class AppViewModel @Inject constructor(
     private fun keepOnPhone() {
         val current = open ?: return
         if (!savesInk(current)) return
-        keepDirty = true
-        val generation = ++keepGeneration
-        keepJob?.cancel()
+        val pending = saves.getOrPut(current.book.id) { PendingSave() }
+        pending.dirty = true
+        val generation = ++pending.generation
+        pending.job?.cancel()
         val copy = marks.toMap()
-        keepJob = viewModelScope.launch {
+        pending.job = viewModelScope.launch {
             delay(4000)
-            copyToPhone(current, copy, generation)
+            copyToPhone(current, copy, pending, generation)
         }
     }
 
@@ -1633,9 +1631,10 @@ class AppViewModel @Inject constructor(
     private suspend fun copyToPhone(
         current: OpenBook,
         copy: Map<Int, PageMarks>,
+        pending: PendingSave,
         generation: Long,
     ) = keepCopyMutex.withLock {
-        if (generation != keepGeneration) return@withLock
+        if (generation != pending.generation) return@withLock
         val app = getApplication<Application>()
         val id = current.book.id
         // True: into the file itself. False: beside it, in Documents. Null: not saved.
@@ -1644,7 +1643,7 @@ class AppViewModel @Inject constructor(
                 val temp = File.createTempFile("keep", ".pdf", app.cacheDir)
                 try {
                     if (!makeExport(current, copy, false, temp)) return@runCatching null
-                    if (generation != keepGeneration) return@runCatching null
+                    if (generation != pending.generation) return@runCatching null
                     // Filled forms and moved pages would change the original for good, so they go beside it.
                     val onlyInk = current.book.plan.isEmpty() && !library.filled(id).exists()
                     if (settings.inkIntoFile && onlyInk && library.writeIntoOriginal(id, current.book.source, temp)) {
@@ -1660,8 +1659,8 @@ class AppViewModel @Inject constructor(
                 }
             }.getOrNull()
         }
-        if (inPlace != null && generation == keepGeneration) {
-            keepDirty = false
+        if (inPlace != null && generation == pending.generation) {
+            pending.dirty = false
         }
     }
 
